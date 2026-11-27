@@ -1,0 +1,42 @@
+import * as SQLite from "expo-sqlite";
+
+let databasePromise:
+  Promise<SQLite.SQLiteDatabase> | undefined;
+
+export function getDatabase() {
+  if (!databasePromise) {
+    databasePromise = initializeDatabase();
+  }
+
+  return databasePromise;
+}
+
+async function initializeDatabase() {
+  const db = await SQLite.openDatabaseAsync(
+    "muaythai.db"
+  );
+
+  await db.execAsync(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS combos (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      techniques TEXT NOT NULL,
+      notes TEXT,
+      difficulty TEXT,
+      favourite INTEGER NOT NULL DEFAULT 0,
+      createdAt TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY NOT NULL,
+      date TEXT NOT NULL,
+      duration INTEGER,
+      notes TEXT
+    );
+  `);
+
+  return db;
+}

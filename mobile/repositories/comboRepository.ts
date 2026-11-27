@@ -1,0 +1,67 @@
+import * as Crypto from "expo-crypto";
+import { getDatabase } from "../database/database";
+
+export interface Combo {
+  id: string;
+  name: string;
+  techniques: string[];
+  notes: string;
+  difficulty: string;
+  favourite: number;
+  createdAt: string;
+}
+
+type ComboRow = Omit<Combo, "techniques"> & {
+  techniques: string;
+};
+
+export async function saveCombo(
+  name: string,
+  techniques: string[],
+  notes: string,
+  difficulty: string
+) {
+  const db = await getDatabase();
+
+  const id = Crypto.randomUUID();
+
+  await db.runAsync(
+    `INSERT INTO combos
+      (id, name, techniques, notes,
+       difficulty, favourite, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      name,
+      JSON.stringify(techniques),
+      notes,
+      difficulty,
+      0,
+      new Date().toISOString(),
+    ]
+  );
+
+  return id;
+}
+
+export async function getCombos(): Promise<Combo[]> {
+  const db = await getDatabase();
+
+  const rows = await db.getAllAsync<ComboRow>(
+    "SELECT * FROM combos ORDER BY createdAt DESC"
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    techniques: JSON.parse(row.techniques),
+  }));
+}
+
+export async function deleteCombo(id: string) {
+  const db = await getDatabase();
+
+  await db.runAsync(
+    "DELETE FROM combos WHERE id = ?",
+    [id]
+  );
+}
