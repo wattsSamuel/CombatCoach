@@ -65,3 +65,7 @@ export async function deleteCombo(id: string) {
     [id]
   );
 }
+export async function updateCombo(combo: Combo) {
+  const db = await getDatabase();
+  await db.runAsync('UPDATE combos SET name=?, techniques=?, notes=?, difficulty=?, favourite=? WHERE id=?', [combo.name,JSON.stringify(combo.techniques),combo.notes,combo.difficulty,combo.favourite,combo.id]);
+}

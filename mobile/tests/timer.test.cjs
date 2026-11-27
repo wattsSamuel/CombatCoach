@@ -1,0 +1,13 @@
+const assert = require('node:assert/strict');
+const {phases,locate}=require('../.test-build/timer.js');
+const p=phases({rounds:2,work:3,rest:2});
+assert.equal(p.length,3);
+assert.equal(locate(p,0).seconds,3);
+assert.equal(locate(p,2999).seconds,1);
+assert.equal(locate(p,3000).phase.rest,true);
+assert.equal(locate(p,5000).phase.round,2);
+assert.equal(locate(p,8000).phase,undefined);
+assert.equal(phases({rounds:2,work:3,rest:0}).length,2);
+assert.throws(()=>phases({rounds:0,work:3,rest:1}));
+assert.throws(()=>phases({rounds:2,work:0,rest:1}));
+console.log('Timer tests passed');

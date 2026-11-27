@@ -46,6 +46,8 @@ const features = [
     icon: "📊",
     route: "/history",
   },
+  { title: "Coaches", description: "Manage coaching team", icon: "🥋", route: "/coaches" },
+  { title: "Settings", description: "Timer defaults and data export", icon: "⚙", route: "/settings" },
 ] as const;
 
 export default function HomeScreen() {

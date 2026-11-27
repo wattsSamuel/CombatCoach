@@ -1,138 +1,15 @@
-import { useState } from "react";
-
-import {
-  ScrollView,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-} from "react-native";
-
-import { techniques } from "../constants/techniques";
-
-export default function ComboBuilder() {
-  const [combo, setCombo] = useState<string[]>([]);
-
-  const addTechnique = (technique: string) => {
-    setCombo((previous) => [...previous, technique]);
-  };
-
-  const undo = () => {
-    setCombo((previous) => previous.slice(0, -1));
-  };
-
-  const clear = () => {
-    setCombo([]);
-  };
-
-  return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.heading}>
-        BUILD COMBINATION
-      </Text>
-
-      <View style={styles.preview}>
-        <Text style={styles.comboText}>
-          {combo.length
-            ? combo.join(" → ")
-            : "Select your techniques"}
-        </Text>
-      </View>
-
-      <View style={styles.controls}>
-        <TouchableOpacity
-          style={styles.button}
-          onPress={undo}
-        >
-          <Text style={styles.buttonText}>UNDO</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.button}
-          onPress={clear}
-        >
-          <Text style={styles.buttonText}>CLEAR</Text>
-        </TouchableOpacity>
-      </View>
-
-      {Object.entries(techniques).map(
-        ([category, items]) => (
-          <View key={category}>
-            <Text style={styles.category}>
-              {category.toUpperCase()}
-            </Text>
-
-            <View style={styles.grid}>
-              {items.map((technique) => (
-                <TouchableOpacity
-                  key={technique}
-                  style={styles.technique}
-                  onPress={() => addTechnique(technique)}
-                >
-                  <Text style={styles.buttonText}>
-                    {technique}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        )
-      )}
-    </ScrollView>
-  );
+import { useCallback,useState } from 'react';
+import { Alert,View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { techniques } from '../constants/techniques';
+import { Combo,deleteCombo,getCombos,saveCombo,updateCombo } from '../repositories/comboRepository';
+import { Button,Card,Field,Label,Page,Title,s } from '../components/CoachUI';
+export default function ComboBuilder(){
+ const [combo,setCombo]=useState<string[]>([]),[name,setName]=useState(''),[notes,setNotes]=useState(''),[difficulty,setDifficulty]=useState(''),[rows,setRows]=useState<Combo[]>([]),[editing,setEditing]=useState<Combo>(),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const refresh=useCallback(async()=>{try{setRows(await getCombos());setError('')}catch(e){setError(String(e))}},[]);
+ useFocusEffect(useCallback(()=>{void refresh()},[refresh]));
+ const clear=()=>{setCombo([]);setName('');setNotes('');setDifficulty('');setEditing(undefined)};
+ const act=async(fn:()=>Promise<unknown>)=>{if(busy)return;setBusy(true);try{await fn();await refresh()}catch(e){setError(String(e))}finally{setBusy(false)}};
+ const submit=()=>{if(!name.trim()||!combo.length){setError('Enter a name and at least one technique.');return;}void act(async()=>{if(editing)await updateCombo({...editing,name:name.trim(),techniques:combo,notes,difficulty});else await saveCombo(name.trim(),combo,notes,difficulty);clear()})};
+ return <Page><Title>Build combination</Title><Card><Label>{combo.join(' → ')||'Select your techniques'}</Label><View style={s.row}><Button title="Undo" secondary onPress={()=>setCombo(v=>v.slice(0,-1))}/><Button title="Clear" secondary onPress={clear}/></View><Field label="Name" value={name} onChange={setName}/><Field label="Difficulty" value={difficulty} onChange={setDifficulty}/><Field label="Notes" value={notes} onChange={setNotes} multiline/><Button title={editing?'Update combo':'Save combo'} disabled={busy} onPress={submit}/></Card>{error!==''&&<Label>{error}</Label>}{Object.entries(techniques).map(([category,items])=><View key={category}><Label>{category.toUpperCase()}</Label><View style={s.row}>{items.map(t=><Button key={t} title={t} secondary onPress={()=>setCombo(v=>[...v,t])}/>)}</View></View>)}<Title>Saved combinations</Title>{rows.map(r=><Card key={r.id}><Label>{r.favourite?'★ ':''}{r.name}</Label><Label>{r.techniques.join(' → ')}</Label><View style={s.row}><Button title="Edit / reuse" secondary onPress={()=>{setEditing(r);setName(r.name);setCombo(r.techniques);setNotes(r.notes??'');setDifficulty(r.difficulty??'')}}/><Button title={r.favourite?'Unstar':'Star'} secondary disabled={busy} onPress={()=>void act(()=>updateCombo({...r,favourite:r.favourite?0:1}))}/><Button title="Delete" secondary disabled={busy} onPress={()=>Alert.alert('Delete combination?','',[{text:'Cancel'},{text:'Delete',style:'destructive',onPress:()=>void act(async()=>{await deleteCombo(r.id);if(editing?.id===r.id)clear()})}])}/></View></Card>)}</Page>
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#0D0D0D",
-    padding: 20,
-  },
-  heading: {
-    color: "white",
-    fontSize: 25,
-    fontWeight: "bold",
-    marginBottom: 20,
-  },
-  preview: {
-    backgroundColor: "#1A1A1A",
-    padding: 20,
-    borderRadius: 12,
-    minHeight: 100,
-  },
-  comboText: {
-    color: "white",
-    fontSize: 18,
-    lineHeight: 28,
-  },
-  controls: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 15,
-  },
-  button: {
-    backgroundColor: "#DC2626",
-    padding: 15,
-    borderRadius: 8,
-  },
-  buttonText: {
-    color: "white",
-    fontWeight: "bold",
-  },
-  category: {
-    color: "#F59E0B",
-    fontSize: 18,
-    marginTop: 24,
-    marginBottom: 12,
-  },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-  },
-  technique: {
-    backgroundColor: "#262626",
-    padding: 15,
-    borderRadius: 8,
-  },
-});

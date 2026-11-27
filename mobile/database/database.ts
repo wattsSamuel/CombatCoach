@@ -1,3 +1,4 @@
+import { coachSchema } from "./migrations";
 import * as SQLite from "expo-sqlite";
 
 let databasePromise:
@@ -5,7 +6,10 @@ let databasePromise:
 
 export function getDatabase() {
   if (!databasePromise) {
-    databasePromise = initializeDatabase();
+    databasePromise = initializeDatabase().catch(error => {
+      databasePromise = undefined;
+      throw error;
+    });
   }
 
   return databasePromise;
@@ -38,5 +42,6 @@ async function initializeDatabase() {
     );
   `);
 
+  await db.execAsync(coachSchema);
   return db;
 }

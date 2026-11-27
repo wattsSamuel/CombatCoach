@@ -47,6 +47,10 @@ export default function RootLayout() {
           title: "Class Planner",
         }}
       />
+      <Stack.Screen name="journal" options={{title:"Training Journal"}} />
+      <Stack.Screen name="history" options={{title:"Session History"}} />
+      <Stack.Screen name="coaches" options={{title:"Coaches"}} />
+      <Stack.Screen name="settings" options={{title:"Settings"}} />
     </Stack>
   );
 }

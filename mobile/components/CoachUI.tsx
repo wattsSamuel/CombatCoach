@@ -1,0 +1,10 @@
+import { ReactNode } from 'react';
+import { ScrollView, Text, TextInput, TouchableOpacity, View, StyleSheet } from 'react-native';
+import { colours as c } from '../constants/colours';
+export function Page({children}:{children:ReactNode}) {return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>{children}</ScrollView>}
+export function Title({children}:{children:ReactNode}) {return <Text style={s.title}>{children}</Text>}
+export function Label({children}:{children:ReactNode}) {return <Text style={s.label}>{children}</Text>}
+export function Card({children}:{children:ReactNode}) {return <View style={s.card}>{children}</View>}
+export function Button({title,onPress,secondary=false,disabled=false}:{title:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}) {return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button,secondary&&s.secondary,disabled&&{opacity:.45}]}><Text style={s.buttonText}>{title}</Text></TouchableOpacity>}
+export function Field({label,value,onChange,multiline=false,numeric=false}:{label:string;value:string;onChange:(v:string)=>void;multiline?:boolean;numeric?:boolean}) {return <View><Label>{label}</Label><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} multiline={multiline} keyboardType={numeric?'number-pad':'default'} style={[s.input,multiline&&{minHeight:85,textAlignVertical:'top'}]} placeholderTextColor={c.secondaryText}/></View>}
+export const s=StyleSheet.create({page:{padding:20,paddingBottom:50,gap:12,backgroundColor:c.background,flexGrow:1},title:{color:c.text,fontSize:25,fontWeight:'900'},label:{color:c.text,fontSize:16,lineHeight:23},card:{padding:16,borderRadius:12,backgroundColor:c.card,gap:10,borderWidth:1,borderColor:c.border},button:{padding:14,backgroundColor:c.primary,borderRadius:8,alignItems:'center'},secondary:{backgroundColor:'#303030'},buttonText:{color:c.text,fontWeight:'bold',fontSize:15},input:{color:c.text,backgroundColor:'#262626',borderRadius:8,padding:12,marginTop:5,borderWidth:1,borderColor:c.border},row:{flexDirection:'row',flexWrap:'wrap',gap:8}});

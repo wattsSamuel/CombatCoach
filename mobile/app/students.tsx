@@ -1,11 +1,34 @@
-import { View, Text } from "react-native";
-
-export default function StudentsScreen() {
-  return (
-    <View style={{ padding: 24 }}>
-      <Text style={{ color: "white", fontSize: 24 }}>
-        Students
-      </Text>
-    </View>
-  );
-}
+import RecordsScreen from "../components/RecordsScreen";
+const specs = [
+  {
+    "key": "name",
+    "label": "Name",
+    "required": true,
+    "multiline": false
+  },
+  {
+    "key": "level",
+    "label": "Experience level",
+    "required": false,
+    "multiline": false
+  },
+  {
+    "key": "group",
+    "label": "Training group",
+    "required": false,
+    "multiline": false
+  },
+  {
+    "key": "attendance",
+    "label": "Attendance notes",
+    "required": false,
+    "multiline": true
+  },
+  {
+    "key": "progress",
+    "label": "Progress and feedback",
+    "required": false,
+    "multiline": true
+  }
+];
+export default function Screen(){return <RecordsScreen kind="students" title="Students" specs={specs}/>;}

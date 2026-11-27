@@ -1,11 +1,28 @@
-import { View, Text } from "react-native";
-
-export default function CoachesScreen() {
-  return (
-    <View style={{ padding: 24 }}>
-      <Text style={{ color: "white", fontSize: 24 }}>
-        Coaches
-      </Text>
-    </View>
-  );
-}
+import RecordsScreen from "../components/RecordsScreen";
+const specs = [
+  {
+    "key": "name",
+    "label": "Name",
+    "required": true,
+    "multiline": false
+  },
+  {
+    "key": "speciality",
+    "label": "Speciality",
+    "required": false,
+    "multiline": false
+  },
+  {
+    "key": "assignments",
+    "label": "Class assignments",
+    "required": false,
+    "multiline": true
+  },
+  {
+    "key": "notes",
+    "label": "Coaching notes",
+    "required": false,
+    "multiline": true
+  }
+];
+export default function Screen(){return <RecordsScreen kind="coaches" title="Coaches" specs={specs}/>;}
