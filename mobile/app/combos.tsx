@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { Picker } from '@react-native-picker/picker';
+import { difficulties } from '../constants/difficulties';
 
 import { techniques } from '../constants/techniques';
 import {
@@ -126,11 +128,27 @@ export default function ComboBuilder() {
                     onChange={setName}
                 />
 
-                <Field
-                    label="Difficulty"
-                    value={difficulty}
-                    onChange={setDifficulty}
-                />
+                <View>
+                    <Label>Difficulty</Label>
+
+                    <Picker
+                        selectedValue={difficulty}
+                        onValueChange={(value) => setDifficulty(value)}
+                    >
+                        <Picker.Item
+                            label="Select difficulty"
+                            value=""
+                        />
+
+                        {difficulties.map((item) => (
+                            <Picker.Item
+                                key={item.value}
+                                label={item.label}
+                                value={item.value}
+                            />
+                        ))}
+                    </Picker>
+                </View>
 
                 <Field
                     label="Notes"
@@ -173,14 +191,19 @@ export default function ComboBuilder() {
 
             {rows.map(r => (
                 <Card key={r.id}>
-                    <Label>
-                        {r.favourite ? '★ ' : ''}
-                        {r.name}
-                    </Label>
+                    <Card key={r.id}>
+                        <Label>
+                            {r.favourite ? '★ ' : ''}
+                            {r.name}
+                        </Label>
 
-                    <Label>
-                        {r.techniques.join(' → ')}
-                    </Label>
+                        <Label>
+                            Difficulty: {r.difficulty || 'Not specified'}
+                        </Label>
+
+                        <Label>
+                            {r.techniques.join(' → ')}
+                        </Label>
 
                     <View style={s.row}>
                         <Button
