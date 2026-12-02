@@ -1,10 +1,12 @@
+
 import { useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Picker } from '@react-native-picker/picker';
-import { difficulties } from '../constants/difficulties';
 
+import { difficulties } from '../constants/difficulties';
 import { techniques } from '../constants/techniques';
+
 import {
     Combo,
     deleteCombo,
@@ -54,6 +56,7 @@ export default function ComboBuilder() {
         setNotes('');
         setDifficulty('');
         setEditing(undefined);
+        setError('');
     };
 
     const act = async (fn: () => Promise<unknown>) => {
@@ -133,14 +136,14 @@ export default function ComboBuilder() {
 
                     <Picker
                         selectedValue={difficulty}
-                        onValueChange={(value) => setDifficulty(value)}
+                        onValueChange={value => setDifficulty(value)}
                     >
                         <Picker.Item
                             label="Select difficulty"
                             value=""
                         />
 
-                        {difficulties.map((item) => (
+                        {difficulties.map(item => (
                             <Picker.Item
                                 key={item.value}
                                 label={item.label}
@@ -191,19 +194,22 @@ export default function ComboBuilder() {
 
             {rows.map(r => (
                 <Card key={r.id}>
-                    <Card key={r.id}>
-                        <Label>
-                            {r.favourite ? '★ ' : ''}
-                            {r.name}
-                        </Label>
+                    <Label>
+                        {r.favourite ? '★ ' : ''}
+                        {r.name}
+                    </Label>
 
-                        <Label>
-                            Difficulty: {r.difficulty || 'Not specified'}
-                        </Label>
+                    <Label>
+                        Difficulty: {r.difficulty || 'Not specified'}
+                    </Label>
 
-                        <Label>
-                            {r.techniques.join(' → ')}
-                        </Label>
+                    <Label>
+                        {r.techniques.join(' → ')}
+                    </Label>
+
+                    {r.notes ? (
+                        <Label>{r.notes}</Label>
+                    ) : null}
 
                     <View style={s.row}>
                         <Button
@@ -239,10 +245,11 @@ export default function ComboBuilder() {
                             onPress={() =>
                                 Alert.alert(
                                     'Delete combination?',
-                                    '',
+                                    `Are you sure you want to delete "${r.name}"?`,
                                     [
                                         {
                                             text: 'Cancel',
+                                            style: 'cancel',
                                         },
                                         {
                                             text: 'Delete',
