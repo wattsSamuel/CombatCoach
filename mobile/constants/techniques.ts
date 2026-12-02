@@ -1,9 +1,13 @@
 export const techniques = {
   Punches: [
     "Jab",
+    "Body Jab",
     "Cross",
+    "Body Cross",
     "Lead Hook",
+    "Body Lead Hook",
     "Rear Hook",
+    "Body Rear Hook",
     "Lead Uppercut",
     "Rear Uppercut",
   ],
