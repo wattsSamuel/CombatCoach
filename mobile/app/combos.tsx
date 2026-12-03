@@ -3,7 +3,6 @@ import { Alert, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import { difficulties } from '../constants/difficulties';
-import { techniques } from '../constants/techniques';
 import { combatStyles, techniques } from '../constants/techniques';
 import type { CombatStyle } from '../constants/techniques';
 
