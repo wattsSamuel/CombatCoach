@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Combat Coach",
-    "slug": "Combat Coach",
+    "slug": "combat-coach",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
