@@ -7,6 +7,7 @@ export interface Combo {
   techniques: string[];
   notes: string;
   difficulty: string;
+  style: string;
   favourite: number;
   createdAt: string;
 }
@@ -19,7 +20,8 @@ export async function saveCombo(
   name: string,
   techniques: string[],
   notes: string,
-  difficulty: string
+  difficulty: string,
+  style: string
 ) {
   const db = await getDatabase();
 
@@ -28,8 +30,8 @@ export async function saveCombo(
   await db.runAsync(
     `INSERT INTO combos
       (id, name, techniques, notes,
-       difficulty, favourite, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       difficulty, favourite, createdAt, style)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       name,
@@ -38,6 +40,7 @@ export async function saveCombo(
       difficulty,
       0,
       new Date().toISOString(),
+      style,
     ]
   );
 
@@ -53,6 +56,7 @@ export async function getCombos(): Promise<Combo[]> {
 
   return rows.map((row) => ({
     ...row,
+    style: row.style ?? 'All styles',
     techniques: JSON.parse(row.techniques),
   }));
 }
@@ -67,5 +71,5 @@ export async function deleteCombo(id: string) {
 }
 export async function updateCombo(combo: Combo) {
   const db = await getDatabase();
-  await db.runAsync('UPDATE combos SET name=?, techniques=?, notes=?, difficulty=?, favourite=? WHERE id=?', [combo.name,JSON.stringify(combo.techniques),combo.notes,combo.difficulty,combo.favourite,combo.id]);
+  await db.runAsync('UPDATE combos SET name=?, techniques=?, notes=?, difficulty=?, style=?, favourite=? WHERE id=?', [combo.name,JSON.stringify(combo.techniques),combo.notes,combo.difficulty,combo.style,combo.favourite,combo.id]);
 }

@@ -54,7 +54,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.heading}>MUAY THAI</Text>
+        <Text style={styles.heading}>COMBAT COACH</Text>
 
         <Text style={styles.title}>COACH TRACKER</Text>
 

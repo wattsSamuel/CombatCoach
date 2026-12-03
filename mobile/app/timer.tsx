@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View, Vibration } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -110,16 +109,24 @@ export default function Timer() {
     if (!running) return;
 
     const tick = () => {
-      setElapsed(
+      const nextElapsed =
         base.current +
-          Math.max(0, Date.now() - startAt.current)
-      );
+        Math.max(0, Date.now() - startAt.current);
+
+      setElapsed(nextElapsed);
+
+      if (
+        schedule.length > 0 &&
+        !locate(schedule, nextElapsed).phase
+      ) {
+        setRunning(false);
+      }
     };
 
     const interval = setInterval(tick, 100);
 
     return () => clearInterval(interval);
-  }, [running]);
+  }, [running, schedule]);
 
   // --------------------------------------------------
   // Sound and vibration alerts
@@ -143,10 +150,6 @@ export default function Timer() {
 
     if (vibrate) {
       Vibration.vibrate(350);
-    }
-
-    if (!position.phase) {
-      setRunning(false);
     }
   }, [
     position.index,

@@ -1,65 +1,80 @@
-export const techniques = {
+export const combatStyles = [
+  'All styles',
+  'Boxing',
+  'Kickboxing',
+  'Muay Thai',
+  'MMA',
+] as const;
+
+export type CombatStyle = Exclude<(typeof combatStyles)[number], 'All styles'>;
+
+export type Technique = {
+  name: string;
+  styles: readonly CombatStyle[];
+};
+
+export const techniques: Record<string, Technique[]> = {
   Punches: [
-    "Jab",
-    "Body Jab",
-    "Cross",
-    "Body Cross",
-    "Lead Hook",
-    "Body Lead Hook",
-    "Rear Hook",
-    "Body Rear Hook",
-    "Lead Uppercut",
-    "Rear Uppercut",
+    { name: 'Jab', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Body Jab', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Cross', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Body Cross', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Lead Hook', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Body Lead Hook', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Rear Hook', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Body Rear Hook', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Lead Uppercut', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Rear Uppercut', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
   ],
 
   Kicks: [
-    "Lead Low Kick",
-    "Rear Low Kick",
-    "Lead Body Kick",
-    "Rear Body Kick",
-    "Head Kick",
-    "Switch Kick",
+    { name: 'Lead Low Kick', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Rear Low Kick', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Lead Body Kick', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Rear Body Kick', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Head Kick', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Switch Kick', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
   ],
 
   Teeps: [
-    "Lead Teep",
-    "Rear Teep",
+    { name: 'Lead Teep', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Rear Teep', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
   ],
 
   Knees: [
-    "Straight Knee",
-    "Switch Knee",
-    "Diagonal Knee",
-    "Flying Knee",
+    { name: 'Straight Knee', styles: ['Muay Thai', 'MMA'] },
+    { name: 'Switch Knee', styles: ['Muay Thai', 'MMA'] },
+    { name: 'Diagonal Knee', styles: ['Muay Thai', 'MMA'] },
+    { name: 'Flying Knee', styles: ['Muay Thai', 'MMA'] },
   ],
 
   Elbows: [
-    "Horizontal Elbow",
-    "Upward Elbow",
-    "Downward Elbow",
-    "Spinning Elbow",
+    { name: 'Horizontal Elbow', styles: ['Muay Thai', 'MMA'] },
+    { name: 'Upward Elbow', styles: ['Muay Thai', 'MMA'] },
+    { name: 'Downward Elbow', styles: ['Muay Thai', 'MMA'] },
+    { name: 'Spinning Elbow', styles: ['Muay Thai', 'MMA'] },
   ],
 
   Defence: [
-    "Check",
-    "Slip",
-    "Roll",
-    "Parry",
-    "Block",
-    "Catch",
+    { name: 'Check', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Slip', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Roll', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Parry', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Block', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Catch', styles: ['Kickboxing', 'Muay Thai', 'MMA'] },
   ],
 
   Footwork: [
-    "Step Forward",
-    "Step Back",
-    "Pivot",
-    "Switch Stance",
+    { name: 'Step Forward', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Step Back', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Pivot', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
+    { name: 'Switch Stance', styles: ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA'] },
   ],
 
   Clinch: [
-    "Clinch Entry",
-    "Clinch Turn",
-    "Clinch Knee",
-    "Sweep",
+    { name: 'Clinch Entry', styles: ['Muay Thai', 'MMA'] },
+    { name: 'Clinch Turn', styles: ['Muay Thai', 'MMA'] },
+    { name: 'Clinch Knee', styles: ['Muay Thai', 'MMA'] },
+    { name: 'Sweep', styles: ['Muay Thai', 'MMA'] },
   ],
 };

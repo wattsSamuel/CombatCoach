@@ -30,6 +30,7 @@ async function initializeDatabase() {
       techniques TEXT NOT NULL,
       notes TEXT,
       difficulty TEXT,
+      style TEXT,
       favourite INTEGER NOT NULL DEFAULT 0,
       createdAt TEXT NOT NULL
     );
@@ -41,6 +42,14 @@ async function initializeDatabase() {
       notes TEXT
     );
   `);
+
+  const comboColumns = await db.getAllAsync<{ name: string }>(
+    'PRAGMA table_info(combos)'
+  );
+
+  if (!comboColumns.some(column => column.name === 'style')) {
+    await db.execAsync('ALTER TABLE combos ADD COLUMN style TEXT');
+  }
 
   await db.execAsync(coachSchema);
   return db;

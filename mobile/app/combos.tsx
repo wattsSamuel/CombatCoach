@@ -1,10 +1,10 @@
-
 import { useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import { difficulties } from '../constants/difficulties';
-import { techniques } from '../constants/techniques';
+import { combatStyles, techniques } from '../constants/techniques';
+import type { CombatStyle } from '../constants/techniques';
 
 import {
     Combo,
@@ -29,6 +29,7 @@ export default function ComboBuilder() {
     const [name, setName] = useState('');
     const [notes, setNotes] = useState('');
     const [difficulty, setDifficulty] = useState('');
+    const [style, setStyle] = useState<'All styles' | CombatStyle>('All styles');
     const [rows, setRows] = useState<Combo[]>([]);
     const [editing, setEditing] = useState<Combo>();
     const [error, setError] = useState('');
@@ -54,6 +55,7 @@ export default function ComboBuilder() {
         setName('');
         setNotes('');
         setDifficulty('');
+        setStyle('All styles');
         setEditing(undefined);
         setError('');
     };
@@ -87,13 +89,15 @@ export default function ComboBuilder() {
                     techniques: combo,
                     notes,
                     difficulty,
+                    style,
                 });
             } else {
                 await saveCombo(
                     name.trim(),
                     combo,
                     notes,
-                    difficulty
+                    difficulty,
+                    style
                 );
             }
 
@@ -154,6 +158,21 @@ export default function ComboBuilder() {
                     </View>
                 </View>
 
+                <View>
+                    <Label>Combat style</Label>
+
+                    <View style={s.row}>
+                        {combatStyles.map(item => (
+                            <Button
+                                key={item}
+                                title={item}
+                                secondary={style !== item}
+                                onPress={() => setStyle(item)}
+                            />
+                        ))}
+                    </View>
+                </View>
+
                 <Field
                     label="Notes"
                     value={notes}
@@ -172,24 +191,32 @@ export default function ComboBuilder() {
                 <Label>{error}</Label>
             )}
 
-            {Object.entries(techniques).map(([category, items]) => (
-                <View key={category}>
-                    <Label>{category.toUpperCase()}</Label>
+            {Object.entries(techniques).map(([category, items]) => {
+                const filteredItems = style === 'All styles'
+                    ? items
+                    : items.filter(item => item.styles.includes(style));
 
-                    <View style={s.row}>
-                        {items.map(t => (
-                            <Button
-                                key={t}
-                                title={t}
-                                secondary
-                                onPress={() =>
-                                    setCombo(v => [...v, t])
-                                }
-                            />
-                        ))}
+                if (filteredItems.length === 0) return null;
+
+                return (
+                    <View key={category}>
+                        <Label>{category.toUpperCase()}</Label>
+
+                        <View style={s.row}>
+                            {filteredItems.map(item => (
+                                <Button
+                                    key={item.name}
+                                    title={item.name}
+                                    secondary
+                                    onPress={() =>
+                                        setCombo(v => [...v, item.name])
+                                    }
+                                />
+                            ))}
+                        </View>
                     </View>
-                </View>
-            ))}
+                );
+            })}
 
             <Title>Saved combinations</Title>
 
@@ -202,6 +229,10 @@ export default function ComboBuilder() {
 
                     <Label>
                         Difficulty: {r.difficulty || 'Not specified'}
+                    </Label>
+
+                    <Label>
+                        Style: {r.style || 'Not specified'}
                     </Label>
 
                     <Label>
@@ -222,6 +253,11 @@ export default function ComboBuilder() {
                                 setCombo([...r.techniques]);
                                 setNotes(r.notes ?? '');
                                 setDifficulty(r.difficulty ?? '');
+                                setStyle(
+                                    (combatStyles as readonly string[]).includes(r.style)
+                                        ? r.style as 'All styles' | CombatStyle
+                                        : 'All styles'
+                                );
                                 setError('');
                             }}
                         />
