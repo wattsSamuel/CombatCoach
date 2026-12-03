@@ -2,7 +2,6 @@
 import { useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Picker } from '@react-native-picker/picker';
 
 import { difficulties } from '../constants/difficulties';
 import { techniques } from '../constants/techniques';
@@ -115,7 +114,10 @@ export default function ComboBuilder() {
                     <Button
                         title="Undo"
                         secondary
-                        onPress={() => setCombo(v => v.slice(0, -1))}
+                        disabled={combo.length === 0}
+                        onPress={() =>
+                            setCombo(v => v.slice(0, -1))
+                        }
                     />
 
                     <Button
@@ -134,23 +136,22 @@ export default function ComboBuilder() {
                 <View>
                     <Label>Difficulty</Label>
 
-                    <Picker
-                        selectedValue={difficulty}
-                        onValueChange={value => setDifficulty(value)}
-                    >
-                        <Picker.Item
-                            label="Select difficulty"
-                            value=""
-                        />
-
+                    <View style={s.row}>
                         {difficulties.map(item => (
-                            <Picker.Item
+                            <Button
                                 key={item.value}
-                                label={item.label}
-                                value={item.value}
+                                title={item.label}
+                                secondary={difficulty !== item.value}
+                                onPress={() =>
+                                    setDifficulty(
+                                        difficulty === item.value
+                                            ? ''
+                                            : item.value
+                                    )
+                                }
                             />
                         ))}
-                    </Picker>
+                    </View>
                 </View>
 
                 <Field
@@ -218,9 +219,10 @@ export default function ComboBuilder() {
                             onPress={() => {
                                 setEditing(r);
                                 setName(r.name);
-                                setCombo(r.techniques);
+                                setCombo([...r.techniques]);
                                 setNotes(r.notes ?? '');
                                 setDifficulty(r.difficulty ?? '');
+                                setError('');
                             }}
                         />
 
