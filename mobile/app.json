@@ -40,8 +40,8 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
+          "backgroundColor": "#080808",
+          "image": "./assets/images/combatcoachlogo.png",
           "imageWidth": 76
         }
       ],
