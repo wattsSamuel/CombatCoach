@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, View, Vibration } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { StatusBar, Text, View, Vibration, useWindowDimensions } from 'react-native';
+import { Stack, useFocusEffect } from 'expo-router';
 import { useAudioPlayer } from 'expo-audio';
 import { useKeepAwake } from 'expo-keep-awake';
 
@@ -19,6 +19,9 @@ import { locate, phases, Phase } from '../utils/timer';
 
 export default function Timer() {
   useKeepAwake();
+
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
 
   const player = useAudioPlayer(
     require('../assets/audio/bell.wav')
@@ -292,13 +295,17 @@ export default function Timer() {
       ? 'REST'
       : `ROUND ${position.phase?.round} / ${rounds}`;
 
+  const immersiveLandscape = isLandscape && schedule.length > 0;
+
   // --------------------------------------------------
   // Render
   // --------------------------------------------------
 
   return (
     <Page>
-      <Title>Round timer</Title>
+      <Stack.Screen options={{ headerShown: !immersiveLandscape }} />
+      <StatusBar hidden={immersiveLandscape} />
+      {!immersiveLandscape && <Title>Round timer</Title>}
 
       {/* Timer configuration */}
 
@@ -337,17 +344,19 @@ export default function Timer() {
           style={{
             backgroundColor: timerBackground,
             borderRadius: 20,
-            padding: 24,
+            padding: immersiveLandscape ? 12 : 24,
             marginVertical: 12,
+            flex: immersiveLandscape ? 1 : undefined,
+            justifyContent: 'center',
           }}
         >
           <Text
             style={{
               color: '#FFFFFF',
-              fontSize: 24,
+              fontSize: immersiveLandscape ? 20 : 24,
               textAlign: 'center',
               fontWeight: 'bold',
-              marginBottom: 20,
+              marginBottom: immersiveLandscape ? 8 : 20,
             }}
           >
             {timerLabel}
@@ -356,7 +365,9 @@ export default function Timer() {
           <Text
             style={{
               color: '#FFFFFF',
-              fontSize: 78,
+              fontSize: immersiveLandscape
+                ? Math.min(height * 0.38, 150)
+                : 78,
               fontWeight: '900',
               textAlign: 'center',
               fontVariant: ['tabular-nums'],
@@ -410,10 +421,12 @@ export default function Timer() {
 
       {/* Instructions */}
 
-      <Label>
-        Keep this screen open during training.
-        Alerts use your device volume and vibration settings.
-      </Label>
+      {!immersiveLandscape && (
+        <Label>
+          Keep this screen open during training.
+          Alerts use your device volume and vibration settings.
+        </Label>
+      )}
     </Page>
   );
 }

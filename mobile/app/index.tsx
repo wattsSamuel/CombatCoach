@@ -35,6 +35,12 @@ const features = [
     route: "/classes",
   },
   {
+    title: "PT Bookings",
+    description: "Book clients and view your calendar",
+    icon: "📅",
+    route: "/bookings",
+  },
+  {
     title: "Training Journal",
     description: "Record training notes",
     icon: "📓",
