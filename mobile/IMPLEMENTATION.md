@@ -10,6 +10,7 @@ From this directory: `npm ci`, `npx expo start` (or `npx expo start --tunnel`). 
 - Combo CRUD, favourites and technique selection.
 - Round/rest timer, pause, resume, reset, bell, vibration, keep-awake, manual completed-session save.
 - Student, coach, class and journal records with editing, search and confirmed deletion.
+- PT session bookings for rostered or new clients, with a monthly calendar and daily agenda.
 - Class completion copies the record into history with a stable ID to prevent duplicates.
 - Session history and aggregate session count/minutes.
 - Saved timer defaults and JSON export via native sharing.
@@ -24,6 +25,7 @@ Attendance, coach assignments and progress are free-text records rather than rel
 2. Set 2 rounds of 3 seconds and 2 seconds rest; verify phase boundaries, pause/resume, audible alert and one completed history save.
 3. Create, search, update and delete a student and coach; restart to confirm persistence.
 4. Create a class with attendees, complete it and verify one history entry.
-5. Create and edit journal notes; check history summary.
-6. Save timer defaults, reopen timer and confirm values; share JSON and verify records are present.
-7. Confirm behaviour on Android and iOS, including keyboard, back navigation and device volume.
+5. Book PT sessions for different clients; navigate the calendar, edit and delete bookings, and verify data persists after restart.
+6. Create and edit journal notes; check history summary.
+7. Save timer defaults, reopen timer and confirm values; share JSON and verify records are present.
+8. Confirm behaviour on Android and iOS, including keyboard, back navigation and device volume.

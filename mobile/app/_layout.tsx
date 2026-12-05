@@ -35,6 +35,13 @@ export default function RootLayout() {
       />
 
       <Stack.Screen
+        name="bookings"
+        options={{
+          title: "PT Bookings",
+        }}
+      />
+
+      <Stack.Screen
         name="students"
         options={{
           title: "Students",
