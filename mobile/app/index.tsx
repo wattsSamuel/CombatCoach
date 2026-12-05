@@ -6,8 +6,10 @@ import {
   ScrollView,
 } from "react-native";
 
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useCallback, useMemo, useState } from "react";
+import { Entry, list } from "../repositories/records";
 
 const features = [
   {
@@ -57,6 +59,44 @@ const features = [
 ] as const;
 
 export default function HomeScreen() {
+  const [bookings, setBookings] = useState<Entry[]>();
+  const [bookingError, setBookingError] = useState("");
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      void list("bookings")
+        .then((rows) => {
+          if (active) {
+            setBookings(rows);
+            setBookingError("");
+          }
+        })
+        .catch((error) => {
+          if (active) {
+            setBookings(undefined);
+            setBookingError(String(error));
+          }
+        });
+
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
+
+  const todayBookings = useMemo(() => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+    return (bookings ?? [])
+      .filter((booking) => booking.fields.date === today)
+      .sort((left, right) =>
+        (left.fields.time ?? "").localeCompare(right.fields.time ?? "")
+      );
+  }, [bookings]);
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -68,26 +108,55 @@ export default function HomeScreen() {
           TRAIN · COACH · IMPROVE
         </Text>
 
-        {features.map((feature) => (
-          <TouchableOpacity
-            key={feature.title}
-            style={styles.card}
-            onPress={() => router.push(feature.route)}
-          >
-            <Text style={styles.icon}>{feature.icon}</Text>
-
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle}>
-                {feature.title}
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={() => router.push("/bookings")}
+          style={styles.notification}
+        >
+          <Text style={styles.notificationTitle}>
+            {bookingError
+              ? "Unable to load today's PT sessions"
+              : bookings === undefined
+                ? "Checking today's PT sessions…"
+                : todayBookings.length === 0
+                  ? "No PT sessions today"
+                  : `PT sessions today (${todayBookings.length})`}
+          </Text>
+          {bookingError ? (
+            <Text style={styles.notificationDescription}>{bookingError}</Text>
+          ) : (
+            todayBookings.map((booking) => (
+              <Text key={booking.id} style={styles.notificationDescription}>
+                {booking.fields.time} · {booking.fields.client}
               </Text>
+            ))
+          )}
+        </TouchableOpacity>
 
-              <Text style={styles.description}>
-                {feature.description}
-              </Text>
-            </View>
-
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
+        {Array.from({ length: Math.ceil(features.length / 2) }, (_, row) => (
+          <View key={row} style={styles.cardRow}>
+            {features.slice(row * 2, row * 2 + 2).map((feature) => (
+              <TouchableOpacity
+                key={feature.title}
+                style={styles.card}
+                onPress={() => router.push(feature.route)}
+              >
+                <View style={styles.cardTop}>
+                  <Text style={styles.icon}>{feature.icon}</Text>
+                  <Text style={styles.arrow}>›</Text>
+                </View>
+                <View style={styles.cardContent}>
+                  <Text style={styles.cardTitle}>{feature.title}</Text>
+                  <Text style={styles.description} numberOfLines={2}>
+                    {feature.description}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+            {features.slice(row * 2, row * 2 + 2).length === 1 && (
+              <View style={styles.cardPlaceholder} />
+            )}
+          </View>
         ))}
       </ScrollView>
     </SafeAreaView>
@@ -100,7 +169,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#0D0D0D",
   },
   content: {
-    padding: 24,
+    padding: 16,
   },
   heading: {
     color: "#DC2626",
@@ -119,36 +188,67 @@ const styles = StyleSheet.create({
     letterSpacing: 3,
     textAlign: "center",
     marginTop: 12,
-    marginBottom: 36,
+    marginBottom: 20,
   },
-  card: {
+  notification: {
     backgroundColor: "#1A1A1A",
-    borderRadius: 16,
-    padding: 22,
+    borderRadius: 12,
+    padding: 16,
     marginBottom: 16,
-    flexDirection: "row",
-    alignItems: "center",
     borderLeftWidth: 4,
     borderLeftColor: "#DC2626",
   },
+  notificationTitle: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "bold",
+  },
+  notificationDescription: {
+    color: "#A1A1AA",
+    marginTop: 6,
+  },
+  cardRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 12,
+  },
+  card: {
+    flex: 1,
+    backgroundColor: "#1A1A1A",
+    borderRadius: 12,
+    padding: 14,
+    minHeight: 140,
+    borderLeftWidth: 4,
+    borderLeftColor: "#DC2626",
+  },
+  cardPlaceholder: {
+    flex: 1,
+  },
+  cardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
   icon: {
-    fontSize: 30,
-    marginRight: 16,
+    fontSize: 22,
   },
   cardContent: {
     flex: 1,
+    justifyContent: "center",
   },
   cardTitle: {
     color: "#FFFFFF",
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: "bold",
   },
   description: {
     color: "#A1A1AA",
-    marginTop: 6,
+    marginTop: 4,
+    fontSize: 12,
   },
   arrow: {
     color: "#DC2626",
-    fontSize: 30,
+    fontSize: 24,
   },
 });
