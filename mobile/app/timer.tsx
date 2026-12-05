@@ -14,8 +14,107 @@ import {
   s,
 } from '../components/CoachUI';
 
-import { save, settings } from '../repositories/records';
-import { locate, phases, Phase } from '../utils/timer';
+import { Entry, list, save, settings } from '../repositories/records';
+import { createSchedule, locate, Phase } from '../utils/timer';
+
+const digitSegments = [
+  ['a', 'b', 'c', 'd', 'e', 'f'],
+  ['b', 'c'],
+  ['a', 'b', 'g', 'e', 'd'],
+  ['a', 'b', 'g', 'c', 'd'],
+  ['f', 'g', 'b', 'c'],
+  ['a', 'f', 'g', 'c', 'd'],
+  ['a', 'f', 'g', 'e', 'c', 'd'],
+  ['a', 'b', 'c'],
+  ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+  ['a', 'b', 'c', 'd', 'f', 'g'],
+];
+
+function DigitalDigit({ digit, size }: { digit: number; size: number }) {
+  const thickness = size * 0.085;
+  const width = size * 0.58;
+  const verticalHeight = (size - thickness * 3) / 2;
+  const horizontalWidth = width - thickness * 2;
+  const segments = [
+    { key: 'a', top: 0, left: thickness, width: horizontalWidth, height: thickness },
+    { key: 'g', top: (size - thickness) / 2, left: thickness, width: horizontalWidth, height: thickness },
+    { key: 'd', top: size - thickness, left: thickness, width: horizontalWidth, height: thickness },
+    { key: 'f', top: thickness, left: 0, width: thickness, height: verticalHeight },
+    { key: 'b', top: thickness, left: width - thickness, width: thickness, height: verticalHeight },
+    { key: 'e', top: (size + thickness) / 2, left: 0, width: thickness, height: verticalHeight },
+    { key: 'c', top: (size + thickness) / 2, left: width - thickness, width: thickness, height: verticalHeight },
+  ];
+  const activeSegments = digitSegments[digit] ?? [];
+
+  return (
+    <View style={{ width, height: size }}>
+      {segments.map((segment) => {
+        const active = activeSegments.includes(segment.key);
+        return (
+          <View
+            key={segment.key}
+            style={{
+              position: 'absolute',
+              top: segment.top,
+              left: segment.left,
+              width: segment.width,
+              height: segment.height,
+              borderRadius: thickness,
+              backgroundColor: active ? '#F8FAFC' : '#263238',
+              shadowColor: '#F8FAFC',
+              shadowOpacity: active ? 0.8 : 0,
+              shadowRadius: active ? thickness * 1.5 : 0,
+              elevation: active ? 6 : 0,
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+function DigitalClock({ seconds, size }: { seconds: number; size: number }) {
+  const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
+  const remainingSeconds = String(seconds % 60).padStart(2, '0');
+  const digits = `${minutes}${remainingSeconds}`.split('').map(Number);
+  const dotSize = size * 0.09;
+
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${minutes} minutes ${remainingSeconds} seconds`}
+      style={{
+        alignSelf: 'center',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: size * 0.07,
+        backgroundColor: '#080808',
+        borderRadius: 12,
+        paddingHorizontal: size * 0.12,
+        paddingVertical: size * 0.1,
+        marginBottom: size * 0.14,
+      }}
+    >
+      {digits.slice(0, 2).map((digit, index) => (
+        <DigitalDigit key={`minute-${index}`} digit={digit} size={size} />
+      ))}
+      <View
+        style={{
+          height: size,
+          justifyContent: 'center',
+          gap: size * 0.16,
+          paddingHorizontal: size * 0.02,
+        }}
+      >
+        <View style={{ width: dotSize, height: dotSize, borderRadius: dotSize / 2, backgroundColor: '#F8FAFC' }} />
+        <View style={{ width: dotSize, height: dotSize, borderRadius: dotSize / 2, backgroundColor: '#F8FAFC' }} />
+      </View>
+      {digits.slice(2).map((digit, index) => (
+        <DigitalDigit key={`second-${index}`} digit={digit} size={size} />
+      ))}
+    </View>
+  );
+}
 
 export default function Timer() {
   useKeepAwake();
@@ -34,6 +133,9 @@ export default function Timer() {
   const [rounds, setRounds] = useState('5');
   const [work, setWork] = useState('3');
   const [rest, setRest] = useState('1');
+  const [presets, setPresets] = useState<Entry[]>([]);
+  const [presetName, setPresetName] = useState('');
+  const [presetSaving, setPresetSaving] = useState(false);
 
   const [schedule, setSchedule] = useState<Phase[]>([]);
   const [elapsed, setElapsed] = useState(0);
@@ -62,6 +164,14 @@ export default function Timer() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+
+      void list('timer-presets')
+        .then(rows => {
+          if (active) setPresets(rows);
+        })
+        .catch(e => {
+          if (active) setError(String(e));
+        });
 
       void settings()
         .then(value => {
@@ -169,28 +279,7 @@ export default function Timer() {
 
   const start = () => {
     try {
-      const roundCount = Number(rounds);
-      const workSeconds = Number(work) * 60;
-      const restSeconds = Number(rest) * 60;
-
-      if (
-        !Number.isInteger(roundCount) ||
-        roundCount < 1 ||
-        !Number.isFinite(workSeconds) ||
-        !Number.isFinite(restSeconds) ||
-        workSeconds <= 0 ||
-        restSeconds < 0
-      ) {
-        throw new Error(
-          'Enter valid round, work and rest times.'
-        );
-      }
-
-      const next = phases({
-        rounds: roundCount,
-        work: workSeconds,
-        rest: restSeconds,
-      });
+      const next = createSchedule(rounds, work, rest);
 
       setSchedule(next);
       setElapsed(0);
@@ -205,6 +294,38 @@ export default function Timer() {
     } catch (e) {
       setError(String(e));
     }
+  };
+
+  const savePreset = async () => {
+    const name = presetName.trim();
+    if (!name) {
+      setError('Enter a name for this preset.');
+      return;
+    }
+
+    setPresetSaving(true);
+    try {
+      createSchedule(rounds, work, rest);
+      const existing = presets.find(
+        preset => preset.fields.name?.trim().toLowerCase() === name.toLowerCase()
+      );
+      await save('timer-presets', { name, rounds, work, rest }, existing?.id);
+      setPresets(await list('timer-presets'));
+      setPresetName(name);
+      setError('');
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPresetSaving(false);
+    }
+  };
+
+  const selectPreset = (preset: Entry) => {
+    setRounds(preset.fields.rounds);
+    setWork(preset.fields.work);
+    setRest(preset.fields.rest);
+    setPresetName(preset.fields.name);
+    setError('');
   };
 
   // --------------------------------------------------
@@ -332,6 +453,33 @@ export default function Timer() {
             onChange={setRest}
           />
 
+          <Field
+            label="Preset name"
+            value={presetName}
+            onChange={setPresetName}
+          />
+
+          <Button
+            title={presetSaving ? 'Saving preset…' : 'Save timer preset'}
+            secondary
+            disabled={presetSaving}
+            onPress={() => void savePreset()}
+          />
+
+          {presets.length > 0 && (
+            <View>
+              <Label>Saved presets</Label>
+              {presets.map(preset => (
+                <Button
+                  key={preset.id}
+                  title={`${preset.fields.name} · ${preset.fields.rounds} rounds · ${preset.fields.work}m work / ${preset.fields.rest}m rest`}
+                  secondary={preset.fields.name !== presetName}
+                  onPress={() => selectPreset(preset)}
+                />
+              ))}
+            </View>
+          )}
+
           <Button
             title="Start training"
             onPress={start}
@@ -362,20 +510,12 @@ export default function Timer() {
             {timerLabel}
           </Text>
 
-          <Text
-            style={{
-              color: '#FFFFFF',
-              fontSize: immersiveLandscape
-                ? Math.min(height * 0.38, 150)
-                : 78,
-              fontWeight: '900',
-              textAlign: 'center',
-              fontVariant: ['tabular-nums'],
-            }}
-          >
-            {Math.floor(seconds / 60)}:
-            {String(seconds % 60).padStart(2, '0')}
-          </Text>
+          <DigitalClock
+            seconds={seconds}
+            size={immersiveLandscape
+              ? Math.min(height * 0.32, 132)
+              : Math.min(width * 0.2, 82)}
+          />
 
           <View style={s.row}>
             {!done && (
