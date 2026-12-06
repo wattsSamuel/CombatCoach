@@ -44,6 +44,7 @@ function NumberPicker({
             <TouchableOpacity
               key={value}
               accessibilityRole="button"
+              accessibilityLabel={`${label} ${twoDigits(value)}`}
               accessibilityState={{ selected }}
               onPress={() => onChange(value)}
               style={[
@@ -127,7 +128,14 @@ export function OptionPicker({
   return (
     <View>
       <Label>{label}</Label>
-      <Button title={selectedLabel} secondary onPress={() => setVisible(true)} />
+      <Button
+        title={selectedLabel}
+        secondary
+        accessibilityLabel={`${label}: ${selectedLabel}`}
+        accessibilityHint="Opens the available options."
+        accessibilityState={{ expanded: visible }}
+        onPress={() => setVisible(true)}
+      />
       <Modal
         visible={visible}
         transparent
@@ -464,7 +472,7 @@ const styles = {
     borderWidth: 1,
   },
   option: {
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: 12,
     justifyContent: 'center' as const,
     borderBottomWidth: 1,

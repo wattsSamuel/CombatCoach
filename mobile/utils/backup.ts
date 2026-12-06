@@ -7,6 +7,7 @@ const kinds: Kind[] = [
   'students',
   'coaches',
   'classes',
+  'class-templates',
   'journal',
   'history',
   'settings',
@@ -77,6 +78,7 @@ export function parseBackup(contents: string): ParsedBackup {
   }
 
   const records: ParsedBackup['records'] = [];
+  const recordIds = new Set<string>();
   for (const kind of kinds) {
     const items = value.records[kind];
     if (items === undefined) continue;
@@ -88,6 +90,10 @@ export function parseBackup(contents: string): ParsedBackup {
       if (!isObject(item) || typeof item.id !== 'string' || typeof item.createdAt !== 'string') {
         throw new Error(`Record ${index + 1} in "${kind}" is invalid.`);
       }
+      if (recordIds.has(item.id)) {
+        throw new Error(`Record ID "${item.id}" appears more than once in the backup.`);
+      }
+      recordIds.add(item.id);
 
       const fields = parseFields(item.fields);
       if (!fields) {
@@ -107,6 +113,39 @@ export function parseBackup(contents: string): ParsedBackup {
         }
         weeklyDates(fields.date, 1);
         delete fields.notificationId;
+      }
+      if (kind === 'classes') {
+        delete fields.classNotificationId;
+        const reminderMinutes = Number(fields.classReminderMinutes ?? '60');
+        if (
+          fields.classReminderEnabled === 'true' &&
+          ![15, 60, 1440].includes(reminderMinutes)
+        ) {
+          throw new Error(`Class ${index + 1} has invalid reminder timing.`);
+        }
+        if (
+          fields.capacity?.trim() &&
+          (!Number.isInteger(Number(fields.capacity)) || Number(fields.capacity) < 1)
+        ) {
+          throw new Error(`Class ${index + 1} has invalid capacity.`);
+        }
+        if (fields.rosterStudentIds !== undefined) {
+          let roster: unknown;
+          try {
+            roster = JSON.parse(fields.rosterStudentIds);
+          } catch {
+            throw new Error(`Class ${index + 1} has invalid roster data.`);
+          }
+          if (
+            !Array.isArray(roster) ||
+            !roster.every(studentId => typeof studentId === 'string')
+          ) {
+            throw new Error(`Class ${index + 1} has invalid roster data.`);
+          }
+        }
+      }
+      if (kind === 'class-templates' && !fields.name?.trim()) {
+        throw new Error(`Class template ${index + 1} in the backup needs a name.`);
       }
       if (kind === 'timer-presets') {
         if (!fields.name?.trim()) {

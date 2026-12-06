@@ -36,9 +36,16 @@ const specs: Spec[] = [
   },
   {
     key: "attendance",
-    label: "Attendees",
+    label: "Attendance notes / guests",
     required: false,
     multiline: true,
+  },
+  {
+    key: "capacity",
+    label: "Class capacity (optional)",
+    required: false,
+    multiline: false,
+    numeric: true,
   },
   {
     key: "warmup",

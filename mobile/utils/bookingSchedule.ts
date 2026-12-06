@@ -10,6 +10,18 @@ export type BookingRecord = {
   fields: Partial<BookingFields>;
 };
 
+export type ClassScheduleRecord = {
+  id: string;
+  fields: Partial<{
+    date: string;
+    name: string;
+    startTime: string;
+    endTime: string;
+    time: string;
+    status: string;
+  }>;
+};
+
 type TimeRange = { start: number; end: number };
 
 export function nextUpcomingBooking(
@@ -87,6 +99,102 @@ function timeRange(booking: Partial<BookingFields>): TimeRange | undefined {
   ) / 60_000;
 
   return { start, end: start + duration };
+}
+
+function classTimeRange(classFields: ClassScheduleRecord['fields']): TimeRange | undefined {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(classFields.date ?? '');
+  const startTime = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(classFields.startTime ?? classFields.time ?? '');
+  const endTime = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(classFields.endTime ?? '');
+  if (!date || !startTime || !endTime || classFields.status === 'Completed') {
+    return undefined;
+  }
+
+  const year = Number(date[1]);
+  const month = Number(date[2]);
+  const day = Number(date[3]);
+  const normalizedDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    year < 100 ||
+    normalizedDate.getUTCFullYear() !== year ||
+    normalizedDate.getUTCMonth() !== month - 1 ||
+    normalizedDate.getUTCDate() !== day
+  ) {
+    return undefined;
+  }
+
+  const startMinute = Number(startTime[1]) * 60 + Number(startTime[2]);
+  const endMinute = Number(endTime[1]) * 60 + Number(endTime[2]);
+  if (endMinute <= startMinute) return undefined;
+
+  const start = Date.UTC(year, month - 1, day) / 60_000 + startMinute;
+  return { start, end: start + endMinute - startMinute };
+}
+
+function rangesOverlap(left: TimeRange, right: TimeRange) {
+  return left.start < right.end && right.start < left.end;
+}
+
+export function findClassConflict(
+  existing: ClassScheduleRecord[],
+  candidate: ClassScheduleRecord,
+  ignoredId?: string
+) {
+  const candidateRange = classTimeRange(candidate.fields);
+  if (!candidateRange && candidate.fields.status !== 'Completed') {
+    throw new Error('A class has an invalid date, start time or end time.');
+  }
+  if (!candidateRange) return undefined;
+
+  for (const classEntry of existing) {
+    if (classEntry.id === ignoredId) continue;
+    const existingRange = classTimeRange(classEntry.fields);
+    if (existingRange && rangesOverlap(candidateRange, existingRange)) {
+      return { candidate, conflict: classEntry };
+    }
+  }
+
+  return undefined;
+}
+
+export function findClassBookingConflict(
+  bookings: BookingRecord[],
+  candidate: ClassScheduleRecord
+) {
+  const candidateRange = classTimeRange(candidate.fields);
+  if (!candidateRange && candidate.fields.status !== 'Completed') {
+    throw new Error('A class has an invalid date, start time or end time.');
+  }
+  if (!candidateRange) return undefined;
+
+  for (const booking of bookings) {
+    const bookingRange = timeRange(booking.fields);
+    if (bookingRange && rangesOverlap(candidateRange, bookingRange)) {
+      return { candidate, conflict: booking };
+    }
+  }
+
+  return undefined;
+}
+
+export function findBookingClassConflict(
+  classes: ClassScheduleRecord[],
+  proposed: BookingRecord[]
+) {
+  for (const candidate of proposed) {
+    const candidateRange = timeRange(candidate.fields);
+    if (!candidateRange) {
+      throw new Error('A booking has an invalid date, time or duration.');
+    }
+
+    for (const classEntry of classes) {
+      const classRange = classTimeRange(classEntry.fields);
+      if (classRange && rangesOverlap(candidateRange, classRange)) {
+        return { candidate, conflict: classEntry };
+      }
+    }
+  }
+
+  return undefined;
 }
 
 export function weeklyDates(startDate: string, count: number): string[] {

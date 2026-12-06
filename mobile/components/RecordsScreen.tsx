@@ -5,7 +5,27 @@ import { useFocusEffect } from "expo-router";
 import { Button, Card, Field, Label, Page, Title, s } from "./CoachUI";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { ClockTimePicker, DatePicker, OptionPicker } from "./TimePickers";
-import { Entry, Fields, Kind, list, remove, save } from "../repositories/records";
+import * as Crypto from "expo-crypto";
+import {
+  completeClass,
+  Entry,
+  Fields,
+  Kind,
+  list,
+  remove,
+  save,
+  saveMany,
+} from "../repositories/records";
+import {
+  cancelBookingReminder,
+  scheduleClassReminder,
+} from "../utils/bookingReminders";
+import {
+  ClassScheduleRecord,
+  findClassBookingConflict,
+  findClassConflict,
+  weeklyDates,
+} from "../utils/bookingSchedule";
 
 function dateKey(date: Date) {
   const year = date.getFullYear();
@@ -37,6 +57,50 @@ function parseDate(value: string) {
 function monthStart(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
+
+function historyDateKey(value: string | undefined) {
+  if (!value) return undefined;
+  const date = parseDate(value.slice(0, 10));
+  if (!date) return undefined;
+  return value.includes("T") ? dateKey(new Date(value)) : value.slice(0, 10);
+}
+
+function reminderIsTooLate(date: string, time: string, minutesBefore: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const startsAt = new Date(year, month - 1, day, hour, minute).getTime();
+  return (
+    startsAt > Date.now() &&
+    startsAt - minutesBefore * 60 * 1000 <= Date.now()
+  );
+}
+
+function readRosterIds(value: string | undefined) {
+  if (!value) return { ids: [] as string[] };
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (
+      Array.isArray(parsed) &&
+      parsed.every((id) => typeof id === "string")
+    ) {
+      return { ids: parsed };
+    }
+  } catch {
+    return { ids: [] as string[], error: "Saved class roster data is invalid." };
+  }
+  return { ids: [] as string[], error: "Saved class roster data is invalid." };
+}
+
+const classTemplateKeys = [
+  "name",
+  "coach",
+  "duration",
+  "capacity",
+  "warmup",
+  "drills",
+  "sparring",
+  "notes",
+] as const;
 
 function ClientBookingHistory({
   clientId,
@@ -101,10 +165,16 @@ export type Spec = {
   label: string;
   required?: boolean;
   multiline?: boolean;
+  numeric?: boolean;
   type?: "date" | "time";
 };
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const classReminderOptions = [
+  { label: "15 minutes before", value: "15" },
+  { label: "1 hour before", value: "60" },
+  { label: "1 day before", value: "1440" },
+];
 
 export default function RecordsScreen({
   kind,
@@ -117,8 +187,17 @@ export default function RecordsScreen({
 }) {
   const { colors } = useAppTheme();
   const today = dateKey(new Date());
-  const initialFields: Fields = kind === "classes" ? { date: today } : {};
+  const initialFields: Fields =
+    kind === "classes"
+        ? {
+            date: today,
+            classReminderEnabled: "false",
+            classReminderMinutes: "60",
+            rosterStudentIds: "[]",
+          }
+      : {};
   const [rows, setRows] = useState<Entry[]>([]);
+  const [recordsLoaded, setRecordsLoaded] = useState(false);
   const [fields, setFields] = useState<Fields>(initialFields);
   const [editing, setEditing] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -128,15 +207,26 @@ export default function RecordsScreen({
   const [bookingError, setBookingError] = useState("");
   const [coachRows, setCoachRows] = useState<Entry[]>([]);
   const [coachError, setCoachError] = useState("");
+  const [classStudents, setClassStudents] = useState<Entry[]>([]);
+  const [classStudentsError, setClassStudentsError] = useState("");
+  const [classTemplates, setClassTemplates] = useState<Entry[]>([]);
+  const [classTemplatesError, setClassTemplatesError] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [repeatWeekly, setRepeatWeekly] = useState(false);
+  const [repeatCount, setRepeatCount] = useState("4");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [statusWarning, setStatusWarning] = useState(false);
   const [selectedClassDate, setSelectedClassDate] = useState(today);
   const [classMonth, setClassMonth] = useState(() => monthStart(new Date()));
 
   const refresh = useCallback(async () => {
+    setRecordsLoaded(false);
     try {
       setRows(await list(kind));
       setError("");
+      setRecordsLoaded(true);
 
-      if (kind === "students") {
+      if (kind === "students" || kind === "classes") {
         try {
           setBookingRows(await list("bookings"));
           setBookingError("");
@@ -157,9 +247,27 @@ export default function RecordsScreen({
           setCoachRows([]);
           setCoachError(String(cause));
         }
+        try {
+          setClassStudents(await list("students"));
+          setClassStudentsError("");
+        } catch (cause) {
+          setClassStudents([]);
+          setClassStudentsError(String(cause));
+        }
+        try {
+          setClassTemplates(await list("class-templates"));
+          setClassTemplatesError("");
+        } catch (cause) {
+          setClassTemplates([]);
+          setClassTemplatesError(String(cause));
+        }
       } else {
         setCoachRows([]);
         setCoachError("");
+        setClassStudents([]);
+        setClassStudentsError("");
+        setClassTemplates([]);
+        setClassTemplatesError("");
       }
     } catch (cause) {
       setError(String(cause));
@@ -208,6 +316,26 @@ export default function RecordsScreen({
     { label: "No saved coach selected", value: "" },
     ...savedCoaches.map((name) => ({ label: name, value: name })),
   ];
+  const templateOptions = [
+    { label: "Choose a saved class plan", value: "" },
+    ...classTemplates.map((template) => ({
+      label: `${template.fields.name ?? "Untitled class"}${template.fields.coach ? ` · ${template.fields.coach}` : ""}`,
+      value: template.id,
+    })),
+  ];
+  const rosterState = kind === "classes"
+    ? readRosterIds(fields.rosterStudentIds)
+    : { ids: [] as string[] };
+  const rosterNames = rosterState.ids.map((id) =>
+    classStudents.find((student) => student.id === id)?.fields.name ?? id
+  );
+  const capacity =
+    fields.capacity?.trim() ? Number(fields.capacity) : undefined;
+  const rosterOverCapacity =
+    capacity !== undefined &&
+    Number.isInteger(capacity) &&
+    capacity > 0 &&
+    rosterState.ids.length > capacity;
 
   const selectedRows = useMemo(
     () =>
@@ -225,6 +353,37 @@ export default function RecordsScreen({
           (row) => row.fields.date === selectedClassDate
         )
       : selectedRows;
+  const historyMinutes = useMemo(
+    () =>
+      rows.reduce(
+        (total, row) =>
+          total +
+          (Number.isFinite(Number(row.fields.duration))
+            ? Math.max(0, Number(row.fields.duration))
+            : 0),
+        0
+      ),
+    [rows]
+  );
+  const historyTrend = useMemo(() => {
+    const todayDate = parseDate(today) ?? new Date();
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(
+        todayDate.getFullYear(),
+        todayDate.getMonth(),
+        todayDate.getDate() - 6 + index
+      );
+      const key = dateKey(date);
+      return {
+        key,
+        label: date.toLocaleDateString(undefined, { weekday: "short" }),
+        count: rows.filter(
+          (row) => historyDateKey(row.fields.date) === key
+        ).length,
+      };
+    });
+  }, [rows, today]);
+  const historyTrendMax = Math.max(1, ...historyTrend.map((day) => day.count));
 
   const chooseClassDate = (date: Date) => {
     const key = dateKey(date);
@@ -245,22 +404,126 @@ export default function RecordsScreen({
     );
   };
 
-  const reset = () => {
-    setFields(kind === "classes" ? { date: selectedClassDate } : {});
+  const reset = (classDate = selectedClassDate) => {
+    setFields(
+      kind === "classes"
+        ? {
+            date: classDate,
+            classReminderEnabled: "false",
+            classReminderMinutes: "60",
+            rosterStudentIds: "[]",
+          }
+        : {}
+    );
     setEditing(undefined);
+    setRepeatWeekly(false);
+    setRepeatCount("4");
+    setSelectedTemplateId("");
+    setStatusMessage("");
+    setStatusWarning(false);
   };
 
-  const perform = async (action: () => Promise<void>) => {
+  const loadClassTemplate = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    if (!templateId) return;
+    const template = classTemplates.find((row) => row.id === templateId);
+    if (!template) {
+      setError("The selected class template could not be found.");
+      return;
+    }
+
+    setFields((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        classTemplateKeys.map((key) => [
+          key,
+          template.fields[key] ?? "",
+        ])
+      ),
+    }));
+    setError("");
+    setStatusMessage("Class plan loaded. Date, time, roster, and reminder settings were kept.");
+  };
+
+  const saveClassTemplate = (updateSelected = false) => {
+    if (!fields.name?.trim()) {
+      setError("Enter a class name before saving it as a template.");
+      return;
+    }
+    const templateFields: Fields = Object.fromEntries(
+      classTemplateKeys.map((key) => [key, fields[key]?.trim() ?? ""])
+    );
+    void perform(async () => {
+      const currentTemplate = updateSelected
+        ? classTemplates.find((row) => row.id === selectedTemplateId)
+        : undefined;
+      if (updateSelected && !currentTemplate) {
+        throw new Error("Choose a saved class template to update.");
+      }
+      const templateId = await save(
+        "class-templates",
+        templateFields,
+        currentTemplate?.id
+      );
+      setSelectedTemplateId(templateId);
+      return `${updateSelected ? "Updated" : "Saved"} "${templateFields.name}" as a class template.`;
+    });
+  };
+
+  const confirmDeleteTemplate = () => {
+    const template = classTemplates.find(
+      (row) => row.id === selectedTemplateId
+    );
+    if (!template) return;
+    Alert.alert(
+      "Delete class template?",
+      `Delete "${template.fields.name ?? "Untitled class"}"? Existing classes will not be affected.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () =>
+            void perform(async () => {
+              await remove("class-templates", template.id);
+              setSelectedTemplateId("");
+              return "Class template deleted.";
+            }),
+        },
+      ]
+    );
+  };
+
+  const perform = async (
+    action: () => Promise<string | void | { message: string; warning?: boolean }>
+  ) => {
     if (busy) return;
     setBusy(true);
+    let message = "";
+    let warning = false;
+    let actionError = "";
+    setStatusMessage("");
+    setStatusWarning(false);
     try {
-      await action();
-      await refresh();
+      const result = await action();
+      if (typeof result === "string") {
+        message = result;
+      } else if (result) {
+        message = result.message;
+        warning = Boolean(result.warning);
+      }
     } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setBusy(false);
+      actionError = String(cause);
     }
+    await refresh();
+    if (actionError) {
+      setError(actionError);
+    } else if (message) {
+      setError("");
+      setStatusMessage(message);
+      setStatusWarning(warning);
+    }
+    setBusy(false);
   };
 
   const submit = () => {
@@ -268,17 +531,207 @@ export default function RecordsScreen({
       setError("Please complete required fields.");
       return;
     }
-    if (
-      kind === "classes" &&
-      fields.startTime >= fields.endTime
-    ) {
-      setError("End time must be later than start time.");
-      return;
+    const savedFields = { ...fields };
+    let classEntries: { id: string; fields: Fields }[] | undefined;
+
+    if (kind === "classes") {
+      if (fields.startTime >= fields.endTime) {
+        setError("End time must be later than start time.");
+        return;
+      }
+      if (
+        fields.status === "Completed" &&
+        fields.classReminderEnabled === "true"
+      ) {
+        setError("Completed classes cannot have a reminder.");
+        return;
+      }
+      if (
+        fields.capacity?.trim() &&
+        (!Number.isInteger(Number(fields.capacity)) ||
+          Number(fields.capacity) < 1)
+      ) {
+        setError("Class capacity must be a positive whole number.");
+        return;
+      }
+      if (rosterState.error) {
+        setError(rosterState.error);
+        return;
+      }
+      delete savedFields.time;
+      if (!recordsLoaded || bookingRows === undefined) {
+        setError("Loading schedules. Try saving this class again in a moment.");
+        return;
+      }
+      if (bookingError !== "") {
+        setError(`Could not check PT booking conflicts: ${bookingError}`);
+        return;
+      }
+
+      const occurrenceCount = !editing && repeatWeekly ? Number(repeatCount) : 1;
+      if (
+        !Number.isInteger(occurrenceCount) ||
+        occurrenceCount < 1 ||
+        occurrenceCount > 52 ||
+        (repeatWeekly && occurrenceCount < 2)
+      ) {
+        setError("Weekly class count must be between 2 and 52.");
+        return;
+      }
+
+      let dates: string[];
+      try {
+        dates = weeklyDates(fields.date, occurrenceCount);
+      } catch (cause) {
+        setError(String(cause));
+        return;
+      }
+
+      const seriesId = occurrenceCount > 1 ? Crypto.randomUUID() : undefined;
+      classEntries = dates.map((date, index) => {
+        const occurrenceFields: Fields = { ...savedFields, date };
+        if (seriesId) {
+          occurrenceFields.seriesId = seriesId;
+          occurrenceFields.seriesIndex = String(index + 1);
+          occurrenceFields.seriesCount = String(occurrenceCount);
+        }
+        return {
+          id: index === 0 && editing ? editing : Crypto.randomUUID(),
+          fields: occurrenceFields,
+        };
+      });
+
+      try {
+        for (const entry of classEntries) {
+          const candidate: ClassScheduleRecord = entry;
+          const classConflict = findClassConflict(
+            rows,
+            candidate,
+            editing && classEntries.length === 1 ? editing : undefined
+          );
+          if (classConflict) {
+            setError(
+              `This class overlaps ${classConflict.conflict.fields.name ?? "another class"} at ${classConflict.conflict.fields.startTime ?? classConflict.conflict.fields.time ?? "an unknown time"} on ${classConflict.conflict.fields.date ?? "the selected date"}.`
+            );
+            return;
+          }
+          const bookingConflict = findClassBookingConflict(
+            bookingRows,
+            candidate
+          );
+          if (bookingConflict) {
+            setError(
+              `This class overlaps a PT booking with ${bookingConflict.conflict.fields.client ?? "another client"} at ${bookingConflict.conflict.fields.time ?? "an unknown time"} on ${bookingConflict.conflict.fields.date ?? "the selected date"}.`
+            );
+            return;
+          }
+        }
+      } catch (cause) {
+        setError(String(cause));
+        return;
+      }
     }
 
     void perform(async () => {
-      const savedFields = { ...fields };
-      if (kind === "classes") delete savedFields.time;
+      if (kind === "classes") {
+        const entries = classEntries ?? [];
+        const previousReminderIds = editing
+          ? [rows.find((row) => row.id === editing)?.fields.classNotificationId]
+              .filter((id): id is string => Boolean(id))
+          : [];
+        const newReminderIds: string[] = [];
+        let reminderWarning = "";
+
+        if (savedFields.classReminderEnabled === "true") {
+          const reminderMinutes = Number(savedFields.classReminderMinutes ?? "60");
+          for (const entry of entries) {
+            try {
+              const notificationId = await scheduleClassReminder({
+                id: entry.id,
+                name: entry.fields.name ?? "Class",
+                date: entry.fields.date ?? "",
+                time: entry.fields.startTime ?? "",
+                minutesBefore: reminderMinutes,
+              });
+              if (notificationId) {
+                entry.fields.classNotificationId = notificationId;
+                newReminderIds.push(notificationId);
+              } else if (
+                reminderIsTooLate(
+                  entry.fields.date ?? "",
+                  entry.fields.startTime ?? "",
+                  reminderMinutes
+                )
+              ) {
+                reminderWarning =
+                  "Class saved, but its reminder time has passed; no reminder was scheduled.";
+              }
+            } catch (cause) {
+              reminderWarning = `Classes saved without reminders: ${String(cause)}`;
+              for (const notificationId of newReminderIds) {
+                try {
+                  await cancelBookingReminder(notificationId);
+                } catch (cancelCause) {
+                  reminderWarning += ` Could not cancel a partially scheduled reminder: ${String(cancelCause)}`;
+                }
+              }
+              for (const occurrence of entries) {
+                delete occurrence.fields.classNotificationId;
+              }
+              newReminderIds.length = 0;
+              break;
+            }
+          }
+        }
+        if (savedFields.classReminderEnabled !== "true") {
+          for (const entry of entries) {
+            delete entry.fields.classNotificationId;
+          }
+        }
+
+        try {
+          if (entries.length > 1) {
+            await saveMany("classes", entries);
+          } else if (entries[0]) {
+            await save("classes", entries[0].fields, entries[0].id);
+          }
+        } catch (cause) {
+          for (const notificationId of newReminderIds) {
+            try {
+              await cancelBookingReminder(notificationId);
+            } catch (cancelCause) {
+              reminderWarning += ` Could not cancel a new reminder: ${String(cancelCause)}`;
+            }
+          }
+          throw new Error(
+            `${String(cause)}${reminderWarning ? ` ${reminderWarning}` : ""}`
+          );
+        }
+
+        for (const previousReminderId of previousReminderIds) {
+          try {
+            await cancelBookingReminder(previousReminderId);
+          } catch (cause) {
+            reminderWarning = `${reminderWarning ? `${reminderWarning} ` : ""}Class saved, but the previous reminder could not be canceled: ${String(cause)}`;
+          }
+        }
+        const firstDate = entries[0]?.fields.date ?? selectedClassDate;
+        setSelectedClassDate(firstDate);
+        const parsedDate = parseDate(firstDate);
+        if (parsedDate) setClassMonth(monthStart(parsedDate));
+        reset(firstDate);
+        const feedback = [
+          entries.length > 1
+            ? `Saved ${entries.length} weekly class occurrences.`
+            : "",
+          reminderWarning,
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return feedback
+          ? { message: feedback, warning: Boolean(reminderWarning) }
+          : undefined;
+      }
       await save(kind, savedFields, editing);
       reset();
     });
@@ -286,20 +739,39 @@ export default function RecordsScreen({
 
   const complete = (row: Entry) =>
     void perform(async () => {
-      await save(
-        "history",
-        { ...row.fields, date: new Date().toISOString(), source: "Class" },
-        `class-${row.id}`
+      const historyFields: Fields = {
+        ...row.fields,
+        date: new Date().toISOString(),
+        source: "Class",
+      };
+      delete historyFields.classReminderEnabled;
+      delete historyFields.classReminderMinutes;
+      delete historyFields.classNotificationId;
+      const completedFields: Fields = {
+        ...row.fields,
+        status: "Completed",
+        classReminderEnabled: "false",
+      };
+      delete completedFields.classNotificationId;
+      await completeClass(
+        row.id,
+        completedFields,
+        `class-${row.id}`,
+        historyFields
       );
-      await save(
-        "classes",
-        { ...row.fields, status: "Completed" },
-        row.id
-      );
+      try {
+        await cancelBookingReminder(row.fields.classNotificationId);
+      } catch (cause) {
+        return {
+          message: `Class completed, but its reminder could not be canceled: ${String(cause)}`,
+          warning: true,
+        };
+      }
     });
 
   const setField = (key: string, value: string) => {
     setFields((current) => ({ ...current, [key]: value }));
+    setStatusMessage("");
     if (kind === "classes" && key === "date") {
       const date = parseDate(value);
       if (date) {
@@ -307,6 +779,50 @@ export default function RecordsScreen({
         setClassMonth(monthStart(date));
       }
     }
+  };
+
+  const toggleRosterStudent = (studentId: string) => {
+    const roster = readRosterIds(fields.rosterStudentIds);
+    if (roster.error) {
+      setError(roster.error);
+      return;
+    }
+    if (roster.ids.includes(studentId)) {
+      setField(
+        "rosterStudentIds",
+        JSON.stringify(roster.ids.filter((id) => id !== studentId))
+      );
+      return;
+    }
+
+    const maxCapacity = fields.capacity?.trim()
+      ? Number(fields.capacity)
+      : undefined;
+    const addStudent = () =>
+      setField(
+        "rosterStudentIds",
+        JSON.stringify([...roster.ids, studentId])
+      );
+    if (
+      maxCapacity !== undefined &&
+      Number.isInteger(maxCapacity) &&
+      maxCapacity > 0 &&
+      roster.ids.length >= maxCapacity
+    ) {
+      const studentName =
+        classStudents.find((student) => student.id === studentId)?.fields.name ??
+        "this student";
+      Alert.alert(
+        "Class capacity reached",
+        `Adding ${studentName} will put the roster over its capacity of ${maxCapacity}.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Add anyway", onPress: addStudent },
+        ]
+      );
+      return;
+    }
+    addStudent();
   };
 
   const edit = (row: Entry) => {
@@ -320,6 +836,9 @@ export default function RecordsScreen({
         : row.fields;
     setEditing(row.id);
     setFields(editFields);
+    setRepeatWeekly(false);
+    setRepeatCount("4");
+    setSelectedTemplateId("");
 
     if (kind === "classes") {
       const date = parseDate(editFields.date ?? "");
@@ -339,6 +858,17 @@ export default function RecordsScreen({
         onPress: () =>
           void perform(async () => {
             await remove(kind, row.id);
+            if (kind === "classes") {
+              try {
+                await cancelBookingReminder(row.fields.classNotificationId);
+              } catch (cause) {
+                if (editing === row.id) reset();
+                return {
+                  message: `Class deleted, but its reminder could not be canceled: ${String(cause)}`,
+                  warning: true,
+                };
+              }
+            }
             if (editing === row.id) reset();
           }),
       },
@@ -370,7 +900,7 @@ export default function RecordsScreen({
             />
           )}
           {coachError !== "" && (
-            <Text style={{ color: colors.primary }}>
+            <Text style={{ color: colors.accentText }}>
               Saved coaches unavailable: {coachError}
             </Text>
           )}
@@ -386,6 +916,7 @@ export default function RecordsScreen({
       <Field
         label={label}
         multiline={field.multiline}
+        numeric={field.numeric}
         value={value}
         onChange={onChange}
       />
@@ -433,6 +964,7 @@ export default function RecordsScreen({
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
+              accessibilityLabel="Go to today"
               onPress={() => chooseClassDate(new Date())}
               style={styles.todayButton}
             >
@@ -517,26 +1049,191 @@ export default function RecordsScreen({
         <Card>
           <Label>Sessions: {rows.length}</Label>
           <Label>
-            Total recorded minutes:{" "}
-            {Math.round(
-              rows.reduce(
-                (total, row) =>
-                  total +
-                  (Number.isFinite(Number(row.fields.duration))
-                    ? Math.max(0, Number(row.fields.duration))
-                    : 0),
-                0
-              ) * 100
-            ) / 100}
+            Total training time: {Math.round((historyMinutes / 60) * 10) / 10} hours
           </Label>
+          <Label>
+            Completed classes:{" "}
+            {rows.filter((row) => row.fields.source === "Class").length}
+          </Label>
+          <Label>Sessions over the last 7 days</Label>
+          <View style={styles.trendRow}>
+            {historyTrend.map((day) => (
+              <View
+                key={day.key}
+                accessible
+                accessibilityLabel={`${day.label}: ${day.count} sessions`}
+                style={styles.trendDay}
+              >
+                <Text style={{ color: colors.secondaryText, fontSize: 11 }}>
+                  {day.count}
+                </Text>
+                <View
+                  style={[
+                    styles.trendTrack,
+                    { backgroundColor: colors.input },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.trendBar,
+                      {
+                        height: day.count
+                          ? Math.max(5, (day.count / historyTrendMax) * 44)
+                          : 0,
+                        backgroundColor: colors.primary,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={{ color: colors.secondaryText, fontSize: 11 }}>
+                  {day.label}
+                </Text>
+              </View>
+            ))}
+          </View>
         </Card>
       )}
 
       <Card>
         <Label>{editing ? "Edit record" : "New record"}</Label>
+        {kind === "classes" && (
+          <View style={{ gap: 8 }}>
+            <OptionPicker
+              label="Reuse a saved class plan"
+              title="Select a class plan"
+              placeholder="Choose a class plan"
+              value={selectedTemplateId}
+              options={templateOptions}
+              onChange={loadClassTemplate}
+            />
+            {classTemplatesError !== "" && (
+              <Text style={{ color: colors.accentText }}>
+                Class templates could not load: {classTemplatesError}
+              </Text>
+            )}
+            <View style={s.row}>
+              <Button
+                title="Save as new template"
+                secondary
+                disabled={busy}
+                onPress={saveClassTemplate}
+              />
+              <Button
+                title="Update selected template"
+                secondary
+                disabled={busy || !selectedTemplateId}
+                onPress={() => saveClassTemplate(true)}
+              />
+              <Button
+                title="Delete selected template"
+                secondary
+                disabled={busy || !selectedTemplateId}
+                onPress={confirmDeleteTemplate}
+              />
+            </View>
+            <Label>The template name uses the class name.</Label>
+          </View>
+        )}
         {specs.map((field) => (
           <View key={field.key}>{renderField(field)}</View>
         ))}
+        {kind === "classes" && (
+          <View style={{ gap: 8 }}>
+            <View style={{ gap: 4 }}>
+              <Label>
+                Class roster · {rosterState.ids.length}
+                {capacity ? ` / ${capacity}` : ""}
+              </Label>
+              <Label>
+                {capacity
+                  ? "Capacity is a warning; adding over capacity requires confirmation."
+                  : "Set a capacity above to track the class limit."}
+              </Label>
+              {classStudentsError !== "" ? (
+                <Text style={{ color: colors.accentText }}>
+                  Saved students could not load: {classStudentsError}
+                </Text>
+              ) : classStudents.length === 0 ? (
+                <Label>Add students on the Students page to build a roster.</Label>
+              ) : (
+                <View style={s.row}>
+                  {classStudents.map((student) => {
+                    const studentName = student.fields.name?.trim() || "Unnamed student";
+                    const selected = rosterState.ids.includes(student.id);
+                    return (
+                      <Button
+                        key={student.id}
+                        title={`${selected ? "✓ " : ""}${studentName}`}
+                        secondary={!selected}
+                        accessibilityLabel={`${selected ? "Remove" : "Add"} ${studentName} ${selected ? "from" : "to"} class roster`}
+                        accessibilityState={{ selected }}
+                        onPress={() => toggleRosterStudent(student.id)}
+                      />
+                    );
+                  })}
+                </View>
+              )}
+              {rosterState.error && (
+                <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
+                  {rosterState.error}
+                </Text>
+              )}
+              {rosterOverCapacity && (
+                <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
+                  Roster is over capacity ({rosterState.ids.length} students for {capacity} places).
+                </Text>
+              )}
+              {rosterNames.length > 0 && (
+                <Label>Selected: {rosterNames.join(", ")}</Label>
+              )}
+            </View>
+            {!editing && (
+              <View style={{ gap: 6 }}>
+                <Button
+                  title={`Repeat weekly: ${repeatWeekly ? "On" : "Off"}`}
+                  secondary={!repeatWeekly}
+                  accessibilityHint="Create a weekly series of classes."
+                  onPress={() => setRepeatWeekly((current) => !current)}
+                />
+                {repeatWeekly && (
+                  <Field
+                    label="Number of weekly classes (2–52)"
+                    numeric
+                    value={repeatCount}
+                    onChange={setRepeatCount}
+                  />
+                )}
+              </View>
+            )}
+            <Button
+              title={
+                fields.classReminderEnabled === "true"
+                  ? "Class reminder: On"
+                  : "Class reminder: Off"
+              }
+              secondary={fields.classReminderEnabled !== "true"}
+              onPress={() =>
+                setFields((current) => ({
+                  ...current,
+                  classReminderEnabled:
+                    current.classReminderEnabled === "true" ? "false" : "true",
+                  classReminderMinutes: current.classReminderMinutes || "60",
+                }))
+              }
+            />
+            {fields.classReminderEnabled === "true" && (
+              <OptionPicker
+                label="Reminder timing"
+                title="When should the class reminder arrive?"
+                placeholder="Choose reminder timing"
+                value={fields.classReminderMinutes ?? "60"}
+                options={classReminderOptions}
+                onChange={(value) => setField("classReminderMinutes", value)}
+              />
+            )}
+            <Label>Local reminders require notification permission.</Label>
+          </View>
+        )}
         <Button
           title={editing ? "Update" : "Save"}
           onPress={submit}
@@ -548,8 +1245,16 @@ export default function RecordsScreen({
       </Card>
 
       {error !== "" && (
-        <Text accessibilityRole="alert" style={{ color: colors.primary }}>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: colors.accentText }}>
           {error}
+        </Text>
+      )}
+      {statusMessage !== "" && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color: statusWarning ? colors.accentText : colors.success }}
+        >
+          {statusMessage}
         </Text>
       )}
       <Field
@@ -568,58 +1273,107 @@ export default function RecordsScreen({
       {kind !== "classes" && rows.length === 0 && (
         <Label>No records yet.</Label>
       )}
-      {visibleRows.map((row) => (
-        <Card key={row.id}>
-          {specs.map((field) => {
-            const value =
-              kind === "classes" && field.key === "startTime"
-                ? row.fields.startTime ?? row.fields.time
-                : row.fields[field.key];
-            return value ? (
-              <Label key={field.key}>
-                {field.label}: {value}
-              </Label>
-            ) : null;
-          })}
-          {kind === "classes" && (
-            <Label>Status: {row.fields.status || "Planned"}</Label>
-          )}
-          {kind === "students" && (
-            <ClientBookingHistory
-              clientId={row.id}
-              client={row.fields.name ?? ""}
-              bookings={bookingRows}
-              error={bookingError}
-            />
-          )}
-          <View style={s.row}>
-            <Button
-              title="Edit"
-              secondary
-              disabled={busy}
-              onPress={() => edit(row)}
-            />
-            <Button
-              title="Delete"
-              secondary
-              disabled={busy}
-              onPress={() => confirmDelete(row)}
-            />
-            {kind === "classes" && row.fields.status !== "Completed" && (
-              <Button
-                title="Complete class"
-                disabled={busy}
-                onPress={() => complete(row)}
+      {visibleRows.map((row) => {
+        const rowRoster =
+          kind === "classes" ? readRosterIds(row.fields.rosterStudentIds) : undefined;
+        const rowRosterNames = rowRoster?.ids.map(
+          (id) =>
+            classStudents.find((student) => student.id === id)?.fields.name ?? id
+        );
+        return (
+          <Card key={row.id}>
+            {specs.map((field) => {
+              const value =
+                kind === "classes" && field.key === "startTime"
+                  ? row.fields.startTime ?? row.fields.time
+                  : row.fields[field.key];
+              return value ? (
+                <Label key={field.key}>
+                  {field.label}: {value}
+                </Label>
+              ) : null;
+            })}
+            {kind === "classes" && (
+              <>
+                <Label>Status: {row.fields.status || "Planned"}</Label>
+                <Label>
+                  Roster:{" "}
+                  {rowRoster?.error
+                    ? "Could not read saved roster."
+                    : rowRosterNames?.join(", ") || "No students selected"}
+                </Label>
+                {row.fields.capacity && (
+                  <Label>
+                    Capacity: {row.fields.capacity} ·{" "}
+                    {rowRoster?.ids.length ?? 0} on roster
+                  </Label>
+                )}
+                {row.fields.seriesId && (
+                  <Label>
+                    Weekly series: {row.fields.seriesIndex} of {row.fields.seriesCount}
+                  </Label>
+                )}
+              </>
+            )}
+            {kind === "students" && (
+              <ClientBookingHistory
+                clientId={row.id}
+                client={row.fields.name ?? ""}
+                bookings={bookingRows}
+                error={bookingError}
               />
             )}
-          </View>
-        </Card>
-      ))}
+            <View style={s.row}>
+              <Button
+                title="Edit"
+                secondary
+                disabled={busy}
+                onPress={() => edit(row)}
+              />
+              <Button
+                title="Delete"
+                secondary
+                disabled={busy}
+                onPress={() => confirmDelete(row)}
+              />
+              {kind === "classes" && row.fields.status !== "Completed" && (
+                <Button
+                  title="Complete class"
+                  disabled={busy}
+                  onPress={() => complete(row)}
+                />
+              )}
+            </View>
+          </Card>
+        );
+      })}
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
+  trendRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 6,
+  },
+  trendDay: {
+    alignItems: "center",
+    gap: 3,
+    flex: 1,
+  },
+  trendTrack: {
+    width: "100%",
+    height: 48,
+    justifyContent: "flex-end",
+    borderRadius: 4,
+    overflow: "hidden",
+  },
+  trendBar: {
+    width: "100%",
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+  },
   calendarHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -632,8 +1386,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   monthButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
@@ -643,7 +1397,7 @@ const styles = StyleSheet.create({
     lineHeight: 32,
   },
   todayButton: {
-    height: 40,
+    height: 44,
     justifyContent: "center",
     paddingHorizontal: 4,
   },
@@ -661,7 +1415,7 @@ const styles = StyleSheet.create({
   },
   dayCell: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     margin: 2,
     alignItems: "center",
     justifyContent: "center",

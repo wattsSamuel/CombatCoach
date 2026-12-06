@@ -12,9 +12,77 @@ export interface Combo {
   createdAt: string;
 }
 
+export type ComboBuilderDraft = {
+  name: string;
+  techniques: string[];
+  notes: string;
+  difficulty: string;
+  style: string;
+  editingId?: string;
+  favoriteTechniques: string[];
+  recentTechniques: string[];
+};
+
 type ComboRow = Omit<Combo, "techniques"> & {
   techniques: string;
 };
+
+const comboDraftId = "current";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+export async function getComboBuilderDraft(): Promise<ComboBuilderDraft | undefined> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ payload: string }>(
+    "SELECT payload FROM combo_builder_drafts WHERE id = ?",
+    [comboDraftId]
+  );
+  if (!row) return undefined;
+
+  const parsed: unknown = JSON.parse(row.payload);
+  if (
+    !isRecord(parsed) ||
+    typeof parsed.name !== "string" ||
+    !isStringArray(parsed.techniques) ||
+    typeof parsed.notes !== "string" ||
+    typeof parsed.difficulty !== "string" ||
+    typeof parsed.style !== "string" ||
+    (parsed.editingId !== undefined && typeof parsed.editingId !== "string") ||
+    !isStringArray(parsed.favoriteTechniques) ||
+    !isStringArray(parsed.recentTechniques)
+  ) {
+    throw new Error("The saved combo builder draft is invalid.");
+  }
+
+  return {
+    name: parsed.name,
+    techniques: parsed.techniques,
+    notes: parsed.notes,
+    difficulty: parsed.difficulty,
+    style: parsed.style,
+    editingId: parsed.editingId,
+    favoriteTechniques: parsed.favoriteTechniques,
+    recentTechniques: parsed.recentTechniques,
+  };
+}
+
+export async function saveComboBuilderDraft(draft: ComboBuilderDraft) {
+  const db = await getDatabase();
+  await db.runAsync(
+    `INSERT INTO combo_builder_drafts (id, payload, updatedAt)
+     VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       payload = excluded.payload,
+       updatedAt = excluded.updatedAt`,
+    [comboDraftId, JSON.stringify(draft), new Date().toISOString()]
+  );
+}
 
 export async function saveCombo(
   name: string,

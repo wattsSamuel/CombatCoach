@@ -8,27 +8,60 @@ export type BookingReminder = {
   time: string;
 };
 
-const channelId = 'pt-bookings';
+export type ClassReminder = {
+  id: string;
+  name: string;
+  date: string;
+  time: string;
+  minutesBefore?: number;
+};
 
-export async function scheduleOneHourReminder(booking: BookingReminder) {
+const bookingContent = {
+  channelId: 'pt-bookings',
+  channelName: 'PT booking reminders',
+  title: 'PT session in one hour',
+  dataKey: 'bookingId',
+};
+
+async function scheduleReminder(
+  booking: { id: string; date: string; time: string; minutesBefore: number },
+  content: {
+    channelId: string;
+    channelName: string;
+    title: string;
+    body: string;
+    dataKey: string;
+  }
+) {
   if (Platform.OS === 'web') {
-    throw new Error('Booking reminders are available in the Android and iOS app.');
+    throw new Error('Schedule reminders are available in the Android and iOS app.');
   }
 
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(booking.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(booking.time)) {
+    throw new Error('Cannot schedule a reminder for an invalid date or time.');
+  }
+  if (!Number.isInteger(booking.minutesBefore) || booking.minutesBefore < 1 || booking.minutesBefore > 1440) {
+    throw new Error('Reminder timing must be between 1 minute and 1 day.');
+  }
   const [year, month, day] = booking.date.split('-').map(Number);
   const [hour, minute] = booking.time.split(':').map(Number);
   const startsAt = new Date(year, month - 1, day, hour, minute);
-  if (Number.isNaN(startsAt.getTime())) {
-    throw new Error('Cannot schedule a reminder for an invalid booking date or time.');
+  if (
+    Number.isNaN(startsAt.getTime()) ||
+    startsAt.getFullYear() !== year ||
+    startsAt.getMonth() !== month - 1 ||
+    startsAt.getDate() !== day
+  ) {
+    throw new Error('Cannot schedule a reminder for an invalid date or time.');
   }
-  const reminderAt = new Date(startsAt.getTime() - 60 * 60 * 1000);
+  const reminderAt = new Date(startsAt.getTime() - booking.minutesBefore * 60 * 1000);
   if (reminderAt.getTime() <= Date.now()) {
     return undefined;
   }
 
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(channelId, {
-      name: 'PT booking reminders',
+    await Notifications.setNotificationChannelAsync(content.channelId, {
+      name: content.channelName,
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   }
@@ -43,15 +76,39 @@ export async function scheduleOneHourReminder(booking: BookingReminder) {
 
   return Notifications.scheduleNotificationAsync({
     content: {
-      title: 'PT session in one hour',
-      body: `${booking.client} · ${booking.time}`,
-      data: { bookingId: booking.id },
+      title: content.title,
+      body: content.body,
+      data: { [content.dataKey]: booking.id },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: reminderAt,
-      channelId: Platform.OS === 'android' ? channelId : undefined,
+      channelId: Platform.OS === 'android' ? content.channelId : undefined,
     },
+  });
+}
+
+export function scheduleOneHourReminder(booking: BookingReminder) {
+  return scheduleReminder({ ...booking, minutesBefore: 60 }, {
+    ...bookingContent,
+    body: `${booking.client} · ${booking.time}`,
+  });
+}
+
+export function scheduleClassReminder(classReminder: ClassReminder) {
+  const minutesBefore = classReminder.minutesBefore ?? 60;
+  const timingLabel =
+    minutesBefore === 1440
+      ? 'one day'
+      : minutesBefore === 60
+        ? 'one hour'
+        : `${minutesBefore} minutes`;
+  return scheduleReminder({ ...classReminder, minutesBefore }, {
+    channelId: 'class-reminders',
+    channelName: 'Class reminders',
+    title: `Class in ${timingLabel}`,
+    body: `${classReminder.name} · ${classReminder.time}`,
+    dataKey: 'classId',
   });
 }
 

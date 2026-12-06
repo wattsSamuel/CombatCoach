@@ -51,16 +51,33 @@ export function Button({
   onPress,
   secondary = false,
   disabled = false,
+  accessibilityLabel,
+  accessibilityHint,
+  accessibilityState,
 }: {
   title: string;
   onPress: () => void;
   secondary?: boolean;
   disabled?: boolean;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  accessibilityState?: {
+    selected?: boolean;
+    checked?: boolean | "mixed";
+    busy?: boolean;
+    expanded?: boolean;
+  };
 }) {
   const { colors } = useAppTheme();
   return (
     <TouchableOpacity
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{
+        ...accessibilityState,
+        disabled,
+      }}
       disabled={disabled}
       onPress={onPress}
       activeOpacity={0.78}
@@ -127,9 +144,16 @@ export const s = StyleSheet.create({
     gap: 10,
     borderWidth: 1,
   },
-  button: { padding: 14, borderRadius: 8, alignItems: "center" },
+  button: {
+    minHeight: 48,
+    padding: 14,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   buttonText: { fontWeight: "bold", fontSize: 15 },
   input: {
+    minHeight: 48,
     borderRadius: 8,
     padding: 12,
     marginTop: 5,
