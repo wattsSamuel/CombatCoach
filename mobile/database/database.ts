@@ -41,6 +41,12 @@ async function initializeDatabase() {
       duration INTEGER,
       notes TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS combo_builder_drafts (
+      id TEXT PRIMARY KEY NOT NULL,
+      payload TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
   `);
 
   const comboColumns = await db.getAllAsync<{ name: string }>(

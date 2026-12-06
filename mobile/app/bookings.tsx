@@ -8,7 +8,11 @@ import { ClockTimePicker, OptionPicker } from '../components/TimePickers';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
 import { cancelBookingReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
-import { findBookingConflict, weeklyDates } from '../utils/bookingSchedule';
+import {
+  findBookingClassConflict,
+  findBookingConflict,
+  weeklyDates,
+} from '../utils/bookingSchedule';
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -47,8 +51,10 @@ export default function Bookings() {
   const { colors } = useAppTheme();
   const today = dateKey(new Date());
   const [bookings, setBookings] = useState<Entry[]>([]);
+  const [bookingsLoaded, setBookingsLoaded] = useState(false);
   const [classes, setClasses] = useState<Entry[]>([]);
   const [students, setStudents] = useState<Entry[]>([]);
+  const [classesLoaded, setClassesLoaded] = useState(false);
   const [selectedDate, setSelectedDate] = useState(today);
   const [month, setMonth] = useState(() => monthStart(new Date()));
   const [fields, setFields] = useState<Fields>(() => emptyFields(today));
@@ -59,6 +65,8 @@ export default function Bookings() {
   const [classError, setClassError] = useState('');
 
   const refresh = useCallback(async () => {
+    setBookingsLoaded(false);
+    setClassesLoaded(false);
     try {
       const [savedBookings, savedStudents] = await Promise.all([
         list('bookings'),
@@ -67,6 +75,7 @@ export default function Bookings() {
       setBookings(savedBookings);
       setStudents(savedStudents);
       setError('');
+      setBookingsLoaded(true);
     } catch (e) {
       setError(String(e));
     }
@@ -76,6 +85,8 @@ export default function Bookings() {
     } catch (e) {
       setClasses([]);
       setClassError(String(e));
+    } finally {
+      setClassesLoaded(true);
     }
   }, []);
 
@@ -184,6 +195,18 @@ export default function Bookings() {
       setError('Session duration must be a positive number of minutes.');
       return;
     }
+    if (!bookingsLoaded) {
+      setError('Loading PT bookings. Try booking again in a moment.');
+      return;
+    }
+    if (!classesLoaded) {
+      setError('Loading the class schedule. Try booking again in a moment.');
+      return;
+    }
+    if (classError !== '') {
+      setError(`Could not check class conflicts: ${classError}`);
+      return;
+    }
 
     const occurrenceCount = editing ? 1 : repeatWeekly ? 4 : 1;
     let dates: string[];
@@ -224,6 +247,16 @@ export default function Bookings() {
     if (conflict) {
       setError(
         `This booking overlaps ${conflict.conflict.fields.client ?? 'another client'} at ${conflict.conflict.fields.time ?? 'an unknown time'} on ${conflict.conflict.fields.date ?? 'the selected date'}.`
+      );
+      return;
+    }
+    const classConflict = findBookingClassConflict(classes, proposed);
+    if (classConflict) {
+      const classTime = classConflict.conflict.fields.startTime
+        ?? classConflict.conflict.fields.time
+        ?? 'an unknown time';
+      setError(
+        `This booking overlaps class ${classConflict.conflict.fields.name ?? ''} at ${classTime} on ${classConflict.conflict.fields.date ?? 'the selected date'}.`
       );
       return;
     }
@@ -384,6 +417,7 @@ export default function Bookings() {
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
+            accessibilityLabel="Go to today"
             onPress={() => {
               const date = new Date();
               setMonth(monthStart(date));
@@ -477,7 +511,7 @@ export default function Bookings() {
 
       <Title>{selectedDate} schedule</Title>
       {classError !== '' && (
-        <Text accessibilityRole="alert" style={{ color: colors.primary }}>
+        <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
           Could not load classes: {classError}
         </Text>
       )}
@@ -591,7 +625,7 @@ export default function Bookings() {
           <Label>This updates only this occurrence in the weekly series.</Label>
         )}
         {error !== '' && (
-          <Text accessibilityRole="alert" style={{ color: colors.primary }}>{error}</Text>
+          <Text accessibilityRole="alert" style={{ color: colors.accentText }}>{error}</Text>
         )}
         <Button
           title={editing ? 'Update booking' : 'Book session'}
@@ -615,15 +649,15 @@ const styles = {
   },
   monthButton: {
     borderRadius: 8,
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
   monthButtonText: { fontSize: 28, lineHeight: 32 },
   todayButton: {
     paddingHorizontal: 10,
-    height: 40,
+    minHeight: 44,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
@@ -637,7 +671,7 @@ const styles = {
   },
   dayCell: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     margin: 2,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,

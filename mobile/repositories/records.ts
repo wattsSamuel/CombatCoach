@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { getDatabase } from '../database/database';
-export type Kind = 'students' | 'coaches' | 'classes' | 'journal' | 'history' | 'settings' | 'bookings' | 'timer-presets';
+export type Kind = 'students' | 'coaches' | 'classes' | 'class-templates' | 'journal' | 'history' | 'settings' | 'bookings' | 'timer-presets';
 export type Fields = Record<string, string>;
 export type Entry = { id: string; createdAt: string; fields: Fields };
 export async function list(kind: Kind): Promise<Entry[]> {
@@ -22,6 +22,40 @@ export async function saveMany(kind: Kind, entries: Array<{id:string;fields:Fiel
         [entry.id,kind,JSON.stringify(entry.fields),new Date().toISOString()]
       );
     }
+  });
+}
+export async function completeClass(
+  classId: string,
+  classFields: Fields,
+  historyId: string,
+  historyFields: Fields
+) {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    const classRecord = await db.getFirstAsync<{kind:string}>(
+      'SELECT kind FROM coach_records WHERE id=?',
+      [classId]
+    );
+    if (classRecord?.kind !== 'classes') {
+      throw new Error('The class could not be found; no completion history was saved.');
+    }
+
+    const historyRecord = await db.getFirstAsync<{kind:string}>(
+      'SELECT kind FROM coach_records WHERE id=?',
+      [historyId]
+    );
+    if (historyRecord && historyRecord.kind !== 'history') {
+      throw new Error('The class history ID is already used by another record type.');
+    }
+
+    await db.runAsync(
+      'UPDATE coach_records SET payload=?,createdAt=? WHERE id=? AND kind=?',
+      [JSON.stringify(classFields), new Date().toISOString(), classId, 'classes']
+    );
+    await db.runAsync(
+      'INSERT INTO coach_records(id,kind,payload,createdAt) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE kind=excluded.kind',
+      [historyId, 'history', JSON.stringify(historyFields), new Date().toISOString()]
+    );
   });
 }
 export async function remove(kind: Kind,id:string) {

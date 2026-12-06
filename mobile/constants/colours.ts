@@ -2,7 +2,8 @@ export const palettes = {
   dark: {
     background: "#0D0D0D",
     card: "#1A1A1A",
-    primary: "#DC2626",
+    primary: "#B91C1C",
+    accentText: "#F87171",
     gold: "#F59E0B",
     text: "#FFFFFF",
     secondaryText: "#A1A1AA",
@@ -14,7 +15,8 @@ export const palettes = {
   light: {
     background: "#F4F4F5",
     card: "#FFFFFF",
-    primary: "#DC2626",
+    primary: "#B91C1C",
+    accentText: "#991B1B",
     gold: "#B45309",
     text: "#18181B",
     secondaryText: "#52525B",

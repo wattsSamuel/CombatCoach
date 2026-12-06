@@ -129,7 +129,7 @@ function ScheduleRow({
       >
         <View style={styles.timelineText}>
           <View style={styles.eventHeading}>
-            <Text style={[styles.eventType, { color: colors.primary }]}>
+            <Text style={[styles.eventType, { color: colors.accentText }]}>
               {item.type}
             </Text>
             <Text style={[styles.eventTitle, { color: colors.text }]} numberOfLines={1}>
@@ -145,7 +145,7 @@ function ScheduleRow({
             </Text>
           ) : null}
         </View>
-        <Text style={[styles.arrow, { color: colors.primary }]}>›</Text>
+        <Text style={[styles.arrow, { color: colors.accentText }]}>›</Text>
       </View>
     </TouchableOpacity>
   );
@@ -290,7 +290,7 @@ export default function HomeScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.topBar}>
           <View>
-            <Text style={[styles.heading, { color: colors.primary }]}>COMBAT COACH</Text>
+            <Text style={[styles.heading, { color: colors.accentText }]}>COMBAT COACH</Text>
             <Text style={[styles.title, { color: colors.text }]}>COACH TRACKER</Text>
           </View>
           <TouchableOpacity
@@ -313,15 +313,16 @@ export default function HomeScreen() {
 
         <View style={styles.sectionHeader}>
           <View>
-            <Text style={[styles.sectionEyebrow, { color: colors.primary }]}>PLAN AHEAD</Text>
+            <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>PLAN AHEAD</Text>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Your schedule</Text>
           </View>
           <TouchableOpacity
             accessibilityRole="button"
+            accessibilityLabel="View full training schedule"
             onPress={() => router.push("/bookings")}
             activeOpacity={0.75}
           >
-            <Text style={[styles.viewAll, { color: colors.primary }]}>View full schedule ›</Text>
+            <Text style={[styles.viewAll, { color: colors.accentText }]}>View full schedule ›</Text>
           </TouchableOpacity>
         </View>
 
@@ -332,24 +333,24 @@ export default function HomeScreen() {
           ]}
         >
           {bookingError !== "" && (
-            <Text style={[styles.errorText, { color: colors.primary }]}>
+            <Text style={[styles.errorText, { color: colors.accentText }]}>
               PT sessions could not load: {bookingError}
             </Text>
           )}
           {classError !== "" && (
-            <Text style={[styles.errorText, { color: colors.primary }]}>
+            <Text style={[styles.errorText, { color: colors.accentText }]}>
               Classes could not load: {classError}
             </Text>
           )}
 
           {bookings === undefined && !bookingError && (
-            <View style={styles.skeletonGroup} accessibilityLabel="Loading PT sessions">
+            <View accessible accessibilityLabel="Loading PT sessions" style={styles.skeletonGroup}>
               <View style={[styles.skeletonLine, styles.skeletonLong, { backgroundColor: colors.border }]} />
               <View style={[styles.skeletonLine, styles.skeletonShort, { backgroundColor: colors.border }]} />
             </View>
           )}
           {classes === undefined && !classError && (
-            <View style={styles.skeletonGroup} accessibilityLabel="Loading classes">
+            <View accessible accessibilityLabel="Loading classes" style={styles.skeletonGroup}>
               <View style={[styles.skeletonLine, styles.skeletonLong, { backgroundColor: colors.border }]} />
               <View style={[styles.skeletonLine, styles.skeletonMedium, { backgroundColor: colors.border }]} />
             </View>
@@ -400,6 +401,7 @@ export default function HomeScreen() {
                 <View style={styles.emptyActions}>
                   <TouchableOpacity
                     accessibilityRole="button"
+                    accessibilityLabel="Book a PT session"
                     onPress={() => router.push("/bookings")}
                     activeOpacity={0.8}
                     style={[styles.emptyAction, { backgroundColor: colors.primary }]}
@@ -408,6 +410,7 @@ export default function HomeScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity
                     accessibilityRole="button"
+                    accessibilityLabel="Plan a class"
                     onPress={() => router.push("/classes")}
                     activeOpacity={0.8}
                     style={[styles.emptyAction, { backgroundColor: colors.secondaryButton }]}
@@ -422,7 +425,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.toolsHeader}>
-          <Text style={[styles.sectionEyebrow, { color: colors.primary }]}>GET TO WORK</Text>
+          <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>GET TO WORK</Text>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Training tools</Text>
         </View>
         {Array.from({ length: Math.ceil(features.length / 2) }, (_, row) => (
@@ -431,6 +434,7 @@ export default function HomeScreen() {
               <TouchableOpacity
                 key={feature.title}
                 accessibilityRole="button"
+                accessibilityLabel={`Open ${feature.title}`}
                 style={[
                   styles.card,
                   {
@@ -446,7 +450,7 @@ export default function HomeScreen() {
                   <View style={[styles.iconTile, { backgroundColor: colors.background }]}>
                     <Text style={styles.icon}>{feature.icon}</Text>
                   </View>
-                  <Text style={[styles.arrow, { color: colors.primary }]}>→</Text>
+                  <Text style={[styles.arrow, { color: colors.accentText }]}>→</Text>
                 </View>
                 <View style={styles.cardContent}>
                   <Text style={[styles.cardTitle, { color: colors.text }]}>{feature.title}</Text>
