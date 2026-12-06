@@ -10,7 +10,7 @@ From this directory: `npm ci`, `npx expo start` (or `npx expo start --tunnel`). 
 - Combo CRUD, favourites and technique selection.
 - Round/rest timer with a digital display and minute/second duration pickers shared with timer settings, a 10-second work-round warning and 3-2-1 rest countdown tones, manageable saved presets, pause, resume, reset, bell, vibration, keep-awake and manual completed-session save.
 - Student, coach, class and journal records with editing, search and confirmed deletion.
-- PT session bookings for rostered or new clients, with a monthly date picker, clock-style start-time picker, current-student selection, weekly repeats, overlap checks, client history and one-hour local reminders.
+- PT session bookings for rostered or new clients, with a monthly date picker, clock-style start-time picker, current-student selection, weekly repeats, overlap checks, client history and one-hour local reminders. The home panel shows today's sessions or the next upcoming session when none are scheduled today.
 - Class completion copies the record into history with a stable ID to prevent duplicates.
 - Session history and aggregate session count/minutes.
 - Saved timer defaults and JSON export/merge restore via native sharing and document picker.
@@ -25,7 +25,7 @@ Attendance, coach assignments and progress are free-text records rather than rel
 2. Set 2 rounds of 15 seconds and 5 seconds rest; verify a cue at 10 seconds remaining in each work round, cues at 3/2/1 seconds remaining in each rest phase, phase boundaries, pause/resume, and one completed history save.
 3. Create, search, update and delete a student and coach; restart to confirm persistence.
 4. Create a class with attendees, complete it and verify one history entry.
-5. Book PT sessions for current or new clients; select the date on the calendar and start time from the clock picker; verify overlapping sessions are blocked, weekly repeats create four occurrences, reminders are scheduled, and client profiles show history.
+5. Book PT sessions for current or new clients; select the date on the calendar and start time from the clock picker; verify overlapping sessions are blocked, weekly repeats create four occurrences, reminders are scheduled, client profiles show history, and the home panel shows the next upcoming session when none are booked today.
 6. Create and edit journal notes; check history summary.
 7. Set timer defaults using the minute/second pickers, save/select/rename/delete a timer preset, reopen timer and confirm values; share and restore JSON, verifying matching IDs update and unrelated local records remain.
 8. Confirm behaviour on Android and iOS, including keyboard, back navigation and device volume.

@@ -12,6 +12,42 @@ export type BookingRecord = {
 
 type TimeRange = { start: number; end: number };
 
+export function nextUpcomingBooking(
+  bookings: BookingRecord[],
+  now: number = Date.now()
+) {
+  let next: { booking: BookingRecord; start: number } | undefined;
+
+  for (const booking of bookings) {
+    const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(booking.fields.date ?? '');
+    const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(booking.fields.time ?? '');
+    if (!date || !time) continue;
+
+    const year = Number(date[1]);
+    const month = Number(date[2]) - 1;
+    const day = Number(date[3]);
+    const hour = Number(time[1]);
+    const minute = Number(time[2]);
+    const start = new Date(year, month, day, hour, minute);
+    if (
+      start.getFullYear() !== year ||
+      start.getMonth() !== month ||
+      start.getDate() !== day ||
+      start.getHours() !== hour ||
+      start.getMinutes() !== minute
+    ) {
+      continue;
+    }
+
+    const timestamp = start.getTime();
+    if (timestamp > now && (!next || timestamp < next.start)) {
+      next = { booking, start: timestamp };
+    }
+  }
+
+  return next?.booking;
+}
+
 function timeRange(booking: Partial<BookingFields>): TimeRange | undefined {
   if (
     typeof booking.date !== 'string' ||
