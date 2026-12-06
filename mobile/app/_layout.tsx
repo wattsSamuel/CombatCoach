@@ -53,7 +53,7 @@ function RootStack() {
       <Stack.Screen
         name="bookings"
         options={{
-          title: "PT Bookings",
+          title: "Training Schedule",
         }}
       />
 
