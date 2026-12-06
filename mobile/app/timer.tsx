@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StatusBar, Text, View, Vibration, useWindowDimensions } from 'react-native';
+import { Alert, StatusBar, Text, View, Vibration, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect } from 'expo-router';
 import { useAudioPlayer } from 'expo-audio';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -13,9 +13,10 @@ import {
   Title,
   s,
 } from '../components/CoachUI';
+import { DurationPicker } from '../components/TimePickers';
 
-import { Entry, list, save, settings } from '../repositories/records';
-import { createSchedule, locate, Phase } from '../utils/timer';
+import { Entry, list, remove, save, settings } from '../repositories/records';
+import { createSchedule, locate, Phase, shouldPlayCountdownCue } from '../utils/timer';
 
 const digitSegments = [
   ['a', 'b', 'c', 'd', 'e', 'f'],
@@ -116,6 +117,11 @@ function DigitalClock({ seconds, size }: { seconds: number; size: number }) {
   );
 }
 
+function formatMinutesAsClock(minutes: string) {
+  const totalSeconds = Math.round(Number(minutes) * 60);
+  return `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
+}
+
 export default function Timer() {
   useKeepAwake();
 
@@ -135,6 +141,7 @@ export default function Timer() {
   const [rest, setRest] = useState('1');
   const [presets, setPresets] = useState<Entry[]>([]);
   const [presetName, setPresetName] = useState('');
+  const [editingPresetId, setEditingPresetId] = useState<string>();
   const [presetSaving, setPresetSaving] = useState(false);
 
   const [schedule, setSchedule] = useState<Phase[]>([]);
@@ -156,6 +163,7 @@ export default function Timer() {
   const startAt = useRef(0);
   const base = useRef(0);
   const last = useRef(-1);
+  const lastCountdownCue = useRef('');
 
   // --------------------------------------------------
   // Load saved settings
@@ -241,6 +249,16 @@ export default function Timer() {
     return () => clearInterval(interval);
   }, [running, schedule]);
 
+  const playAudioAlert = useCallback(() => {
+    if (!sound) return;
+    void player
+      .seekTo(0)
+      .then(() => player.play())
+      .catch(() => {
+        setError('Audio alert unavailable.');
+      });
+  }, [player, sound]);
+
   // --------------------------------------------------
   // Sound and vibration alerts
   // --------------------------------------------------
@@ -252,14 +270,7 @@ export default function Timer() {
 
     last.current = position.index;
 
-    if (sound) {
-      void player
-        .seekTo(0)
-        .then(() => player.play())
-        .catch(() => {
-          setError('Audio alert unavailable.');
-        });
-    }
+    playAudioAlert();
 
     if (vibrate) {
       Vibration.vibrate(350);
@@ -268,9 +279,26 @@ export default function Timer() {
     position.index,
     position.phase,
     schedule.length,
-    player,
-    sound,
+    playAudioAlert,
     vibrate,
+  ]);
+
+  useEffect(() => {
+    if (!schedule.length || !shouldPlayCountdownCue(position.phase, position.seconds)) {
+      return;
+    }
+
+    const cueKey = `${position.index}:${position.seconds}`;
+    if (lastCountdownCue.current === cueKey) return;
+
+    lastCountdownCue.current = cueKey;
+    playAudioAlert();
+  }, [
+    position.index,
+    position.phase,
+    position.seconds,
+    schedule.length,
+    playAudioAlert,
   ]);
 
   // --------------------------------------------------
@@ -287,6 +315,7 @@ export default function Timer() {
       base.current = 0;
       startAt.current = Date.now();
       last.current = -1;
+      lastCountdownCue.current = '';
 
       setLogged(false);
       setError('');
@@ -309,9 +338,17 @@ export default function Timer() {
       const existing = presets.find(
         preset => preset.fields.name?.trim().toLowerCase() === name.toLowerCase()
       );
-      await save('timer-presets', { name, rounds, work, rest }, existing?.id);
+      if (editingPresetId && existing && existing.id !== editingPresetId) {
+        throw new Error('A preset with that name already exists.');
+      }
+      const id = await save(
+        'timer-presets',
+        { name, rounds, work, rest },
+        editingPresetId ?? existing?.id
+      );
       setPresets(await list('timer-presets'));
       setPresetName(name);
+      setEditingPresetId(id);
       setError('');
     } catch (e) {
       setError(String(e));
@@ -325,7 +362,31 @@ export default function Timer() {
     setWork(preset.fields.work);
     setRest(preset.fields.rest);
     setPresetName(preset.fields.name);
+    setEditingPresetId(preset.id);
     setError('');
+  };
+
+  const deletePreset = (preset: Entry) => {
+    Alert.alert('Delete timer preset?', `Delete "${preset.fields.name}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          setPresetSaving(true);
+          void remove('timer-presets', preset.id)
+            .then(async () => {
+              setPresets(await list('timer-presets'));
+              if (editingPresetId === preset.id) {
+                setEditingPresetId(undefined);
+                setPresetName('');
+              }
+            })
+            .catch(e => setError(String(e)))
+            .finally(() => setPresetSaving(false));
+        },
+      },
+    ]);
   };
 
   // --------------------------------------------------
@@ -362,6 +423,7 @@ export default function Timer() {
 
     base.current = 0;
     last.current = -1;
+    lastCountdownCue.current = '';
 
     setLogged(false);
     setError('');
@@ -386,7 +448,7 @@ export default function Timer() {
         duration: String(
           Math.round((totalSeconds / 60) * 100) / 100
         ),
-        notes: `${rounds} rounds of ${work} minutes; ${rest} minutes rest`,
+        notes: `${rounds} rounds of ${formatMinutesAsClock(work)}; ${formatMinutesAsClock(rest)} rest`,
         source: 'Timer',
       });
 
@@ -439,18 +501,17 @@ export default function Timer() {
             onChange={setRounds}
           />
 
-          <Field
-            label="Round duration (minutes)"
-            numeric
-            value={work}
-            onChange={setWork}
+          <DurationPicker
+            label="Round duration"
+            minSeconds={1}
+            valueSeconds={Math.round(Number(work) * 60)}
+            onChange={seconds => setWork(String(seconds / 60))}
           />
 
-          <Field
-            label="Rest duration (minutes)"
-            numeric
-            value={rest}
-            onChange={setRest}
+          <DurationPicker
+            label="Rest duration"
+            valueSeconds={Math.round(Number(rest) * 60)}
+            onChange={seconds => setRest(String(seconds / 60))}
           />
 
           <Field
@@ -469,13 +530,22 @@ export default function Timer() {
           {presets.length > 0 && (
             <View>
               <Label>Saved presets</Label>
+              <Label>Select a preset to load it. Change its name and save to rename it.</Label>
               {presets.map(preset => (
-                <Button
-                  key={preset.id}
-                  title={`${preset.fields.name} · ${preset.fields.rounds} rounds · ${preset.fields.work}m work / ${preset.fields.rest}m rest`}
-                  secondary={preset.fields.name !== presetName}
-                  onPress={() => selectPreset(preset)}
-                />
+                <View key={preset.id} style={{ gap: 8 }}>
+                  <Button
+                    title={`${preset.fields.name} · ${preset.fields.rounds} rounds · ${formatMinutesAsClock(preset.fields.work)} work / ${formatMinutesAsClock(preset.fields.rest)} rest`}
+                    secondary={preset.fields.name !== presetName}
+                    disabled={presetSaving}
+                    onPress={() => selectPreset(preset)}
+                  />
+                  <Button
+                    title={`Delete ${preset.fields.name}`}
+                    secondary
+                    disabled={presetSaving}
+                    onPress={() => deletePreset(preset)}
+                  />
+                </View>
               ))}
             </View>
           )}

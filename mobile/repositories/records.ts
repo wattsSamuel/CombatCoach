@@ -13,6 +13,17 @@ export async function save(kind: Kind, fields: Fields, id: string = Crypto.rando
   await db.runAsync('INSERT INTO coach_records(id,kind,payload,createdAt) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE kind=excluded.kind', [id,kind,JSON.stringify(fields),new Date().toISOString()]);
   return id;
 }
+export async function saveMany(kind: Kind, entries: Array<{id:string;fields:Fields}>) {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    for (const entry of entries) {
+      await db.runAsync(
+        'INSERT INTO coach_records(id,kind,payload,createdAt) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload WHERE kind=excluded.kind',
+        [entry.id,kind,JSON.stringify(entry.fields),new Date().toISOString()]
+      );
+    }
+  });
+}
 export async function remove(kind: Kind,id:string) {
   const db = await getDatabase();
   await db.runAsync('DELETE FROM coach_records WHERE kind=? AND id=?',[kind,id]);

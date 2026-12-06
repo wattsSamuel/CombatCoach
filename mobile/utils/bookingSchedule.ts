@@ -1,0 +1,117 @@
+export type BookingFields = {
+  date: string;
+  time: string;
+  duration: string;
+  client: string;
+};
+
+export type BookingRecord = {
+  id: string;
+  fields: Partial<BookingFields>;
+};
+
+type TimeRange = { start: number; end: number };
+
+function timeRange(booking: Partial<BookingFields>): TimeRange | undefined {
+  if (
+    typeof booking.date !== 'string' ||
+    typeof booking.time !== 'string' ||
+    typeof booking.duration !== 'string'
+  ) {
+    return undefined;
+  }
+
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(booking.date);
+  const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(booking.time);
+  const duration = Number(booking.duration);
+
+  if (!date || !time || !Number.isInteger(duration) || duration < 1) {
+    return undefined;
+  }
+
+  const year = Number(date[1]);
+  const month = Number(date[2]);
+  const day = Number(date[3]);
+  const normalizedDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    year < 100 ||
+    normalizedDate.getUTCFullYear() !== year ||
+    normalizedDate.getUTCMonth() !== month - 1 ||
+    normalizedDate.getUTCDate() !== day
+  ) {
+    return undefined;
+  }
+
+  const start = Date.UTC(
+    year,
+    month - 1,
+    day,
+    Number(time[1]),
+    Number(time[2])
+  ) / 60_000;
+
+  return { start, end: start + duration };
+}
+
+export function weeklyDates(startDate: string, count: number): string[] {
+  if (!Number.isInteger(count) || count < 1 || count > 52) {
+    throw new Error('Weekly booking count must be between 1 and 52.');
+  }
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startDate);
+  if (!match) {
+    throw new Error('Enter a valid start date in YYYY-MM-DD format.');
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const first = new Date(Date.UTC(year, month - 1, day));
+  if (
+    year < 100 ||
+    first.getUTCFullYear() !== year ||
+    first.getUTCMonth() !== month - 1 ||
+    first.getUTCDate() !== day
+  ) {
+    throw new Error('Enter a valid start date in YYYY-MM-DD format.');
+  }
+
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(Date.UTC(year, month - 1, day + index * 7));
+    return [
+      date.getUTCFullYear(),
+      String(date.getUTCMonth() + 1).padStart(2, '0'),
+      String(date.getUTCDate()).padStart(2, '0'),
+    ].join('-');
+  });
+}
+
+export function findBookingConflict(
+  existing: BookingRecord[],
+  proposed: BookingRecord[],
+  ignoredId?: string
+) {
+  const checked = existing.filter(booking => booking.id !== ignoredId);
+
+  for (const candidate of proposed) {
+    const candidateRange = timeRange(candidate.fields);
+    if (!candidateRange) {
+      throw new Error('A booking has an invalid date, time or duration.');
+    }
+
+    for (const booking of checked) {
+      const existingRange = timeRange(booking.fields);
+      if (
+        existingRange &&
+        candidateRange.start < existingRange.end &&
+        existingRange.start < candidateRange.end
+      ) {
+        return { candidate, conflict: booking };
+      }
+    }
+
+    checked.push(candidate);
+  }
+
+  return undefined;
+}

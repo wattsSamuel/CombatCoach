@@ -1,9 +1,14 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import * as Crypto from 'expo-crypto';
+import { Picker } from '@expo/ui';
 
 import { Button, Card, Field, Label, Page, Title, s } from '../components/CoachUI';
-import { Entry, Fields, list, remove, save } from '../repositories/records';
+import { ClockTimePicker } from '../components/TimePickers';
+import { Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
+import { cancelBookingReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
+import { findBookingConflict, weeklyDates } from '../utils/bookingSchedule';
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -26,6 +31,14 @@ function monthStart(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
 
+function startsWithinOneHour(booking: { date: string; time: string }) {
+  const [year, month, day] = booking.date.split('-').map(Number);
+  const [hour, minute] = booking.time.split(':').map(Number);
+  const startsAt = new Date(year, month - 1, day, hour, minute).getTime();
+  const reminderAt = startsAt - 60 * 60 * 1000;
+  return startsAt > Date.now() && reminderAt <= Date.now();
+}
+
 function emptyFields(date: string): Fields {
   return { client: '', date, time: '09:00', duration: '60', notes: '' };
 }
@@ -38,6 +51,7 @@ export default function Bookings() {
   const [month, setMonth] = useState(() => monthStart(new Date()));
   const [fields, setFields] = useState<Fields>(() => emptyFields(today));
   const [editing, setEditing] = useState<string>();
+  const [repeatWeekly, setRepeatWeekly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -76,11 +90,13 @@ export default function Bookings() {
     return counts;
   }, {}), [bookings]);
 
-  const clientNames = useMemo(() => Array.from(new Set(
-    students
-      .map(student => student.fields.name?.trim())
-      .filter((name): name is string => Boolean(name))
-  )), [students]);
+  const clients = useMemo(() => students
+    .map(student => ({
+      id: student.id,
+      name: student.fields.name?.trim() ?? '',
+    }))
+    .filter(client => client.name !== ''),
+  [students]);
 
   const selectedBookings = useMemo(() => bookings
     .filter(booking => booking.fields.date === selectedDate)
@@ -101,6 +117,7 @@ export default function Bookings() {
 
   const resetForm = () => {
     setEditing(undefined);
+    setRepeatWeekly(false);
     setFields(emptyFields(selectedDate));
   };
 
@@ -127,16 +144,103 @@ export default function Bookings() {
       return;
     }
 
+    const occurrenceCount = editing ? 1 : repeatWeekly ? 4 : 1;
+    let dates: string[];
+    try {
+      dates = weeklyDates(date, occurrenceCount);
+    } catch (e) {
+      setError(String(e));
+      return;
+    }
+
+    const seriesId = occurrenceCount > 1 ? Crypto.randomUUID() : undefined;
+    const proposed: { id: string; fields: Fields }[] = dates.map((occurrenceDate, index) => ({
+      id: editing ?? Crypto.randomUUID(),
+      fields: {
+        client,
+        date: occurrenceDate,
+        time,
+        duration: String(duration),
+        notes: fields.notes?.trim() ?? '',
+        ...(fields.clientId ? { clientId: fields.clientId } : {}),
+        ...(seriesId
+          ? {
+              seriesId,
+              seriesIndex: String(index + 1),
+              seriesCount: String(occurrenceCount),
+            }
+          : editing && fields.seriesId
+            ? {
+                seriesId: fields.seriesId,
+                seriesIndex: fields.seriesIndex ?? '1',
+                seriesCount: fields.seriesCount ?? '1',
+              }
+            : {}),
+      },
+    }));
+
+    const conflict = findBookingConflict(bookings, proposed, editing);
+    if (conflict) {
+      setError(
+        `This booking overlaps ${conflict.conflict.fields.client ?? 'another client'} at ${conflict.conflict.fields.time ?? 'an unknown time'} on ${conflict.conflict.fields.date ?? 'the selected date'}.`
+      );
+      return;
+    }
+
     setBusy(true);
     void (async () => {
+      const newNotificationIds: string[] = [];
+      let reminderWarning = '';
       try {
-        await save('bookings', {
-          client,
-          date,
-          time,
-          duration: String(duration),
-          notes: fields.notes?.trim() ?? '',
-        }, editing);
+        for (const booking of proposed) {
+          try {
+            const notificationId = await scheduleOneHourReminder({
+              id: booking.id,
+              client: booking.fields.client,
+              date: booking.fields.date,
+              time: booking.fields.time,
+            });
+            if (notificationId) {
+              booking.fields.notificationId = notificationId;
+              newNotificationIds.push(notificationId);
+            } else if (startsWithinOneHour({
+              date: booking.fields.date,
+              time: booking.fields.time,
+            })) {
+              reminderWarning = 'Booking saved, but it starts in less than one hour so no reminder was scheduled.';
+            }
+          } catch (e) {
+            reminderWarning = `Booking saved without reminders: ${String(e)}`;
+            for (const notificationId of newNotificationIds) {
+              try {
+                await cancelBookingReminder(notificationId);
+              } catch (cancelError) {
+                reminderWarning += ` Could not cancel a partially scheduled reminder: ${String(cancelError)}`;
+              }
+            }
+            newNotificationIds.length = 0;
+            for (const occurrence of proposed) {
+              delete occurrence.fields.notificationId;
+            }
+            break;
+          }
+        }
+
+        const oldReminderId = editing
+          ? bookings.find(booking => booking.id === editing)?.fields.notificationId
+          : undefined;
+        if (editing) {
+          await save('bookings', proposed[0].fields, editing);
+        } else {
+          await saveMany('bookings', proposed);
+        }
+        if (oldReminderId) {
+          try {
+            await cancelBookingReminder(oldReminderId);
+          } catch (e) {
+            reminderWarning = `${reminderWarning ? `${reminderWarning} ` : ''}Could not cancel the previous reminder: ${String(e)}`;
+          }
+        }
         setSelectedDate(date);
         setMonth(monthStart(new Date(
           Number(date.slice(0, 4)),
@@ -144,10 +248,22 @@ export default function Bookings() {
           Number(date.slice(8, 10))
         )));
         setEditing(undefined);
+        setRepeatWeekly(false);
         setFields(emptyFields(date));
         await refresh();
+        if (reminderWarning) {
+          setError(current => current ? `${current} ${reminderWarning}` : reminderWarning);
+        }
       } catch (e) {
-        setError(String(e));
+        let failure = String(e);
+        for (const notificationId of newNotificationIds) {
+          try {
+            await cancelBookingReminder(notificationId);
+          } catch (cancelError) {
+            failure += ` Could not cancel a new reminder: ${String(cancelError)}`;
+          }
+        }
+        setError(failure);
       } finally {
         setBusy(false);
       }
@@ -178,11 +294,20 @@ export default function Bookings() {
           setBusy(true);
           void remove('bookings', booking.id)
             .then(async () => {
+              let reminderError = '';
+              try {
+                await cancelBookingReminder(booking.fields.notificationId);
+              } catch (e) {
+                reminderError = `Booking deleted, but its reminder could not be canceled: ${String(e)}`;
+              }
               if (editing === booking.id) {
                 setEditing(undefined);
                 setFields(emptyFields(selectedDate));
               }
               await refresh();
+              if (reminderError) {
+                setError(current => current ? `${current} ${reminderError}` : reminderError);
+              }
             })
             .catch(e => setError(String(e)))
             .finally(() => setBusy(false));
@@ -271,6 +396,11 @@ export default function Bookings() {
         <Card key={booking.id}>
           <Label>{booking.fields.time} · {booking.fields.client}</Label>
           <Label>{booking.fields.duration} minutes</Label>
+          {booking.fields.seriesId && (
+            <Label>
+              Weekly session {booking.fields.seriesIndex} of {booking.fields.seriesCount}
+            </Label>
+          )}
           {booking.fields.notes ? <Label>{booking.fields.notes}</Label> : null}
           <View style={s.row}>
             <Button title="Edit" secondary disabled={busy} onPress={() => editBooking(booking)} />
@@ -281,35 +411,49 @@ export default function Bookings() {
 
       <Card>
         <Label>{editing ? 'Edit PT booking' : 'Book a PT session'}</Label>
-        <Field
-          label="Client name"
-          value={fields.client ?? ''}
-          onChange={value => setFields(current => ({ ...current, client: value }))}
-        />
-        {clientNames.length > 0 && (
-          <View style={styles.clients}>
-            {clientNames.map(name => (
-              <TouchableOpacity
-                key={name}
-                accessibilityRole="button"
-                accessibilityState={{ selected: fields.client === name }}
-                onPress={() => setFields(current => ({ ...current, client: name }))}
-                style={[styles.clientChip, fields.client === name && styles.selectedClientChip]}
-              >
-                <Text style={styles.clientText}>{name}</Text>
-              </TouchableOpacity>
-            ))}
+        {clients.length > 0 && (
+          <View style={styles.clientPicker}>
+            <Label>Choose a current student (optional)</Label>
+            <Picker
+              accessibilityLabel="Choose a current student"
+              appearance="menu"
+              selectedValue={clients.some(client => client.id === fields.clientId)
+                ? fields.clientId ?? ''
+                : ''}
+              onValueChange={value => {
+                const client = clients.find(item => item.id === value);
+                setFields(current => client
+                  ? { ...current, client: client.name, clientId: client.id }
+                  : { ...current, client: '', clientId: '' });
+              }}
+            >
+              <Picker.Item label="Select a student" value="" />
+              {clients.map(client => (
+                <Picker.Item key={client.id} label={client.name} value={client.id} />
+              ))}
+            </Picker>
           </View>
         )}
         <Field
-          label="Date (YYYY-MM-DD)"
-          value={fields.date ?? ''}
-          onChange={value => setFields(current => ({ ...current, date: value }))}
+          label="Client name (or enter a new client)"
+          value={fields.client ?? ''}
+          onChange={value => {
+            const client = clients.find(
+              item => item.name.toLowerCase() === value.trim().toLowerCase()
+            );
+            setFields(current => ({
+              ...current,
+              client: value,
+              clientId: client?.id ?? '',
+            }));
+          }}
         />
-        <Field
-          label="Start time (24-hour HH:MM)"
-          value={fields.time ?? ''}
-          onChange={value => setFields(current => ({ ...current, time: value }))}
+        <Label>Session date: {fields.date}</Label>
+        <Label>Choose the date from the calendar above.</Label>
+        <ClockTimePicker
+          label="Start time"
+          value={fields.time ?? '09:00'}
+          onChange={time => setFields(current => ({ ...current, time }))}
         />
         <Field
           label="Duration (minutes)"
@@ -323,6 +467,19 @@ export default function Bookings() {
           value={fields.notes ?? ''}
           onChange={value => setFields(current => ({ ...current, notes: value }))}
         />
+        {!editing && (
+          <>
+            <Button
+              title={`Repeat weekly: ${repeatWeekly ? 'On' : 'Off'}`}
+              secondary={!repeatWeekly}
+              onPress={() => setRepeatWeekly(value => !value)}
+            />
+            {repeatWeekly && <Label>Creates four weekly sessions, including this one.</Label>}
+          </>
+        )}
+        {editing && fields.seriesId && (
+          <Label>This updates only this occurrence in the weekly series.</Label>
+        )}
         {error !== '' && (
           <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
         )}
@@ -390,14 +547,6 @@ const styles = {
     marginTop: 2,
   },
   selectedBookingDot: { backgroundColor: '#FFFFFF' },
-  clients: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 },
-  clientChip: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: '#303030',
-  },
-  selectedClientChip: { backgroundColor: '#991B1B' },
-  clientText: { color: '#FFFFFF' },
+  clientPicker: { gap: 8 },
   error: { color: '#FCA5A5' },
 };

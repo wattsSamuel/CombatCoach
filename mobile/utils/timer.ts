@@ -1,9 +1,13 @@
 export type TimerConfig = { rounds:number; work:number; rest:number };
 export type Phase = { round:number; rest:boolean; seconds:number };
+export function shouldPlayCountdownCue(phase:Phase|undefined,secondsRemaining:number) {
+ if(!phase||secondsRemaining<1) return false;
+ return phase.rest ? secondsRemaining<=3 : phase.seconds>10&&secondsRemaining===10;
+}
 export function createSchedule(rounds:string,work:string,rest:string):Phase[] {
  const roundCount=Number(rounds);
- const workSeconds=Number(work)*60;
- const restSeconds=Number(rest)*60;
+ const workSeconds=Math.round(Number(work)*60);
+ const restSeconds=Math.round(Number(rest)*60);
  if(!Number.isInteger(roundCount)||roundCount<1||!Number.isFinite(workSeconds)||!Number.isFinite(restSeconds)||workSeconds<=0||restSeconds<0) throw new Error('Enter valid round, work and rest times.');
  return phases({rounds:roundCount,work:workSeconds,rest:restSeconds});
 }
