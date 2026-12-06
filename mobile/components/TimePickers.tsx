@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Modal, Platform, Text, View } from 'react-native';
-import { Picker } from '@expo/ui/community/picker';
+import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
 import { Button, Label, s } from './CoachUI';
 
@@ -10,6 +9,47 @@ const hourValues = Array.from({ length: 24 }, (_, index) => index);
 
 function twoDigits(value: number) {
   return String(value).padStart(2, '0');
+}
+
+function NumberPicker({
+  label,
+  values,
+  selectedValue,
+  onChange,
+}: {
+  label: string;
+  values: number[];
+  selectedValue: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <View style={styles.pickerColumn}>
+      <Label>{label}</Label>
+      <ScrollView
+        style={styles.optionList}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator
+      >
+        {values.map(value => {
+          const selected = value === selectedValue;
+          return (
+            <TouchableOpacity
+              key={value}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => onChange(value)}
+              style={[styles.option, selected && styles.selectedOption]}
+            >
+              <Text style={[styles.optionText, selected && styles.selectedOptionText]}>
+                {twoDigits(value)}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
 }
 
 function SelectionModal({
@@ -43,6 +83,70 @@ function SelectionModal({
         </View>
       </View>
     </Modal>
+  );
+}
+
+export function OptionPicker({
+  label,
+  title,
+  placeholder,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  title: string;
+  placeholder: string;
+  value: string;
+  options: { label: string; value: string }[];
+  onChange: (value: string) => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  const selectedLabel = options.find(option => option.value === value)?.label ?? placeholder;
+
+  return (
+    <View>
+      <Label>{label}</Label>
+      <Button title={selectedLabel} secondary onPress={() => setVisible(true)} />
+      <Modal
+        visible={visible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setVisible(false)}
+      >
+        <View style={styles.backdrop}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>{title}</Text>
+            <ScrollView
+              style={styles.studentOptionList}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator
+            >
+              {options.map(option => {
+                const selected = option.value === value;
+                return (
+                  <TouchableOpacity
+                    key={option.value}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => {
+                      onChange(option.value);
+                      setVisible(false);
+                    }}
+                    style={[styles.option, selected && styles.selectedOption]}
+                  >
+                    <Text style={[styles.optionText, selected && styles.selectedOptionText]}>
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+            <Button title="Cancel" secondary onPress={() => setVisible(false)} />
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
@@ -102,30 +206,18 @@ export function DurationPicker({
         }}
       >
         <View style={styles.pickers}>
-          <View style={styles.pickerColumn}>
-            <Label>Minutes</Label>
-            <Picker
-              selectedValue={draftMinutes}
-              onValueChange={value => chooseMinutes(Number(value))}
-              style={webPickerStyle}
-            >
-              {minuteValues.slice(0, maxMinutes + 1).map(value => (
-                <Picker.Item key={value} label={twoDigits(value)} value={value} />
-              ))}
-            </Picker>
-          </View>
-          <View style={styles.pickerColumn}>
-            <Label>Seconds</Label>
-            <Picker
-              selectedValue={draftSeconds}
-              onValueChange={value => setDraftSeconds(Number(value))}
-              style={webPickerStyle}
-            >
-              {secondValues.slice(firstSecond, lastSecond + 1).map(value => (
-                <Picker.Item key={value} label={twoDigits(value)} value={value} />
-              ))}
-            </Picker>
-          </View>
+          <NumberPicker
+            label="Minutes"
+            values={minuteValues.slice(0, maxMinutes + 1)}
+            selectedValue={draftMinutes}
+            onChange={chooseMinutes}
+          />
+          <NumberPicker
+            label="Seconds"
+            values={secondValues.slice(firstSecond, lastSecond + 1)}
+            selectedValue={draftSeconds}
+            onChange={setDraftSeconds}
+          />
         </View>
       </SelectionModal>
     </View>
@@ -168,30 +260,18 @@ export function ClockTimePicker({
         }}
       >
         <View style={styles.pickers}>
-          <View style={styles.pickerColumn}>
-            <Label>Hour</Label>
-            <Picker
-              selectedValue={draftHour}
-              onValueChange={value => setDraftHour(Number(value))}
-              style={webPickerStyle}
-            >
-              {hourValues.map(value => (
-                <Picker.Item key={value} label={twoDigits(value)} value={value} />
-              ))}
-            </Picker>
-          </View>
-          <View style={styles.pickerColumn}>
-            <Label>Minute</Label>
-            <Picker
-              selectedValue={draftMinute}
-              onValueChange={value => setDraftMinute(Number(value))}
-              style={webPickerStyle}
-            >
-              {secondValues.map(value => (
-                <Picker.Item key={value} label={twoDigits(value)} value={value} />
-              ))}
-            </Picker>
-          </View>
+          <NumberPicker
+            label="Hour"
+            values={hourValues}
+            selectedValue={draftHour}
+            onChange={setDraftHour}
+          />
+          <NumberPicker
+            label="Minute"
+            values={secondValues}
+            selectedValue={draftMinute}
+            onChange={setDraftMinute}
+          />
         </View>
       </SelectionModal>
     </View>
@@ -224,15 +304,41 @@ const styles = {
   pickerColumn: {
     flex: 1,
     minHeight: 190,
-    alignItems: 'center' as const,
+    alignItems: 'stretch' as const,
     gap: 4,
   },
-  webPicker: {
-    minHeight: 44,
+  optionList: {
+    maxHeight: 190,
     width: '100%' as const,
     backgroundColor: '#F4F4F5',
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#71717A',
+  },
+  studentOptionList: {
+    maxHeight: 420,
+    width: '100%' as const,
+    backgroundColor: '#F4F4F5',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#71717A',
+  },
+  option: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    justifyContent: 'center' as const,
+    borderBottomWidth: 1,
+    borderBottomColor: '#D4D4D8',
+  },
+  selectedOption: {
+    backgroundColor: '#DC2626',
+  },
+  optionText: {
+    color: '#18181B',
+    fontSize: 16,
+  },
+  selectedOptionText: {
+    color: '#FFFFFF',
+    fontWeight: 'bold' as const,
   },
 };
-
-const webPickerStyle = Platform.OS === 'web' ? styles.webPicker : undefined;
