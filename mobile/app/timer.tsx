@@ -128,8 +128,14 @@ export default function Timer() {
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
 
-  const player = useAudioPlayer(
+  const roundPlayer = useAudioPlayer(
     require('../assets/audio/bell.wav')
+  );
+  const restPlayer = useAudioPlayer(
+    require('../assets/audio/rest.wav')
+  );
+  const countdownPlayer = useAudioPlayer(
+    require('../assets/audio/countdown.wav')
   );
 
   // --------------------------------------------------
@@ -249,15 +255,15 @@ export default function Timer() {
     return () => clearInterval(interval);
   }, [running, schedule]);
 
-  const playAudioAlert = useCallback(() => {
+  const playAudioAlert = useCallback((audioPlayer: typeof roundPlayer) => {
     if (!sound) return;
-    void player
+    void audioPlayer
       .seekTo(0)
-      .then(() => player.play())
+      .then(() => audioPlayer.play())
       .catch(() => {
         setError('Audio alert unavailable.');
       });
-  }, [player, sound]);
+  }, [sound]);
 
   // --------------------------------------------------
   // Sound and vibration alerts
@@ -270,7 +276,7 @@ export default function Timer() {
 
     last.current = position.index;
 
-    playAudioAlert();
+    playAudioAlert(position.phase?.rest ? restPlayer : roundPlayer);
 
     if (vibrate) {
       Vibration.vibrate(350);
@@ -280,6 +286,8 @@ export default function Timer() {
     position.phase,
     schedule.length,
     playAudioAlert,
+    restPlayer,
+    roundPlayer,
     vibrate,
   ]);
 
@@ -292,13 +300,14 @@ export default function Timer() {
     if (lastCountdownCue.current === cueKey) return;
 
     lastCountdownCue.current = cueKey;
-    playAudioAlert();
+    playAudioAlert(countdownPlayer);
   }, [
     position.index,
     position.phase,
     position.seconds,
     schedule.length,
     playAudioAlert,
+    countdownPlayer,
   ]);
 
   // --------------------------------------------------

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Text, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
 import { Button, Card, Field, Label, Page, Title, s } from '../components/CoachUI';
@@ -47,6 +47,7 @@ export default function Bookings() {
   const { colors } = useAppTheme();
   const today = dateKey(new Date());
   const [bookings, setBookings] = useState<Entry[]>([]);
+  const [classes, setClasses] = useState<Entry[]>([]);
   const [students, setStudents] = useState<Entry[]>([]);
   const [selectedDate, setSelectedDate] = useState(today);
   const [month, setMonth] = useState(() => monthStart(new Date()));
@@ -55,6 +56,7 @@ export default function Bookings() {
   const [repeatWeekly, setRepeatWeekly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [classError, setClassError] = useState('');
 
   const refresh = useCallback(async () => {
     try {
@@ -67,6 +69,13 @@ export default function Bookings() {
       setError('');
     } catch (e) {
       setError(String(e));
+    }
+    try {
+      setClasses(await list('classes'));
+      setClassError('');
+    } catch (e) {
+      setClasses([]);
+      setClassError(String(e));
     }
   }, []);
 
@@ -91,6 +100,12 @@ export default function Bookings() {
     return counts;
   }, {}), [bookings]);
 
+  const classesPerDay = useMemo(() => classes.reduce<Record<string, number>>((counts, classEntry) => {
+    const date = classEntry.fields.date;
+    if (date) counts[date] = (counts[date] ?? 0) + 1;
+    return counts;
+  }, {}), [classes]);
+
   const clients = useMemo(() => students
     .map(student => ({
       id: student.id,
@@ -103,6 +118,31 @@ export default function Bookings() {
     .filter(booking => booking.fields.date === selectedDate)
     .sort((left, right) => (left.fields.time ?? '').localeCompare(right.fields.time ?? '')),
   [bookings, selectedDate]);
+
+  const selectedClasses = useMemo(() => classes
+    .filter(classEntry => classEntry.fields.date === selectedDate)
+    .sort((left, right) =>
+      (left.fields.startTime ?? left.fields.time ?? '').localeCompare(
+        right.fields.startTime ?? right.fields.time ?? ''
+      )
+    ),
+  [classes, selectedDate]);
+
+  const selectedSchedule = useMemo(() => [
+    ...selectedBookings.map(booking => ({
+      type: 'PT' as const,
+      id: booking.id,
+      time: booking.fields.time ?? '',
+      booking,
+    })),
+    ...selectedClasses.map(classEntry => ({
+      type: 'Class' as const,
+      id: classEntry.id,
+      time: classEntry.fields.startTime ?? classEntry.fields.time ?? '',
+      classEntry,
+    })),
+  ].sort((left, right) => left.time.localeCompare(right.time)),
+  [selectedBookings, selectedClasses]);
 
   const chooseDate = (date: Date) => {
     const key = dateKey(date);
@@ -368,11 +408,18 @@ export default function Bookings() {
               const key = dateKey(date);
               const isSelected = key === selectedDate;
               const count = bookingsPerDay[key] ?? 0;
+              const classCount = classesPerDay[key] ?? 0;
               return (
                 <TouchableOpacity
                   key={key}
                   accessibilityRole="button"
-                  accessibilityLabel={`${key}${count ? `, ${count} bookings` : ''}`}
+                  accessibilityLabel={[
+                    key,
+                    count ? `${count} PT ${count === 1 ? 'session' : 'sessions'}` : '',
+                    classCount
+                      ? `${classCount} ${classCount === 1 ? 'class' : 'classes'}`
+                      : '',
+                  ].filter(Boolean).join(', ')}
                   accessibilityState={{ selected: isSelected }}
                   onPress={() => chooseDate(date)}
                   style={[
@@ -389,38 +436,89 @@ export default function Bookings() {
                   ]}>
                     {date.getDate()}
                   </Text>
-                  {count > 0 && (
+                  {(count > 0 || classCount > 0) && (
                     <View
-                      style={[
-                        styles.bookingDot,
-                        { backgroundColor: isSelected ? '#FFFFFF' : colors.primary },
-                      ]}
-                    />
+                      style={styles.bookingMarkers}
+                    >
+                      {count > 0 && (
+                        <View
+                          style={[
+                            styles.bookingDot,
+                            { backgroundColor: isSelected ? '#FFFFFF' : colors.primary },
+                          ]}
+                        />
+                      )}
+                      {classCount > 0 && (
+                        <View
+                          style={[
+                            styles.bookingDot,
+                            { backgroundColor: colors.gold },
+                          ]}
+                        />
+                      )}
+                    </View>
                   )}
                 </TouchableOpacity>
               );
             })}
           </View>
         ))}
+        <View style={styles.calendarLegend}>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: colors.primary }]} />
+            <Text style={{ color: colors.secondaryText }}>PT sessions</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: colors.gold }]} />
+            <Text style={{ color: colors.secondaryText }}>Classes</Text>
+          </View>
+        </View>
       </Card>
 
-      <Title>{selectedDate} bookings</Title>
-      {selectedBookings.length === 0 ? (
-        <Label>No bookings for this day.</Label>
-      ) : selectedBookings.map(booking => (
-        <Card key={booking.id}>
-          <Label>{booking.fields.time} · {booking.fields.client}</Label>
-          <Label>{booking.fields.duration} minutes</Label>
-          {booking.fields.seriesId && (
+      <Title>{selectedDate} schedule</Title>
+      {classError !== '' && (
+        <Text accessibilityRole="alert" style={{ color: colors.primary }}>
+          Could not load classes: {classError}
+        </Text>
+      )}
+      {selectedSchedule.length === 0 ? (
+        <Label>No PT sessions or classes for this day.</Label>
+      ) : selectedSchedule.map(item => item.type === 'PT' ? (
+        <Card key={item.id}>
+          <Label>PT SESSION · {item.time} · {item.booking.fields.client}</Label>
+          <Label>{item.booking.fields.duration} minutes</Label>
+          {item.booking.fields.seriesId && (
             <Label>
-              Weekly session {booking.fields.seriesIndex} of {booking.fields.seriesCount}
+              Weekly session {item.booking.fields.seriesIndex} of {item.booking.fields.seriesCount}
             </Label>
           )}
-          {booking.fields.notes ? <Label>{booking.fields.notes}</Label> : null}
+          {item.booking.fields.notes ? <Label>{item.booking.fields.notes}</Label> : null}
           <View style={s.row}>
-            <Button title="Edit" secondary disabled={busy} onPress={() => editBooking(booking)} />
-            <Button title="Delete" secondary disabled={busy} onPress={() => confirmDelete(booking)} />
+            <Button title="Edit" secondary disabled={busy} onPress={() => editBooking(item.booking)} />
+            <Button title="Delete" secondary disabled={busy} onPress={() => confirmDelete(item.booking)} />
           </View>
+        </Card>
+      ) : (
+        <Card key={item.id}>
+          <Label>CLASS · {item.classEntry.fields.name}</Label>
+          <Label>
+            {item.classEntry.fields.startTime ?? item.classEntry.fields.time ?? 'Time not set'}
+            {item.classEntry.fields.endTime
+              ? `–${item.classEntry.fields.endTime}`
+              : ''}
+          </Label>
+          {item.classEntry.fields.coach ? (
+            <Label>Coach: {item.classEntry.fields.coach}</Label>
+          ) : null}
+          {item.classEntry.fields.duration ? (
+            <Label>{item.classEntry.fields.duration} minutes</Label>
+          ) : null}
+          <Label>Status: {item.classEntry.fields.status || 'Planned'}</Label>
+          <Button
+            title="View class planner"
+            secondary
+            onPress={() => router.push('/classes')}
+          />
         </Card>
       ))}
 
@@ -547,10 +645,30 @@ const styles = {
   dayButton: { borderRadius: 8 },
   dayText: { fontSize: 15 },
   selectedDayText: { fontWeight: 'bold' as const },
+  bookingMarkers: {
+    flexDirection: 'row' as const,
+    gap: 3,
+    marginTop: 2,
+  },
+  calendarLegend: {
+    flexDirection: 'row' as const,
+    justifyContent: 'center' as const,
+    gap: 18,
+    marginTop: 4,
+  },
+  legendItem: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 6,
+  },
+  legendDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
   bookingDot: {
     width: 5,
     height: 5,
     borderRadius: 3,
-    marginTop: 2,
   },
 };

@@ -321,7 +321,7 @@ export default function HomeScreen() {
             onPress={() => router.push("/bookings")}
             activeOpacity={0.75}
           >
-            <Text style={[styles.viewAll, { color: colors.primary }]}>View bookings ›</Text>
+            <Text style={[styles.viewAll, { color: colors.primary }]}>View full schedule ›</Text>
           </TouchableOpacity>
         </View>
 
