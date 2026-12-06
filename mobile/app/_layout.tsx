@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
+import { ThemeProvider, useAppTheme } from "../contexts/ThemeContext";
 
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
@@ -13,16 +14,18 @@ if (Platform.OS !== "web") {
   });
 }
 
-export default function RootLayout() {
+function RootStack() {
+  const { colors } = useAppTheme();
+
   return (
     <Stack
       screenOptions={{
         headerStyle: {
-          backgroundColor: "#0D0D0D",
+          backgroundColor: colors.background,
         },
-        headerTintColor: "#FFFFFF",
+        headerTintColor: colors.text,
         contentStyle: {
-          backgroundColor: "#0D0D0D",
+          backgroundColor: colors.background,
         },
       }}
     >
@@ -72,5 +75,13 @@ export default function RootLayout() {
       <Stack.Screen name="coaches" options={{title:"Coaches"}} />
       <Stack.Screen name="settings" options={{title:"Settings"}} />
     </Stack>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <ThemeProvider>
+      <RootStack />
+    </ThemeProvider>
   );
 }

@@ -5,6 +5,7 @@ import * as Crypto from 'expo-crypto';
 
 import { Button, Card, Field, Label, Page, Title, s } from '../components/CoachUI';
 import { ClockTimePicker, OptionPicker } from '../components/TimePickers';
+import { useAppTheme } from '../contexts/ThemeContext';
 import { Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
 import { cancelBookingReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
 import { findBookingConflict, weeklyDates } from '../utils/bookingSchedule';
@@ -43,6 +44,7 @@ function emptyFields(date: string): Fields {
 }
 
 export default function Bookings() {
+  const { colors } = useAppTheme();
   const today = dateKey(new Date());
   const [bookings, setBookings] = useState<Entry[]>([]);
   const [students, setStudents] = useState<Entry[]>([]);
@@ -325,20 +327,20 @@ export default function Bookings() {
             accessibilityRole="button"
             accessibilityLabel="Previous month"
             onPress={() => moveMonth(-1)}
-            style={styles.monthButton}
+            style={[styles.monthButton, { backgroundColor: colors.secondaryButton }]}
           >
-            <Text style={styles.monthButtonText}>‹</Text>
+            <Text style={[styles.monthButtonText, { color: colors.text }]}>‹</Text>
           </TouchableOpacity>
-          <Text style={styles.monthTitle}>
+          <Text style={[styles.monthTitle, { color: colors.text }]}>
             {month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Next month"
             onPress={() => moveMonth(1)}
-            style={styles.monthButton}
+            style={[styles.monthButton, { backgroundColor: colors.secondaryButton }]}
           >
-            <Text style={styles.monthButtonText}>›</Text>
+            <Text style={[styles.monthButtonText, { color: colors.text }]}>›</Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
@@ -349,13 +351,13 @@ export default function Bookings() {
             }}
             style={styles.todayButton}
           >
-            <Text style={styles.todayButtonText}>Today</Text>
+            <Text style={[styles.todayButtonText, { color: colors.text }]}>Today</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.calendarRow}>
           {weekdays.map(day => (
-            <Text key={day} style={styles.weekday}>{day}</Text>
+            <Text key={day} style={[styles.weekday, { color: colors.secondaryText }]}>{day}</Text>
           ))}
         </View>
         {Array.from({ length: 6 }, (_, week) => (
@@ -373,13 +375,27 @@ export default function Bookings() {
                   accessibilityLabel={`${key}${count ? `, ${count} bookings` : ''}`}
                   accessibilityState={{ selected: isSelected }}
                   onPress={() => chooseDate(date)}
-                  style={[styles.dayCell, styles.dayButton, isSelected && styles.selectedDay]}
+                  style={[
+                    styles.dayCell,
+                    styles.dayButton,
+                    { backgroundColor: colors.input },
+                    isSelected && { backgroundColor: colors.primary },
+                  ]}
                 >
-                  <Text style={[styles.dayText, isSelected && styles.selectedDayText]}>
+                  <Text style={[
+                    styles.dayText,
+                    { color: isSelected ? '#FFFFFF' : colors.text },
+                    isSelected && styles.selectedDayText,
+                  ]}>
                     {date.getDate()}
                   </Text>
                   {count > 0 && (
-                    <View style={[styles.bookingDot, isSelected && styles.selectedBookingDot]} />
+                    <View
+                      style={[
+                        styles.bookingDot,
+                        { backgroundColor: isSelected ? '#FFFFFF' : colors.primary },
+                      ]}
+                    />
                   )}
                 </TouchableOpacity>
               );
@@ -477,7 +493,7 @@ export default function Bookings() {
           <Label>This updates only this occurrence in the weekly series.</Label>
         )}
         {error !== '' && (
-          <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
+          <Text accessibilityRole="alert" style={{ color: colors.primary }}>{error}</Text>
         )}
         <Button
           title={editing ? 'Update booking' : 'Book session'}
@@ -494,32 +510,29 @@ export default function Bookings() {
 
 const styles = {
   monthTitle: {
-    color: '#FFFFFF',
     fontSize: 18,
     fontWeight: 'bold' as const,
     textAlign: 'center' as const,
     flex: 1,
   },
   monthButton: {
-    backgroundColor: '#303030',
     borderRadius: 8,
     width: 40,
     height: 40,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  monthButtonText: { color: '#FFFFFF', fontSize: 28, lineHeight: 32 },
+  monthButtonText: { fontSize: 28, lineHeight: 32 },
   todayButton: {
     paddingHorizontal: 10,
     height: 40,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  todayButtonText: { color: '#FFFFFF', fontWeight: 'bold' as const },
+  todayButtonText: { fontWeight: 'bold' as const },
   calendarRow: { flexDirection: 'row' as const },
   weekday: {
     flex: 1,
-    color: '#A1A1AA',
     textAlign: 'center' as const,
     fontWeight: 'bold' as const,
     paddingVertical: 8,
@@ -531,17 +544,13 @@ const styles = {
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  dayButton: { backgroundColor: '#262626', borderRadius: 8 },
-  selectedDay: { backgroundColor: '#DC2626' },
-  dayText: { color: '#FFFFFF', fontSize: 15 },
+  dayButton: { borderRadius: 8 },
+  dayText: { fontSize: 15 },
   selectedDayText: { fontWeight: 'bold' as const },
   bookingDot: {
     width: 5,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#DC2626',
     marginTop: 2,
   },
-  selectedBookingDot: { backgroundColor: '#FFFFFF' },
-  error: { color: '#FCA5A5' },
 };

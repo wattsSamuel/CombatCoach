@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
 import { Button, Label, s } from './CoachUI';
+import { useAppTheme } from '../contexts/ThemeContext';
 
 const minuteValues = Array.from({ length: 61 }, (_, index) => index);
 const secondValues = Array.from({ length: 60 }, (_, index) => index);
@@ -22,11 +23,16 @@ function NumberPicker({
   selectedValue: number;
   onChange: (value: number) => void;
 }) {
+  const { colors } = useAppTheme();
+
   return (
     <View style={styles.pickerColumn}>
       <Label>{label}</Label>
       <ScrollView
-        style={styles.optionList}
+        style={[
+          styles.optionList,
+          { backgroundColor: colors.input, borderColor: colors.border },
+        ]}
         nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator
@@ -39,9 +45,19 @@ function NumberPicker({
               accessibilityRole="button"
               accessibilityState={{ selected }}
               onPress={() => onChange(value)}
-              style={[styles.option, selected && styles.selectedOption]}
+              style={[
+                styles.option,
+                { borderBottomColor: colors.border },
+                selected && styles.selectedOption,
+              ]}
             >
-              <Text style={[styles.optionText, selected && styles.selectedOptionText]}>
+              <Text
+                style={[
+                  styles.optionText,
+                  { color: colors.text },
+                  selected && styles.selectedOptionText,
+                ]}
+              >
                 {twoDigits(value)}
               </Text>
             </TouchableOpacity>
@@ -65,6 +81,8 @@ function SelectionModal({
   onConfirm: () => void;
   children: React.ReactNode;
 }) {
+  const { colors } = useAppTheme();
+
   return (
     <Modal
       visible={visible}
@@ -73,8 +91,8 @@ function SelectionModal({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>{title}</Text>
+        <View style={[styles.modal, { backgroundColor: colors.card }]}>
+          <Text style={[styles.modalTitle, { color: colors.text }]}>{title}</Text>
           {children}
           <View style={s.row}>
             <Button title="Cancel" secondary onPress={onClose} />
@@ -102,6 +120,7 @@ export function OptionPicker({
   onChange: (value: string) => void;
 }) {
   const [visible, setVisible] = useState(false);
+  const { colors } = useAppTheme();
   const selectedLabel = options.find(option => option.value === value)?.label ?? placeholder;
 
   return (
@@ -115,10 +134,13 @@ export function OptionPicker({
         onRequestClose={() => setVisible(false)}
       >
         <View style={styles.backdrop}>
-          <View style={styles.modal}>
-            <Text style={styles.modalTitle}>{title}</Text>
+          <View style={[styles.modal, { backgroundColor: colors.card }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{title}</Text>
             <ScrollView
-              style={styles.studentOptionList}
+              style={[
+                styles.studentOptionList,
+                { backgroundColor: colors.input, borderColor: colors.border },
+              ]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator
             >
@@ -133,9 +155,19 @@ export function OptionPicker({
                       onChange(option.value);
                       setVisible(false);
                     }}
-                    style={[styles.option, selected && styles.selectedOption]}
+                    style={[
+                      styles.option,
+                      { borderBottomColor: colors.border },
+                      selected && styles.selectedOption,
+                    ]}
                   >
-                    <Text style={[styles.optionText, selected && styles.selectedOptionText]}>
+                    <Text
+                      style={[
+                        styles.optionText,
+                        { color: colors.text },
+                        selected && styles.selectedOptionText,
+                      ]}
+                    >
                       {option.label}
                     </Text>
                   </TouchableOpacity>
@@ -289,11 +321,9 @@ const styles = {
     paddingBottom: 32,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
-    backgroundColor: '#171717',
     gap: 12,
   },
   modalTitle: {
-    color: '#FFFFFF',
     fontSize: 20,
     fontWeight: 'bold' as const,
   },
@@ -310,31 +340,25 @@ const styles = {
   optionList: {
     maxHeight: 190,
     width: '100%' as const,
-    backgroundColor: '#F4F4F5',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#71717A',
   },
   studentOptionList: {
     maxHeight: 420,
     width: '100%' as const,
-    backgroundColor: '#F4F4F5',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#71717A',
   },
   option: {
     minHeight: 40,
     paddingHorizontal: 12,
     justifyContent: 'center' as const,
     borderBottomWidth: 1,
-    borderBottomColor: '#D4D4D8',
   },
   selectedOption: {
     backgroundColor: '#DC2626',
   },
   optionText: {
-    color: '#18181B',
     fontSize: 16,
   },
   selectedOptionText: {
