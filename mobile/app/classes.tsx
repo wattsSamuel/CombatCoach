@@ -1,58 +1,77 @@
-import RecordsScreen from "../components/RecordsScreen";
-const specs = [
+import RecordsScreen, { Spec } from "../components/RecordsScreen";
+
+const specs: Spec[] = [
   {
-    "key": "name",
-    "label": "Class name",
-    "required": true,
-    "multiline": false
+    key: "name",
+    label: "Class name",
+    required: true,
+    multiline: false,
   },
   {
-    "key": "date",
-    "label": "Planned date (YYYY-MM-DD)",
-    "required": true,
-    "multiline": false
+    key: "date",
+    label: "Planned date",
+    required: true,
+    multiline: false,
+    type: "date",
   },
   {
-    "key": "coach",
-    "label": "Coach",
-    "required": false,
-    "multiline": false
+    key: "startTime",
+    label: "Start time",
+    required: true,
+    multiline: false,
+    type: "time",
   },
   {
-    "key": "attendance",
-    "label": "Attendees",
-    "required": false,
-    "multiline": true
+    key: "endTime",
+    label: "End time",
+    required: true,
+    multiline: false,
+    type: "time",
   },
   {
-    "key": "warmup",
-    "label": "Warm-up",
-    "required": false,
-    "multiline": true
+    key: "coach",
+    label: "Coach",
+    required: false,
+    multiline: false,
   },
   {
-    "key": "drills",
-    "label": "Drills and combinations",
-    "required": false,
-    "multiline": true
+    key: "attendance",
+    label: "Attendees",
+    required: false,
+    multiline: true,
   },
   {
-    "key": "sparring",
-    "label": "Sparring and cool-down",
-    "required": false,
-    "multiline": true
+    key: "warmup",
+    label: "Warm-up",
+    required: false,
+    multiline: true,
   },
   {
-    "key": "duration",
-    "label": "Duration (minutes)",
-    "required": false,
-    "multiline": false
+    key: "drills",
+    label: "Drills and combinations",
+    required: false,
+    multiline: true,
   },
   {
-    "key": "notes",
-    "label": "Notes",
-    "required": false,
-    "multiline": true
-  }
+    key: "sparring",
+    label: "Sparring and cool-down",
+    required: false,
+    multiline: true,
+  },
+  {
+    key: "duration",
+    label: "Duration (minutes)",
+    required: false,
+    multiline: false,
+  },
+  {
+    key: "notes",
+    label: "Notes",
+    required: false,
+    multiline: true,
+  },
 ];
-export default function Screen(){return <RecordsScreen kind="classes" title="Class planner" specs={specs}/>;}
+
+export default function Screen() {
+  return <RecordsScreen kind="classes" title="Class planner" specs={specs} />;
+}
