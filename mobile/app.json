@@ -10,6 +10,7 @@
     "userInterfaceStyle": "automatic",
 
     "ios": {
+      "bundleIdentifier": "com.srlwatts.mobile",
       "icon": "./assets/images/combatcoachlogo.png"
     },
 

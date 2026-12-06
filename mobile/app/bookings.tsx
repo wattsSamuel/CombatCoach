@@ -2,10 +2,9 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Crypto from 'expo-crypto';
-import { Picker } from '@expo/ui';
 
 import { Button, Card, Field, Label, Page, Title, s } from '../components/CoachUI';
-import { ClockTimePicker } from '../components/TimePickers';
+import { ClockTimePicker, OptionPicker } from '../components/TimePickers';
 import { Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
 import { cancelBookingReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
 import { findBookingConflict, weeklyDates } from '../utils/bookingSchedule';
@@ -412,27 +411,24 @@ export default function Bookings() {
       <Card>
         <Label>{editing ? 'Edit PT booking' : 'Book a PT session'}</Label>
         {clients.length > 0 && (
-          <View style={styles.clientPicker}>
-            <Label>Choose a current student (optional)</Label>
-            <Picker
-              accessibilityLabel="Choose a current student"
-              appearance="menu"
-              selectedValue={clients.some(client => client.id === fields.clientId)
-                ? fields.clientId ?? ''
-                : ''}
-              onValueChange={value => {
-                const client = clients.find(item => item.id === value);
-                setFields(current => client
-                  ? { ...current, client: client.name, clientId: client.id }
-                  : { ...current, client: '', clientId: '' });
-              }}
-            >
-              <Picker.Item label="Select a student" value="" />
-              {clients.map(client => (
-                <Picker.Item key={client.id} label={client.name} value={client.id} />
-              ))}
-            </Picker>
-          </View>
+          <OptionPicker
+            label="Choose a current student (optional)"
+            title="Select a student"
+            placeholder="Select a student"
+            value={clients.some(client => client.id === fields.clientId)
+              ? fields.clientId ?? ''
+              : ''}
+            options={[
+              { label: 'Select a student', value: '' },
+              ...clients.map(client => ({ label: client.name, value: client.id })),
+            ]}
+            onChange={value => {
+              const client = clients.find(item => item.id === value);
+              setFields(current => client
+                ? { ...current, client: client.name, clientId: client.id }
+                : { ...current, client: '', clientId: '' });
+            }}
+          />
         )}
         <Field
           label="Client name (or enter a new client)"
@@ -547,6 +543,5 @@ const styles = {
     marginTop: 2,
   },
   selectedBookingDot: { backgroundColor: '#FFFFFF' },
-  clientPicker: { gap: 8 },
   error: { color: '#FCA5A5' },
 };

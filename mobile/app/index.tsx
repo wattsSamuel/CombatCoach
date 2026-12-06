@@ -10,6 +10,7 @@ import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCallback, useMemo, useState } from "react";
 import { Entry, list } from "../repositories/records";
+import { nextUpcomingBooking } from "../utils/bookingSchedule";
 
 const features = [
   {
@@ -61,10 +62,14 @@ const features = [
 export default function HomeScreen() {
   const [bookings, setBookings] = useState<Entry[]>();
   const [bookingError, setBookingError] = useState("");
+  const [currentTime, setCurrentTime] = useState(Date.now);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      const refreshCurrentTime = () => setCurrentTime(Date.now());
+      refreshCurrentTime();
+      const refreshInterval = setInterval(refreshCurrentTime, 60_000);
 
       void list("bookings")
         .then((rows) => {
@@ -82,12 +87,13 @@ export default function HomeScreen() {
 
       return () => {
         active = false;
+        clearInterval(refreshInterval);
       };
     }, [])
   );
 
   const todayBookings = useMemo(() => {
-    const now = new Date();
+    const now = new Date(currentTime);
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
     return (bookings ?? [])
@@ -95,7 +101,12 @@ export default function HomeScreen() {
       .sort((left, right) =>
         (left.fields.time ?? "").localeCompare(right.fields.time ?? "")
       );
-  }, [bookings]);
+  }, [bookings, currentTime]);
+
+  const nextBooking = useMemo(
+    () => nextUpcomingBooking(bookings ?? [], currentTime),
+    [bookings, currentTime]
+  );
 
   return (
     <SafeAreaView style={styles.container}>
@@ -124,13 +135,19 @@ export default function HomeScreen() {
           </Text>
           {bookingError ? (
             <Text style={styles.notificationDescription}>{bookingError}</Text>
-          ) : (
+          ) : todayBookings.length > 0 ? (
             todayBookings.map((booking) => (
               <Text key={booking.id} style={styles.notificationDescription}>
                 {booking.fields.time} · {booking.fields.client}
               </Text>
             ))
-          )}
+          ) : bookings !== undefined ? (
+            <Text style={styles.notificationDescription}>
+              {nextBooking
+                ? `Next PT session: ${nextBooking.fields.date} · ${nextBooking.fields.time} · ${nextBooking.fields.client}`
+                : "No upcoming PT sessions"}
+            </Text>
+          ) : null}
         </TouchableOpacity>
 
         {Array.from({ length: Math.ceil(features.length / 2) }, (_, row) => (
