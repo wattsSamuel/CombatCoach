@@ -7,6 +7,7 @@ import { useAppTheme } from '../contexts/ThemeContext';
 const minuteValues = Array.from({ length: 61 }, (_, index) => index);
 const secondValues = Array.from({ length: 60 }, (_, index) => index);
 const hourValues = Array.from({ length: 24 }, (_, index) => index);
+const monthValues = Array.from({ length: 12 }, (_, index) => index + 1);
 
 function twoDigits(value: number) {
   return String(value).padStart(2, '0');
@@ -271,6 +272,7 @@ export function ClockTimePicker({
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
   const hour = match ? Number(match[1]) : 9;
   const minute = match ? Number(match[2]) : 0;
+  const displayValue = match ? `${twoDigits(hour)}:${twoDigits(minute)}` : 'Select time';
 
   const open = () => {
     setDraftHour(hour);
@@ -281,7 +283,7 @@ export function ClockTimePicker({
   return (
     <View>
       <Label>{label}</Label>
-      <Button title={`${twoDigits(hour)}:${twoDigits(minute)}`} secondary onPress={open} />
+      <Button title={displayValue} secondary onPress={open} />
       <SelectionModal
         visible={visible}
         title={`Select ${label.toLowerCase()}`}
@@ -303,6 +305,118 @@ export function ClockTimePicker({
             values={secondValues}
             selectedValue={draftMinute}
             onChange={setDraftMinute}
+          />
+        </View>
+      </SelectionModal>
+    </View>
+  );
+}
+
+function dateParts(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return undefined;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (
+    year < 100 ||
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return undefined;
+  }
+
+  return { year, month, day };
+}
+
+export function DatePicker({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (date: string) => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  const today = new Date();
+  const selectedDate = dateParts(value) ?? {
+    year: today.getFullYear(),
+    month: today.getMonth() + 1,
+    day: today.getDate(),
+  };
+  const [draftYear, setDraftYear] = useState(selectedDate.year);
+  const [draftMonth, setDraftMonth] = useState(selectedDate.month);
+  const [draftDay, setDraftDay] = useState(selectedDate.day);
+  const yearValues = Array.from(
+    { length: 41 },
+    (_, index) => today.getFullYear() - 20 + index
+  );
+  const daysInMonth = new Date(draftYear, draftMonth, 0).getDate();
+  const displayValue = dateParts(value)
+    ? new Date(
+        selectedDate.year,
+        selectedDate.month - 1,
+        selectedDate.day
+      ).toLocaleDateString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : "Select date";
+
+  const open = () => {
+    setDraftYear(selectedDate.year);
+    setDraftMonth(selectedDate.month);
+    setDraftDay(selectedDate.day);
+    setVisible(true);
+  };
+  const chooseYear = (year: number) => {
+    setDraftYear(year);
+    setDraftDay((day) => Math.min(day, new Date(year, draftMonth, 0).getDate()));
+  };
+  const chooseMonth = (month: number) => {
+    setDraftMonth(month);
+    setDraftDay((day) => Math.min(day, new Date(draftYear, month, 0).getDate()));
+  };
+
+  return (
+    <View>
+      <Label>{label}</Label>
+      <Button title={displayValue} secondary onPress={open} />
+      <SelectionModal
+        visible={visible}
+        title={`Select ${label.toLowerCase()}`}
+        onClose={() => setVisible(false)}
+        onConfirm={() => {
+          onChange(
+            `${draftYear}-${twoDigits(draftMonth)}-${twoDigits(draftDay)}`
+          );
+          setVisible(false);
+        }}
+      >
+        <View style={styles.pickers}>
+          <NumberPicker
+            label="Month"
+            values={monthValues}
+            selectedValue={draftMonth}
+            onChange={chooseMonth}
+          />
+          <NumberPicker
+            label="Day"
+            values={Array.from({ length: daysInMonth }, (_, index) => index + 1)}
+            selectedValue={draftDay}
+            onChange={setDraftDay}
+          />
+          <NumberPicker
+            label="Year"
+            values={yearValues}
+            selectedValue={draftYear}
+            onChange={chooseYear}
           />
         </View>
       </SelectionModal>

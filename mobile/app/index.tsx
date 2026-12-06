@@ -64,6 +64,7 @@ type ScheduleItem = {
   id: string;
   date: string;
   time?: string;
+  endTime?: string;
   type: "PT" | "Class";
   title: string;
   detail?: string;
@@ -96,9 +97,12 @@ function ScheduleRow({
   colors: Palette;
   showConnector: boolean;
 }) {
+  const timeLabel = item.time
+    ? `${item.time}${item.endTime ? `–${item.endTime}` : ""}`
+    : "All day";
   const dateLabel = item.date === today
-    ? item.time ?? "All day"
-    : `${formatScheduleDate(item.date)}${item.time ? ` · ${item.time}` : " · All day"}`;
+    ? timeLabel
+    : `${formatScheduleDate(item.date)} · ${timeLabel}`;
 
   return (
     <TouchableOpacity
@@ -260,6 +264,8 @@ export default function HomeScreen() {
       items.push({
         id: `class-${classEntry.id}`,
         date: classEntry.fields.date ?? "",
+        time: classEntry.fields.startTime ?? classEntry.fields.time,
+        endTime: classEntry.fields.endTime,
         type: "Class",
         title: classEntry.fields.name || "Training class",
         detail: classEntry.fields.coach ? `Coach: ${classEntry.fields.coach}` : undefined,
