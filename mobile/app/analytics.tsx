@@ -7,8 +7,10 @@ import { useAppTheme } from "../contexts/ThemeContext";
 import { Entry, list } from "../repositories/records";
 import {
   addDays,
+  attendanceRatePerWeek,
   classAttendanceTotals,
-  noShowStreaks,
+  coachAttention,
+  monthlyIncome,
   ptAttendanceCounts,
   sessionsPerWeek,
   toDateKey,
@@ -20,6 +22,8 @@ type Data = {
   classes: Entry[];
   bookings: Entry[];
   students: Entry[];
+  purchases: Entry[];
+  gradings: Entry[];
 };
 
 function daysAgo(today: string, days: number) {
@@ -34,10 +38,10 @@ export default function AnalyticsScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void Promise.all([list("classes"), list("bookings"), list("students")])
-        .then(([classes, bookings, students]) => {
+      void Promise.all([list("classes"), list("bookings"), list("students"), list("packages"), list("gradings")])
+        .then(([classes, bookings, students, purchases, gradings]) => {
           if (active) {
-            setData({ classes, bookings, students });
+            setData({ classes, bookings, students, purchases, gradings });
             setError("");
           }
         })
@@ -96,7 +100,13 @@ export default function AnalyticsScreen() {
     name: student.fields.name,
     inactive: student.fields.status === "Inactive",
   }));
-  const followUps = noShowStreaks(data.bookings, studentRefs);
+  const followUps = coachAttention(data.classes, data.bookings, data.students, today, {
+    purchases: data.purchases,
+    gradings: data.gradings,
+  });
+  const income = monthlyIncome(data.purchases, today, 6);
+  const maxIncome = Math.max(1, ...income.map((month) => month.total));
+  const rateWeeks = attendanceRatePerWeek(data.classes, today, 4);
   const weeklyText = weeklySummaryText(data.classes, data.bookings, studentRefs, today);
 
   return (
@@ -139,6 +149,64 @@ export default function AnalyticsScreen() {
       </View>
 
       <View style={[styles.panel, card]}>
+        <Text style={[styles.panelTitle, { color: colors.text }]}>Class attendance rate</Text>
+        <View style={styles.bars}>
+          {rateWeeks.map((rate, index) => {
+            const weeksBack = rateWeeks.length - 1 - index;
+            const label = weeksBack === 0 ? "This wk" : `${weeksBack}w ago`;
+            return (
+              <View
+                key={label}
+                accessible
+                accessibilityLabel={`${label}: ${rate === undefined ? "no data" : `${rate} percent`}`}
+                style={styles.barColumn}
+              >
+                <Text style={[styles.label, { color: colors.text }]}>{rate === undefined ? "–" : `${rate}%`}</Text>
+                <View style={styles.barTrack}>
+                  <View
+                    style={{
+                      height: `${rate ?? 0}%`,
+                      backgroundColor: colors.primary,
+                      borderRadius: 4,
+                      minHeight: rate ? 4 : 0,
+                    }}
+                  />
+                </View>
+                <Text style={[styles.label, { color: colors.secondaryText }]}>{label}</Text>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={[styles.panel, card]}>
+        <Text style={[styles.panelTitle, { color: colors.text }]}>Income (paid PT packages)</Text>
+        <View style={styles.bars}>
+          {income.map((month) => (
+            <View
+              key={month.month}
+              accessible
+              accessibilityLabel={`${month.month}: ${month.total}`}
+              style={styles.barColumn}
+            >
+              <Text style={[styles.label, { color: colors.text }]}>{month.total}</Text>
+              <View style={styles.barTrack}>
+                <View
+                  style={{
+                    height: `${(month.total / maxIncome) * 100}%`,
+                    backgroundColor: colors.primary,
+                    borderRadius: 4,
+                    minHeight: month.total ? 4 : 0,
+                  }}
+                />
+              </View>
+              <Text style={[styles.label, { color: colors.secondaryText }]}>{month.month.slice(5)}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <View style={[styles.panel, card]}>
         <Text style={[styles.panelTitle, { color: colors.text }]}>Most consistent students</Text>
         {topStudents.length === 0 ? (
           <Text style={[styles.label, { color: colors.secondaryText }]}>
@@ -157,8 +225,8 @@ export default function AnalyticsScreen() {
         <View style={[styles.panel, card]}>
           <Text style={[styles.panelTitle, { color: colors.text }]}>Follow up</Text>
           {followUps.map((item) => (
-            <Text key={item.id} style={[styles.row, { color: colors.text }]}>
-              {item.name} · {item.streak} PT no-shows in a row
+            <Text key={item.key} style={[styles.row, { color: colors.text }]}>
+              {item.name} · {item.text}
             </Text>
           ))}
         </View>

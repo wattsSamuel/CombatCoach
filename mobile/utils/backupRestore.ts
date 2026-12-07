@@ -7,6 +7,7 @@ import {
   scheduleOneHourReminder,
 } from './bookingReminders';
 import { parseBackup } from './backup';
+import { backupKinds as recordKinds } from './recordKinds';
 
 export type BackupRestorePreview = {
   comboCount: number;
@@ -15,21 +16,6 @@ export type BackupRestorePreview = {
   recordCount: number;
   records: Array<{ kind: Kind; newCount: number; updatedCount: number }>;
 };
-
-const recordKinds: Kind[] = [
-  'students',
-  'coaches',
-  'classes',
-  'class-templates',
-  'journal',
-  'history',
-  'settings',
-  'bookings',
-  'timer-presets',
-  'drills',
-  'progress',
-  'padwork',
-];
 
 export async function previewBackupRestore(
   contents: string

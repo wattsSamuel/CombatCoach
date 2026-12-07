@@ -1,0 +1,8 @@
+appId: com.srlwatts.mobile
+name: Settings opens and backup controls are present
+---
+- launchApp
+- tapOn: "Profile"
+- assertVisible: "Share JSON export"
+- assertVisible: "Restore from latest automatic backup"
+- assertVisible: "Share error log"

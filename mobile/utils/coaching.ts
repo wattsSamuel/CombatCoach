@@ -1,3 +1,5 @@
+import { toDateKey as formatDateKey } from "./dates";
+
 export type Row = { id: string; fields: Record<string, string | undefined> };
 
 export function parseIds(value: string | undefined): string[] {
@@ -13,8 +15,7 @@ export function parseIds(value: string | undefined): string[] {
 }
 
 export function toDateKey(timestamp: number) {
-  const date = new Date(timestamp);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return formatDateKey(new Date(timestamp));
 }
 
 export function addDays(dateKey: string, days: number) {
@@ -182,3 +183,216 @@ export function summariseDay(date: string, classes: Row[], bookings: Row[]) {
   const first = entries[0];
   return `${counts.join(" · ")}. First up: ${first.time ? `${first.time} ` : ""}${first.name}.`;
 }
+
+export type PackageStudent = StudentRef & {
+  inactive?: boolean;
+  credits?: number;
+  packageStart?: string;
+  unpaid?: boolean;
+};
+
+function sameStudent(row: Row, student: StudentRef) {
+  const clientId = row.fields.clientId;
+  if (clientId) return clientId === student.id;
+  const name = (row.fields.student ?? "").trim().toLowerCase();
+  return !!name && name === (student.name ?? "").trim().toLowerCase();
+}
+
+// Maps a student record's fields onto the shape the package helpers need.
+// Purchases add their sessions to any credits set on the student, and the earliest start wins.
+export function packageStudent(row: Row, purchases: Row[] = []): PackageStudent {
+  const legacy = Number(row.fields.ptCredits);
+  const base = Number.isInteger(legacy) && legacy > 0 ? legacy : 0;
+  const mine = purchases.filter((purchase) =>
+    sameStudent(purchase, { id: row.id, name: row.fields.name })
+  );
+  const bought = mine.reduce((sum, purchase) => {
+    const sessions = Number(purchase.fields.sessions);
+    return sum + (Number.isInteger(sessions) && sessions > 0 ? sessions : 0);
+  }, 0);
+  const starts = [row.fields.ptPackageStart, ...mine.map((purchase) => purchase.fields.date)].filter(
+    (date): date is string => !!date
+  );
+  const total = base + bought;
+  return {
+    id: row.id,
+    name: row.fields.name,
+    inactive: row.fields.status === "Inactive",
+    credits: total > 0 ? total : undefined,
+    packageStart: starts.length ? starts.reduce((a, b) => (a < b ? a : b)) : undefined,
+    unpaid: row.fields.ptPaid === "Unpaid" || mine.some((purchase) => purchase.fields.paid === "Unpaid"),
+  };
+}
+
+// Revenue from paid purchases per calendar month (YYYY-MM), oldest first, for the last `months` months.
+export function monthlyIncome(purchases: Row[], today: string, months: number) {
+  const [year, month] = today.split("-").map(Number);
+  return Array.from({ length: months }, (_, index) => {
+    const date = new Date(Date.UTC(year, month - 1 - (months - 1 - index), 1));
+    const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+    const total = purchases
+      .filter((purchase) => purchase.fields.paid !== "Unpaid" && (purchase.fields.date ?? "").startsWith(key))
+      .reduce((sum, purchase) => sum + (Number(purchase.fields.amount) || 0), 0);
+    return { month: key, total };
+  });
+}
+
+// Latest grading per student whose next grading date has arrived.
+export function gradingsDue(gradings: Row[], students: StudentRef[], today: string) {
+  return students.flatMap((student) => {
+    const mine = gradings
+      .filter((row) => sameStudent(row, student))
+      .sort((a, b) => (b.fields.date ?? "").localeCompare(a.fields.date ?? ""));
+    const latest = mine[0];
+    const due = latest?.fields.nextDue;
+    return due && due <= today
+      ? [{ id: student.id, name: student.name ?? "Unknown student", grade: latest.fields.grade ?? "", due }]
+      : [];
+  });
+}
+
+// Attended and no-show sessions both use a credit; bookings before the package start do not.
+export function ptPackageStatus(bookings: Row[], student: PackageStudent) {
+  if (!student.credits) return undefined;
+  const used = bookingsFor(bookings, student).filter(
+    (row) =>
+      ptOutcome(row) !== undefined &&
+      (!student.packageStart || (row.fields.date ?? "") >= student.packageStart)
+  ).length;
+  return { credits: student.credits, used, remaining: student.credits - used };
+}
+
+export function lowCreditStudents(bookings: Row[], students: PackageStudent[], threshold = 2) {
+  return students
+    .filter((student) => !student.inactive)
+    .flatMap((student) => {
+      const status = ptPackageStatus(bookings, student);
+      return status && status.remaining <= threshold
+        ? [{ id: student.id, name: student.name ?? "Unknown student", remaining: status.remaining }]
+        : [];
+    })
+    .sort((left, right) => left.remaining - right.remaining);
+}
+
+export function unpaidPackages(students: PackageStudent[]) {
+  return students
+    .filter((student) => !student.inactive && student.credits && student.unpaid)
+    .map((student) => ({ id: student.id, name: student.name ?? "Unknown student" }));
+}
+
+function daysBetween(from: string, to: string) {
+  const [fromYear, fromMonth, fromDay] = from.split("-").map(Number);
+  const [toYear, toMonth, toDay] = to.split("-").map(Number);
+  return Math.round(
+    (Date.UTC(toYear, toMonth - 1, toDay) - Date.UTC(fromYear, fromMonth - 1, fromDay)) / 86400000
+  );
+}
+
+// Active students who have attended before but not within the last `days` days.
+export function lapsedStudents(
+  classes: Row[],
+  bookings: Row[],
+  students: (StudentRef & { inactive?: boolean })[],
+  today: string,
+  days = 21
+) {
+  return students
+    .filter((student) => !student.inactive)
+    .flatMap((student) => {
+      const dates = [
+        ...classes
+          .filter((row) => isCompleted(row) && parseIds(row.fields.attendedStudentIds).includes(student.id))
+          .map((row) => row.fields.date ?? ""),
+        ...bookingsFor(bookings, student)
+          .filter((row) => ptOutcome(row) === "Attended")
+          .map((row) => row.fields.date ?? ""),
+      ].filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date));
+      if (dates.length === 0) return [];
+      const last = dates.reduce((latest, date) => (date > latest ? date : latest));
+      const daysSince = daysBetween(last, today);
+      return daysSince >= days
+        ? [{ id: student.id, name: student.name ?? "Unknown student", daysSince }]
+        : [];
+    })
+    .sort((left, right) => right.daysSince - left.daysSince);
+}
+
+function classRate(classes: Row[], studentId: string | undefined, start: string, end: string) {
+  const inRange = classes.filter((row) => {
+    const date = row.fields.date ?? "";
+    return isCompleted(row) && date >= start && date <= end;
+  });
+  if (studentId === undefined) return classAttendanceTotals(inRange).rate;
+  const { attended, completed } = studentClassAttendance(inRange, studentId);
+  return completed ? Math.round((attended / completed) * 100) : undefined;
+}
+
+// Class attendance rate (%) per 7-day window ending today, oldest first; undefined when no data.
+export function attendanceRatePerWeek(classes: Row[], today: string, weeks: number) {
+  return Array.from({ length: weeks }, (_, index) => {
+    const weeksBack = weeks - 1 - index;
+    return classRate(classes, undefined, addDays(today, -(weeksBack * 7 + 6)), addDays(today, -weeksBack * 7));
+  });
+}
+
+// Compares a student's class attendance over the last 28 days with the 28 days before.
+export function studentAttendanceTrend(classes: Row[], studentId: string, today: string) {
+  const recent = classRate(classes, studentId, addDays(today, -27), today);
+  const previous = classRate(classes, studentId, addDays(today, -55), addDays(today, -28));
+  if (recent === undefined || previous === undefined) return { recent, previous, direction: undefined };
+  const change = recent - previous;
+  return { recent, previous, direction: change >= 10 ? "up" : change <= -10 ? "down" : "steady" } as const;
+}
+
+export type AttentionItem = { key: string; name: string; text: string };
+
+// Everything a coach should chase up: no-show runs, low or unpaid PT packages, and lapsed students.
+export function coachAttention(
+  classes: Row[],
+  bookings: Row[],
+  studentRows: Row[],
+  today: string,
+  extras: { purchases?: Row[]; gradings?: Row[] } = {}
+) {
+  const students = studentRows.map((row) => packageStudent(row, extras.purchases));
+  const items: AttentionItem[] = [
+    ...gradingsDue(extras.gradings ?? [], students.filter((s) => !s.inactive), today).map((item) => ({
+      key: `grading-${item.id}`,
+      name: item.name,
+      text: `grading due${item.grade ? ` (current: ${item.grade})` : ""}`,
+    })),
+    ...noShowStreaks(bookings, students).map((item) => ({
+      key: `noshow-${item.id}`,
+      name: item.name,
+      text: `${item.streak} PT no-shows in a row`,
+    })),
+    ...lowCreditStudents(bookings, students).map((item) => ({
+      key: `credits-${item.id}`,
+      name: item.name,
+      text:
+        item.remaining <= 0
+          ? "PT package used up"
+          : `${item.remaining} PT ${item.remaining === 1 ? "session" : "sessions"} left`,
+    })),
+    ...unpaidPackages(students).map((item) => ({
+      key: `unpaid-${item.id}`,
+      name: item.name,
+      text: "PT package unpaid",
+    })),
+    ...lapsedStudents(classes, bookings, students, today).map((item) => ({
+      key: `lapsed-${item.id}`,
+      name: item.name,
+      text: `no attendance for ${item.daysSince} days`,
+    })),
+  ];
+  return items;
+}
+
+// Splits free text into the web links it contains, one per line.
+export function parseLinks(value: string | undefined) {
+  return (value ?? "")
+    .split(/\s+/)
+    .map((part) => part.trim())
+    .filter((part) => /^https?:\/\/\S+$/i.test(part));
+}
+

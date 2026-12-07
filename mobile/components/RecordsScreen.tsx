@@ -7,6 +7,10 @@ import { useAppTheme } from "../contexts/ThemeContext";
 import { ClockTimePicker, DatePicker, OptionPicker } from "./TimePickers";
 import * as Crypto from "expo-crypto";
 import {
+  cancelBookingReminder,
+  scheduleClassReminder,
+} from "../utils/bookingReminders";
+import {
   completeClass,
   Entry,
   Fields,
@@ -16,11 +20,11 @@ import {
   save,
   saveMany,
 } from "../repositories/records";
-import {
-  cancelBookingReminder,
-  scheduleClassReminder,
-} from "../utils/bookingReminders";
-import { studentClassAttendance, studentPtAttendance } from "../utils/coaching";
+import { parseDateKey as parseDate, normaliseDateKey, startTimestamp, toDateKey as dateKey } from "../utils/dates";
+import { packageStudent, parseIds } from "../utils/coaching";
+import { ClientBookingHistory, StudentAttendance } from "./records/StudentSections";
+import LinkList from "./LinkList";
+import { getCombos } from "../repositories/comboRepository";
 import { refreshDailySummaries } from "../utils/dailySummary";
 import {
   ClassScheduleRecord,
@@ -28,33 +32,6 @@ import {
   findClassConflict,
   weeklyDates,
 } from "../utils/bookingSchedule";
-
-function dateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function parseDate(value: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return undefined;
-
-  const year = Number(match[1]);
-  const month = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  const date = new Date(year, month, day);
-  if (
-    year < 100 ||
-    date.getFullYear() !== year ||
-    date.getMonth() !== month ||
-    date.getDate() !== day
-  ) {
-    return undefined;
-  }
-
-  return date;
-}
 
 function monthStart(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
@@ -68,10 +45,9 @@ function historyDateKey(value: string | undefined) {
 }
 
 function reminderIsTooLate(date: string, time: string, minutesBefore: number) {
-  const [year, month, day] = date.split("-").map(Number);
-  const [hour, minute] = time.split(":").map(Number);
-  const startsAt = new Date(year, month - 1, day, hour, minute).getTime();
+  const startsAt = startTimestamp(date, time);
   return (
+    startsAt !== undefined &&
     startsAt > Date.now() &&
     startsAt - minutesBefore * 60 * 1000 <= Date.now()
   );
@@ -104,105 +80,13 @@ const classTemplateKeys = [
   "notes",
 ] as const;
 
-function StudentAttendance({
-  studentId,
-  name,
-  classes,
-  bookings,
-}: {
-  studentId: string;
-  name?: string;
-  classes: Entry[];
-  bookings: Entry[];
-}) {
-  const { attended, completed } = studentClassAttendance(classes, studentId);
-  const pt = studentPtAttendance(bookings, { id: studentId, name });
-  const rate = completed
-    ? ` (${Math.round((attended / completed) * 100)}%)`
-    : "";
-
-  return (
-    <>
-      <Label>
-        Class attendance: {attended} of {completed} completed classes{rate}
-      </Label>
-      <Label>
-        PT sessions: {pt.attended} attended, {pt.noShow} no-show
-      </Label>
-      {pt.noShowStreak >= 2 && (
-        <Label>
-          Follow up: {pt.noShowStreak} PT no-shows in a row.
-        </Label>
-      )}
-    </>
-  );
-}
-
-function ClientBookingHistory({
-  clientId,
-  client,
-  bookings,
-  error,
-}: {
-  clientId: string;
-  client: string;
-  bookings: Entry[] | undefined;
-  error: string;
-}) {
-  const matching =
-    bookings
-      ?.filter(
-        (booking) =>
-          booking.fields.clientId === clientId ||
-          (!booking.fields.clientId &&
-            (booking.fields.client ?? "").trim().toLowerCase() ===
-              client.trim().toLowerCase())
-      )
-      .sort((left, right) =>
-        `${right.fields.date} ${right.fields.time}`.localeCompare(
-          `${left.fields.date} ${left.fields.time}`
-        )
-      ) ?? [];
-  const now = new Date();
-  const today = dateKey(now);
-  const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(
-    now.getMinutes()
-  ).padStart(2, "0")}`;
-
-  return (
-    <View style={{ gap: 4 }}>
-      <Label>PT booking history</Label>
-      {error !== "" ? (
-        <Label>Could not load bookings: {error}</Label>
-      ) : bookings === undefined ? (
-        <Label>Loading bookings…</Label>
-      ) : matching.length === 0 ? (
-        <Label>No PT sessions recorded.</Label>
-      ) : (
-        matching.map((booking) => {
-          const date = booking.fields.date ?? "";
-          const time = booking.fields.time ?? "";
-          const upcoming =
-            date > today || (date === today && time >= currentTime);
-          return (
-            <Label key={booking.id}>
-              {date} · {time} · {booking.fields.duration} min ·{" "}
-              {upcoming ? "Upcoming" : "Past"}
-            </Label>
-          );
-        })
-      )}
-    </View>
-  );
-}
-
 export type Spec = {
   key: string;
   label: string;
   required?: boolean;
   multiline?: boolean;
   numeric?: boolean;
-  type?: "date" | "time" | "student";
+  type?: "date" | "time" | "student" | "links";
   options?: string[];
 };
 
@@ -234,8 +118,8 @@ export default function RecordsScreen({
           }
       : kind === "students"
         ? { status: "Active" }
-        : kind === "progress"
-          ? { date: today, rating: "3" }
+        : kind === "progress" || kind === "journal" || kind === "history" || kind === "packages" || kind === "gradings"
+          ? { date: today, ...(kind === "progress" ? { rating: "3" } : {}), ...(kind === "packages" ? { paid: "Paid" } : {}) }
           : {};
   const [rows, setRows] = useState<Entry[]>([]);
   const { id: recordIdParam } = useLocalSearchParams<{ id?: string }>();
@@ -247,6 +131,7 @@ export default function RecordsScreen({
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [bookingRows, setBookingRows] = useState<Entry[]>();
+  const [purchaseRows, setPurchaseRows] = useState<Entry[]>([]);
   const [bookingError, setBookingError] = useState("");
   const [coachRows, setCoachRows] = useState<Entry[]>([]);
   const [coachError, setCoachError] = useState("");
@@ -256,6 +141,9 @@ export default function RecordsScreen({
   const [classTemplates, setClassTemplates] = useState<Entry[]>([]);
   const [classTemplatesError, setClassTemplatesError] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [planLibrary, setPlanLibrary] = useState<
+    { value: string; label: string; line: string }[]
+  >([]);
   const [repeatWeekly, setRepeatWeekly] = useState(false);
   const [repeatCount, setRepeatCount] = useState("4");
   const [statusMessage, setStatusMessage] = useState("");
@@ -273,6 +161,7 @@ export default function RecordsScreen({
       if (kind === "students" || kind === "classes") {
         try {
           setBookingRows(await list("bookings"));
+          setPurchaseRows(kind === "students" ? await list("packages") : []);
           setBookingError("");
         } catch (cause) {
           setBookingRows(undefined);
@@ -305,7 +194,28 @@ export default function RecordsScreen({
           setClassTemplates([]);
           setClassTemplatesError(String(cause));
         }
+        const [savedDrills, savedCombos] = await Promise.all([
+          list("drills").catch(() => []),
+          getCombos().catch(() => []),
+        ]);
+        setPlanLibrary([
+          ...savedDrills.flatMap((drill) =>
+            drill.fields.name
+              ? [{
+                  value: `drill:${drill.id}`,
+                  label: `Drill: ${drill.fields.name}`,
+                  line: `${drill.fields.name}${drill.fields.duration ? ` (${drill.fields.duration} min)` : ""}`,
+                }]
+              : []
+          ),
+          ...savedCombos.map((combo) => ({
+            value: `combo:${combo.id}`,
+            label: `Combo: ${combo.name}`,
+            line: `${combo.name}: ${combo.techniques.join(" - ")}`,
+          })),
+        ]);
       } else {
+        setPlanLibrary([]);
         setCoachRows([]);
         setCoachError("");
         setClassStudents([]);
@@ -832,6 +742,40 @@ export default function RecordsScreen({
     }
   };
 
+  const addToPlan = (value: string) => {
+    const item = planLibrary.find((entry) => entry.value === value);
+    if (!item) return;
+    setFields((current) => ({
+      ...current,
+      drills: `${current.drills ? `${current.drills}\n` : ""}- ${item.line}`,
+    }));
+    setStatusMessage("");
+  };
+
+  const waitlistIds = parseIds(fields.waitlistStudentIds);
+  const addToWaitlist = (studentId: string) =>
+    setField(
+      "waitlistStudentIds",
+      JSON.stringify([...parseIds(fields.waitlistStudentIds).filter((id) => id !== studentId), studentId])
+    );
+  const removeFromWaitlist = (studentId: string) =>
+    setField(
+      "waitlistStudentIds",
+      JSON.stringify(parseIds(fields.waitlistStudentIds).filter((id) => id !== studentId))
+    );
+  const moveToRoster = (studentId: string) => {
+    const roster = readRosterIds(fields.rosterStudentIds);
+    if (roster.error) {
+      setError(roster.error);
+      return;
+    }
+    setFields((current) => ({
+      ...current,
+      rosterStudentIds: JSON.stringify([...roster.ids.filter((id) => id !== studentId), studentId]),
+      waitlistStudentIds: JSON.stringify(parseIds(current.waitlistStudentIds).filter((id) => id !== studentId)),
+    }));
+  };
+
   const toggleRosterStudent = (studentId: string) => {
     const roster = readRosterIds(fields.rosterStudentIds);
     if (roster.error) {
@@ -845,6 +789,7 @@ export default function RecordsScreen({
       );
       return;
     }
+    if (waitlistIds.includes(studentId)) removeFromWaitlist(studentId);
 
     const maxCapacity = fields.capacity?.trim()
       ? Number(fields.capacity)
@@ -868,6 +813,7 @@ export default function RecordsScreen({
         `Adding ${studentName} will put the roster over its capacity of ${maxCapacity}.`,
         [
           { text: "Cancel", style: "cancel" },
+          { text: "Join waitlist", onPress: () => addToWaitlist(studentId) },
           { text: "Add anyway", onPress: addStudent },
         ]
       );
@@ -884,8 +830,9 @@ export default function RecordsScreen({
             startTime: row.fields.startTime ?? row.fields.time ?? "",
             endTime: row.fields.endTime ?? "",
           }
-        : row.fields;
-    setEditing(row.id);
+        : kind === "journal" || kind === "history"
+          ? { ...row.fields, date: normaliseDateKey(row.fields.date) ?? row.fields.date ?? "" }
+          : row.fields;
     setFields(editFields);
     setRepeatWeekly(false);
     setRepeatCount("4");
@@ -1229,7 +1176,21 @@ export default function RecordsScreen({
           </View>
         )}
         {specs.map((field) => (
-          <View key={field.key}>{renderField(field)}</View>
+          <View key={field.key}>
+            {renderField(field)}
+            {kind === "classes" && field.key === "drills" && (
+              <OptionPicker
+                label="Add a saved drill or combination"
+                title="Add to drills and combinations"
+                placeholder={
+                  planLibrary.length > 0 ? "Choose from your library" : "No saved drills or combos yet"
+                }
+                value=""
+                options={planLibrary.map(({ value, label }) => ({ label, value }))}
+                onChange={addToPlan}
+              />
+            )}
+          </View>
         ))}
         {kind === "classes" && (
           <View style={{ gap: 8 }}>
@@ -1279,6 +1240,28 @@ export default function RecordsScreen({
               )}
               {rosterNames.length > 0 && (
                 <Label>Selected: {rosterNames.join(", ")}</Label>
+              )}
+              {waitlistIds.length > 0 && (
+                <View style={{ gap: 6 }}>
+                  <Label>Waitlist · {waitlistIds.length}</Label>
+                  {waitlistIds.map((id) => {
+                    const name = classStudents.find((student) => student.id === id)?.fields.name ?? "Unknown student";
+                    return (
+                      <View key={id} style={s.row}>
+                        <Button
+                          title={`Move ${name} to roster`}
+                          onPress={() => moveToRoster(id)}
+                        />
+                        <Button
+                          title="Remove"
+                          secondary
+                          accessibilityLabel={`Remove ${name} from waitlist`}
+                          onPress={() => removeFromWaitlist(id)}
+                        />
+                      </View>
+                    );
+                  })}
+                </View>
               )}
             </View>
             {!editing && (
@@ -1382,9 +1365,16 @@ export default function RecordsScreen({
                   ? row.fields.startTime ?? row.fields.time
                   : row.fields[field.key];
               return value ? (
-                <Label key={field.key}>
-                  {field.label}: {value}
-                </Label>
+                field.type === "links" ? (
+                  <View key={field.key}>
+                    <Label>{field.label}:</Label>
+                    <LinkList value={value} />
+                  </View>
+                ) : (
+                  <Label key={field.key}>
+                    {field.label}: {value}
+                  </Label>
+                )
               ) : null;
             })}
             {kind === "classes" && (
@@ -1416,6 +1406,7 @@ export default function RecordsScreen({
                   name={row.fields.name}
                   classes={attendanceClasses}
                   bookings={bookingRows ?? []}
+                  student={packageStudent(row, purchaseRows)}
                 />
                 <ClientBookingHistory
                   clientId={row.id}

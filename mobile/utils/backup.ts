@@ -2,21 +2,8 @@ import { Combo } from '../repositories/comboRepository';
 import { Entry, Fields, Kind } from '../repositories/records';
 import { createSchedule } from './timer';
 import { weeklyDates } from './bookingSchedule';
-
-const kinds: Kind[] = [
-  'students',
-  'coaches',
-  'classes',
-  'class-templates',
-  'journal',
-  'history',
-  'settings',
-  'bookings',
-  'timer-presets',
-  'drills',
-  'progress',
-  'padwork',
-];
+import { DATA_VERSION, migrateFields } from './migrations';
+import { backupKinds as kinds } from './recordKinds';
 
 export type ParsedBackup = {
   combos: Combo[];
@@ -45,8 +32,19 @@ export function parseBackup(contents: string): ParsedBackup {
     throw new Error('The selected file is not valid JSON.');
   }
 
-  if (!isObject(value) || value.version !== 1 || !Array.isArray(value.combos) || !isObject(value.records)) {
+  const version = isObject(value) ? value.version : undefined;
+  if (
+    !isObject(value) ||
+    typeof version !== 'number' ||
+    !Number.isInteger(version) ||
+    version < 1 ||
+    !Array.isArray(value.combos) ||
+    !isObject(value.records)
+  ) {
     throw new Error('This file is not a supported Coach Tracker backup.');
+  }
+  if (version > DATA_VERSION) {
+    throw new Error('This backup was made by a newer version of the app. Update the app and try again.');
   }
 
   const combos: Combo[] = value.combos.map((item, index) => {
@@ -98,10 +96,11 @@ export function parseBackup(contents: string): ParsedBackup {
       }
       recordIds.add(item.id);
 
-      const fields = parseFields(item.fields);
-      if (!fields) {
+      const parsedFields = parseFields(item.fields);
+      if (!parsedFields) {
         throw new Error(`Record ${index + 1} in "${kind}" has invalid fields.`);
       }
+      const fields = migrateFields(kind, parsedFields, version);
       if (kind === 'bookings') {
         if (
           !fields.client?.trim() ||

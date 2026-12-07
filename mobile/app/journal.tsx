@@ -8,7 +8,8 @@ const specs = [
   },
   {
     "key": "date",
-    "label": "Date (YYYY-MM-DD)",
+    "label": "Date",
+    "type": "date" as const,
     "required": true,
     "multiline": false
   },
@@ -29,6 +30,13 @@ const specs = [
     "label": "Training notes and feedback",
     "required": true,
     "multiline": true
+  },
+  {
+    "key": "mediaLinks",
+    "label": "Video / photo links (one per line)",
+    "required": false,
+    "multiline": true,
+    "type": "links" as const
   }
 ];
 export default function Screen(){return <RecordsScreen kind="journal" title="Training journal" specs={specs}/>;}

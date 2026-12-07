@@ -1,4 +1,3 @@
-
 {
   "expo": {
     "name": "Combat Coach",
@@ -8,12 +7,10 @@
     "icon": "./assets/images/combatcoachlogo.png",
     "scheme": "mobile",
     "userInterfaceStyle": "automatic",
-
     "ios": {
       "bundleIdentifier": "com.srlwatts.mobile",
       "icon": "./assets/images/combatcoachlogo.png"
     },
-
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -31,12 +28,10 @@
       ],
       "package": "com.srlwatts.mobile"
     },
-
     "web": {
       "output": "server",
       "favicon": "./assets/images/combatcoachlogo.png"
     },
-
     "plugins": [
       "expo-router",
       [
@@ -50,14 +45,14 @@
       "expo-sqlite",
       "expo-audio",
       "expo-secure-store",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-sharing",
+      "expo-asset"
     ],
-
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
-
     "extra": {
       "router": {
         "asyncRoutes": {

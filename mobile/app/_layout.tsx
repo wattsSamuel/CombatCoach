@@ -5,6 +5,9 @@ import BottomNav from "../components/BottomNav";
 import QuickAdd from "../components/QuickAdd";
 import * as Notifications from "expo-notifications";
 import { ThemeProvider, useAppTheme } from "../contexts/ThemeContext";
+import ErrorBoundary from "../components/ErrorBoundary";
+import { installGlobalHandlers, logError } from "../utils/errorLog";
+import { runAutoBackup } from "../utils/autoBackup";
 
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
@@ -95,6 +98,9 @@ function RootStack() {
       <Stack.Screen name="progress" options={{title:"Progress Tracker"}} />
       <Stack.Screen name="analytics" options={{title:"Analytics"}} />
       <Stack.Screen name="search" options={{title:"Search"}} />
+      <Stack.Screen name="packages" options={{title:"PT Packages"}} />
+      <Stack.Screen name="gradings" options={{title:"Gradings"}} />
+      <Stack.Screen name="plans" options={{title:"Training Plans"}} />
     </Stack>
     <BottomNav />
     <QuickAdd />
@@ -103,9 +109,16 @@ function RootStack() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    installGlobalHandlers();
+    runAutoBackup().catch((e) => logError(e, "auto-backup"));
+  }, []);
+
   return (
-    <ThemeProvider>
-      <RootStack />
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <RootStack />
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }

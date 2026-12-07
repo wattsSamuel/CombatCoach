@@ -79,4 +79,24 @@ assert.throws(() => parseBackup(JSON.stringify({
   },
 })));
 
+const migrated = parseBackup(JSON.stringify({
+  version: 1,
+  combos: [],
+  records: {
+    classes: [{ id: 'old', createdAt: 'now', fields: { name: 'Old', time: '09:00' } }],
+    journal: [{ id: 'j', createdAt: 'now', fields: { date: '2026-03-05T12:00:00.000Z' } }],
+  },
+}));
+assert.equal(migrated.records[0].entry.fields.startTime, '09:00');
+assert.equal(migrated.records[0].entry.fields.time, undefined);
+assert.match(migrated.records[1].entry.fields.date, /^2026-03-0[456]$/);
+assert.throws(() => parseBackup(JSON.stringify({ version: 99, combos: [], records: {} })), /newer version/);
+assert.equal(parseBackup(JSON.stringify({ version: 2, combos: [], records: { packages: [] } })).records.length, 0);
+
+const { backupsToPrune, latestBackupName } = require('../.test-build/utils/backupFiles.js');
+const names = ['auto-2026-01-01.json', 'auto-2026-01-02.json', 'auto-2026-01-03.json', 'other.txt'];
+assert.deepEqual(backupsToPrune(names, 2), ['auto-2026-01-01.json']);
+assert.equal(latestBackupName(names), 'auto-2026-01-03.json');
+assert.equal(latestBackupName([]), undefined);
+
 console.log('Backup tests passed');

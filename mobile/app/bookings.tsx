@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert, Share, Text } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
@@ -8,35 +8,29 @@ import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar'
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, OptionPicker } from '../components/TimePickers';
 import { useAppTheme } from '../contexts/ThemeContext';
-import { Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
+import { Entry, Fields, list, remove, save, saveMany, settings } from '../repositories/records';
 import { cancelBookingReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
 import { refreshDailySummaries } from '../utils/dailySummary';
+import {
+  isValidDateKey as validDate,
+  isValidTime,
+  formatDate,
+  startTimestamp,
+  toDateKey as dateKey,
+} from '../utils/dates';
 import { markPtAttendance, undoPtCompletion } from '../utils/sessionActions';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import { buildIcs, ptReminderMessage, scheduleEvents } from '../utils/ics';
 import {
   findBookingClassConflict,
   findBookingConflict,
   weeklyDates,
 } from '../utils/bookingSchedule';
 
-function dateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function validDate(value: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
-
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  return dateKey(date) === value;
-}
-
 function startsWithinOneHour(booking: { date: string; time: string }) {
-  const [year, month, day] = booking.date.split('-').map(Number);
-  const [hour, minute] = booking.time.split(':').map(Number);
-  const startsAt = new Date(year, month - 1, day, hour, minute).getTime();
+  const startsAt = startTimestamp(booking.date, booking.time);
+  if (startsAt === undefined) return false;
   const reminderAt = startsAt - 60 * 60 * 1000;
   return startsAt > Date.now() && reminderAt <= Date.now();
 }
@@ -188,7 +182,7 @@ export default function Bookings() {
       setError('Enter a valid date in YYYY-MM-DD format.');
       return;
     }
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    if (!isValidTime(time)) {
       setError('Enter a valid time in 24-hour HH:MM format.');
       return;
     }
@@ -401,6 +395,37 @@ export default function Bookings() {
     ]);
   };
 
+  const messageClient = async (booking: Entry) => {
+    try {
+      const { coachName } = await settings();
+      await Share.share({ message: ptReminderMessage(booking.fields, coachName) });
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const exportCalendar = async () => {
+    setBusy(true);
+    try {
+      const events = scheduleEvents(bookings, classes, today);
+      if (events.length === 0) {
+        setError('There are no upcoming sessions to export.');
+        return;
+      }
+      if (!(await Sharing.isAvailableAsync())) {
+        setError('Sharing is not available on this device.');
+        return;
+      }
+      const uri = `${FileSystem.cacheDirectory}combat-coach-schedule.ics`;
+      await FileSystem.writeAsStringAsync(uri, buildIcs(events));
+      await Sharing.shareAsync(uri, { mimeType: 'text/calendar', UTI: 'public.calendar-event' });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Page>
       <Title>PT session bookings</Title>
@@ -419,7 +444,8 @@ export default function Bookings() {
         onChooseDate={chooseDate}
       />
 
-      <Title>{selectedDate} schedule</Title>
+      <Title>{formatDate(selectedDate, today)} schedule</Title>
+      <Button title="Export calendar (.ics)" secondary disabled={busy} onPress={() => void exportCalendar()} />
       {classError !== '' && (
         <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
           Could not load classes: {classError}
@@ -437,6 +463,7 @@ export default function Bookings() {
           onDelete={() => confirmDelete(item.booking)}
           onAttendance={attendance => runSessionAction(() => markPtAttendance(item.booking, attendance))}
           onUndo={() => runSessionAction(() => undoPtCompletion(item.booking))}
+          onMessage={() => void messageClient(item.booking)}
         />
       ) : (
         <ClassScheduleCard key={item.id} classEntry={item.classEntry} />
