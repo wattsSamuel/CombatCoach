@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Text, TouchableOpacity, View, StyleSheet } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 
 import { Button, Card, Field, Label, Page, Title, s } from "./CoachUI";
 import { useAppTheme } from "../contexts/ThemeContext";
@@ -20,6 +20,7 @@ import {
   cancelBookingReminder,
   scheduleClassReminder,
 } from "../utils/bookingReminders";
+import { studentClassAttendance } from "../utils/coaching";
 import {
   ClassScheduleRecord,
   findClassBookingConflict,
@@ -102,6 +103,25 @@ const classTemplateKeys = [
   "notes",
 ] as const;
 
+function StudentAttendance({
+  studentId,
+  classes,
+}: {
+  studentId: string;
+  classes: Entry[];
+}) {
+  const { attended, completed } = studentClassAttendance(classes, studentId);
+  const rate = completed
+    ? ` (${Math.round((attended / completed) * 100)}%)`
+    : "";
+
+  return (
+    <Label>
+      Class attendance: {attended} of {completed} completed classes{rate}
+    </Label>
+  );
+}
+
 function ClientBookingHistory({
   clientId,
   client,
@@ -166,7 +186,8 @@ export type Spec = {
   required?: boolean;
   multiline?: boolean;
   numeric?: boolean;
-  type?: "date" | "time";
+  type?: "date" | "time" | "student";
+  options?: string[];
 };
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -195,8 +216,14 @@ export default function RecordsScreen({
             classReminderMinutes: "60",
             rosterStudentIds: "[]",
           }
-      : {};
+      : kind === "students"
+        ? { status: "Active" }
+        : kind === "progress"
+          ? { date: today, rating: "3" }
+          : {};
   const [rows, setRows] = useState<Entry[]>([]);
+  const { id: recordIdParam } = useLocalSearchParams<{ id?: string }>();
+  const recordId = typeof recordIdParam === "string" ? recordIdParam : "";
   const [recordsLoaded, setRecordsLoaded] = useState(false);
   const [fields, setFields] = useState<Fields>(initialFields);
   const [editing, setEditing] = useState<string>();
@@ -208,6 +235,7 @@ export default function RecordsScreen({
   const [coachRows, setCoachRows] = useState<Entry[]>([]);
   const [coachError, setCoachError] = useState("");
   const [classStudents, setClassStudents] = useState<Entry[]>([]);
+  const [attendanceClasses, setAttendanceClasses] = useState<Entry[]>([]);
   const [classStudentsError, setClassStudentsError] = useState("");
   const [classTemplates, setClassTemplates] = useState<Entry[]>([]);
   const [classTemplatesError, setClassTemplatesError] = useState("");
@@ -268,6 +296,13 @@ export default function RecordsScreen({
         setClassStudentsError("");
         setClassTemplates([]);
         setClassTemplatesError("");
+      }
+
+      if (kind === "students") {
+        setAttendanceClasses(await list("classes").catch(() => []));
+      }
+      if (kind === "progress") {
+        setClassStudents(await list("students").catch(() => []));
       }
     } catch (cause) {
       setError(String(cause));
@@ -849,6 +884,15 @@ export default function RecordsScreen({
     }
   };
 
+  const openedRecordId = useRef("");
+  useEffect(() => {
+    if (!recordId || !recordsLoaded || openedRecordId.current === recordId) return;
+    const row = rows.find((entry) => entry.id === recordId);
+    openedRecordId.current = recordId;
+    if (row) setTimeout(() => edit(row), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordId, recordsLoaded, rows]);
+
   const confirmDelete = (row: Entry) => {
     Alert.alert("Delete record?", "This cannot be undone.", [
       { text: "Cancel", style: "cancel" },
@@ -885,6 +929,37 @@ export default function RecordsScreen({
     }
     if (field.type === "time") {
       return <ClockTimePicker label={label} value={value} onChange={onChange} />;
+    }
+    if (field.options) {
+      return (
+        <OptionPicker
+          label={label}
+          title={`Select ${field.label.toLowerCase()}`}
+          placeholder={`Choose ${field.label.toLowerCase()}`}
+          value={value}
+          options={field.options.map((option) => ({ label: option, value: option }))}
+          onChange={onChange}
+        />
+      );
+    }
+    if (field.type === "student") {
+      const names = Array.from(
+        new Set(
+          classStudents
+            .map((student) => student.fields.name?.trim())
+            .filter((name): name is string => Boolean(name))
+        )
+      );
+      return (
+        <OptionPicker
+          label={label}
+          title="Select a student"
+          placeholder={names.length > 0 ? "Choose a student" : "Add students first"}
+          value={names.includes(value) ? value : ""}
+          options={names.map((name) => ({ label: name, value: name }))}
+          onChange={onChange}
+        />
+      );
     }
     if (kind === "classes" && field.key === "coach") {
       return (
@@ -1163,7 +1238,7 @@ export default function RecordsScreen({
                     return (
                       <Button
                         key={student.id}
-                        title={`${selected ? "✓ " : ""}${studentName}`}
+                        title={studentName}
                         secondary={!selected}
                         accessibilityLabel={`${selected ? "Remove" : "Add"} ${studentName} ${selected ? "from" : "to"} class roster`}
                         accessibilityState={{ selected }}
@@ -1316,12 +1391,15 @@ export default function RecordsScreen({
               </>
             )}
             {kind === "students" && (
-              <ClientBookingHistory
-                clientId={row.id}
-                client={row.fields.name ?? ""}
-                bookings={bookingRows}
-                error={bookingError}
-              />
+              <>
+                <StudentAttendance studentId={row.id} classes={attendanceClasses} />
+                <ClientBookingHistory
+                  clientId={row.id}
+                  client={row.fields.name ?? ""}
+                  bookings={bookingRows}
+                  error={bookingError}
+                />
+              </>
             )}
             <View style={s.row}>
               <Button

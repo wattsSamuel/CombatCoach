@@ -7,23 +7,29 @@ import {
   useMemo,
   useState,
 } from "react";
-import { StatusBar } from "react-native";
+import { StatusBar, useColorScheme } from "react-native";
 
 import { palettes, ColorScheme } from "../constants/colours";
 import { list, save } from "../repositories/records";
 
+export type ThemePreference = ColorScheme | "system";
+
 type ThemeContextValue = {
   colorScheme: ColorScheme;
+  preference: ThemePreference;
   colors: (typeof palettes)[ColorScheme];
   ready: boolean;
   error: string;
-  setColorScheme: (colorScheme: ColorScheme) => Promise<void>;
+  setThemePreference: (preference: ThemePreference) => Promise<void>;
 };
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [colorScheme, setColorSchemeState] = useState<ColorScheme>("dark");
+  const [preference, setPreferenceState] = useState<ThemePreference>("dark");
+  const systemScheme = useColorScheme();
+  const colorScheme: ColorScheme =
+    preference === "system" ? (systemScheme === "light" ? "light" : "dark") : preference;
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
 
@@ -34,8 +40,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         const settings =
           rows.find((row) => row.id === "timer-defaults") ?? rows[0];
         const savedScheme = settings?.fields.colorScheme;
-        if (active && (savedScheme === "dark" || savedScheme === "light")) {
-          setColorSchemeState(savedScheme);
+        if (
+          active &&
+          (savedScheme === "dark" || savedScheme === "light" || savedScheme === "system")
+        ) {
+          setPreferenceState(savedScheme);
         }
       })
       .catch((cause) => {
@@ -50,17 +59,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const setColorScheme = useCallback(async (nextScheme: ColorScheme) => {
+  const setThemePreference = useCallback(async (nextPreference: ThemePreference) => {
     try {
       const rows = await list("settings");
       const settings =
         rows.find((row) => row.id === "timer-defaults") ?? rows[0];
       await save(
         "settings",
-        { ...(settings?.fields ?? {}), colorScheme: nextScheme },
+        { ...(settings?.fields ?? {}), colorScheme: nextPreference },
         settings?.id ?? "timer-defaults"
       );
-      setColorSchemeState(nextScheme);
+      setPreferenceState(nextPreference);
       setError("");
     } catch (cause) {
       setError(String(cause));
@@ -71,12 +80,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       colorScheme,
+      preference,
       colors: palettes[colorScheme],
       ready,
       error,
-      setColorScheme,
+      setThemePreference,
     }),
-    [colorScheme, ready, error, setColorScheme]
+    [colorScheme, preference, ready, error, setThemePreference]
   );
 
   return (

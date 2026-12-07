@@ -1,5 +1,8 @@
-import { Stack } from "expo-router";
-import { Platform } from "react-native";
+import { router, Stack } from "expo-router";
+import { useEffect } from "react";
+import { Platform, View } from "react-native";
+import BottomNav from "../components/BottomNav";
+import QuickAdd from "../components/QuickAdd";
 import * as Notifications from "expo-notifications";
 import { ThemeProvider, useAppTheme } from "../contexts/ThemeContext";
 
@@ -17,7 +20,19 @@ if (Platform.OS !== "web") {
 function RootStack() {
   const { colors } = useAppTheme();
 
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data;
+      if (typeof data?.bookingId === "string") router.push({ pathname: "/bookings", params: { id: data.bookingId } });
+      else if (typeof data?.classId === "string") router.push({ pathname: "/classes", params: { id: data.classId } });
+      else router.push("/");
+    });
+    return () => subscription.remove();
+  }, []);
+
   return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
     <Stack
       screenOptions={{
         headerStyle: {
@@ -74,7 +89,16 @@ function RootStack() {
       <Stack.Screen name="history" options={{title:"Session History"}} />
       <Stack.Screen name="coaches" options={{title:"Coaches"}} />
       <Stack.Screen name="settings" options={{title:"Settings"}} />
+      <Stack.Screen name="training" options={{title:"Training"}} />
+      <Stack.Screen name="drills" options={{title:"Drill Library"}} />
+      <Stack.Screen name="padwork" options={{title:"Pad Work"}} />
+      <Stack.Screen name="progress" options={{title:"Progress Tracker"}} />
+      <Stack.Screen name="analytics" options={{title:"Analytics"}} />
+      <Stack.Screen name="search" options={{title:"Search"}} />
     </Stack>
+    <BottomNav />
+    <QuickAdd />
+    </View>
   );
 }
 

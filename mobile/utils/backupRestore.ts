@@ -26,6 +26,9 @@ const recordKinds: Kind[] = [
   'settings',
   'bookings',
   'timer-presets',
+  'drills',
+  'progress',
+  'padwork',
 ];
 
 export async function previewBackupRestore(

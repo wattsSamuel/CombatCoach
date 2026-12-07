@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Text, TouchableOpacity, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
 import { Button, Card, Field, Label, Page, Title, s } from '../components/CoachUI';
@@ -50,6 +50,8 @@ function emptyFields(date: string): Fields {
 export default function Bookings() {
   const { colors } = useAppTheme();
   const today = dateKey(new Date());
+  const { id: recordIdParam } = useLocalSearchParams<{ id?: string }>();
+  const recordId = typeof recordIdParam === 'string' ? recordIdParam : '';
   const [bookings, setBookings] = useState<Entry[]>([]);
   const [bookingsLoaded, setBookingsLoaded] = useState(false);
   const [classes, setClasses] = useState<Entry[]>([]);
@@ -227,6 +229,8 @@ export default function Bookings() {
         duration: String(duration),
         notes: fields.notes?.trim() ?? '',
         ...(fields.clientId ? { clientId: fields.clientId } : {}),
+        ...(editing && fields.status ? { status: fields.status } : {}),
+        ...(editing && fields.attendance ? { attendance: fields.attendance } : {}),
         ...(seriesId
           ? {
               seriesId,
@@ -357,6 +361,14 @@ export default function Bookings() {
       )));
     }
   };
+
+  const openedBookingId = useRef('');
+  useEffect(() => {
+    if (!recordId || !bookingsLoaded || openedBookingId.current === recordId) return;
+    openedBookingId.current = recordId;
+    const booking = bookings.find((entry) => entry.id === recordId);
+    if (booking) setTimeout(() => editBooking(booking), 0);
+  }, [recordId, bookingsLoaded, bookings]);
 
   const confirmDelete = (booking: Entry) => {
     Alert.alert('Delete booking?', 'This cannot be undone.', [
@@ -521,6 +533,9 @@ export default function Bookings() {
         <Card key={item.id}>
           <Label>PT SESSION · {item.time} · {item.booking.fields.client}</Label>
           <Label>{item.booking.fields.duration} minutes</Label>
+          {item.booking.fields.attendance ? (
+            <Label>Attendance: {item.booking.fields.attendance}</Label>
+          ) : null}
           {item.booking.fields.seriesId && (
             <Label>
               Weekly session {item.booking.fields.seriesIndex} of {item.booking.fields.seriesCount}
