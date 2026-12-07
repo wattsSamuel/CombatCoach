@@ -1,0 +1,106 @@
+import { fireEvent, render, screen } from '@testing-library/react-native';
+
+import { ClassScheduleCard, PtSessionCard } from '../../components/bookings/ScheduleCards';
+import MonthCalendar from '../../components/bookings/MonthCalendar';
+
+jest.mock('../../contexts/ThemeContext', () => ({
+  useAppTheme: () => ({ colors: jest.requireActual('../../constants/colours').palettes.dark }),
+}));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+
+const booking = (fields: Record<string, string>) => ({
+  id: 'b1',
+  createdAt: '2025-01-01T00:00:00.000Z',
+  fields: { client: 'Sam', date: '2025-01-10', time: '09:00', duration: '60', ...fields },
+});
+
+const handlers = () => ({
+  onEdit: jest.fn(),
+  onDelete: jest.fn(),
+  onAttendance: jest.fn(),
+  onUndo: jest.fn(),
+});
+
+describe('PtSessionCard', () => {
+  it('records attendance for a session that has already happened', async () => {
+    const props = handlers();
+    await render(<PtSessionCard booking={booking({})} today="2025-01-10" busy={false} {...props} />);
+
+    await fireEvent.press(screen.getByText('Attended'));
+    await fireEvent.press(screen.getByText('No-show'));
+
+    expect(props.onAttendance).toHaveBeenNthCalledWith(1, 'Attended');
+    expect(props.onAttendance).toHaveBeenNthCalledWith(2, 'No-show');
+  });
+
+  it('hides attendance buttons for future sessions', async () => {
+    await render(<PtSessionCard booking={booking({})} today="2025-01-09" busy={false} {...handlers()} />);
+
+    expect(screen.queryByText('Attended')).toBeNull();
+    expect(screen.queryByText('No-show')).toBeNull();
+  });
+
+  it('shows the recorded outcome and allows undo', async () => {
+    const props = handlers();
+    await render(
+      <PtSessionCard
+        booking={booking({ status: 'Completed', attendance: 'No-show' })}
+        today="2025-01-10"
+        busy={false}
+        {...props}
+      />
+    );
+
+    expect(screen.getByText(/Attendance: No-show/)).toBeTruthy();
+    expect(screen.queryByText('Attended')).toBeNull();
+    await fireEvent.press(screen.getByText('Undo attendance'));
+    expect(props.onUndo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ClassScheduleCard', () => {
+  it('defaults the status to Planned', async () => {
+    await render(
+      <ClassScheduleCard
+        classEntry={{ id: 'c1', createdAt: '', fields: { name: 'Pads', startTime: '18:00', endTime: '19:00' } }}
+      />
+    );
+
+    expect(screen.getByText(/CLASS · Pads/)).toBeTruthy();
+    expect(screen.getByText('Status: Planned')).toBeTruthy();
+  });
+});
+
+describe('MonthCalendar', () => {
+  const props = () => ({
+    month: new Date(2025, 0, 1),
+    selectedDate: '2025-01-10',
+    bookingsPerDay: { '2025-01-10': 2 },
+    classesPerDay: { '2025-01-11': 1 },
+    onMoveMonth: jest.fn(),
+    onToday: jest.fn(),
+    onChooseDate: jest.fn(),
+  });
+
+  it('describes days with sessions and reports the chosen date', async () => {
+    const calendar = props();
+    await render(<MonthCalendar {...calendar} />);
+
+    await fireEvent.press(screen.getByLabelText('2025-01-10, 2 PT sessions'));
+    expect(calendar.onChooseDate).toHaveBeenCalledWith(new Date(2025, 0, 10));
+    expect(screen.getByLabelText('2025-01-11, 1 class')).toBeTruthy();
+  });
+
+  it('moves between months', async () => {
+    const calendar = props();
+    await render(<MonthCalendar {...calendar} />);
+
+    await fireEvent.press(screen.getByLabelText('Next month'));
+    await fireEvent.press(screen.getByLabelText('Previous month'));
+    await fireEvent.press(screen.getByLabelText('Go to today'));
+
+    expect(calendar.onMoveMonth).toHaveBeenNthCalledWith(1, 1);
+    expect(calendar.onMoveMonth).toHaveBeenNthCalledWith(2, -1);
+    expect(calendar.onToday).toHaveBeenCalledTimes(1);
+  });
+});

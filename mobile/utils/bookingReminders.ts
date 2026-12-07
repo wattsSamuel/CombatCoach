@@ -23,6 +23,16 @@ const bookingContent = {
   dataKey: 'bookingId',
 };
 
+// iOS keeps only the 64 soonest pending local notifications, so leave headroom.
+const IOS_PENDING_LIMIT = 64;
+const SUMMARY_RESERVE = 12;
+
+async function pendingSlots() {
+  if (Platform.OS !== 'ios') return Number.POSITIVE_INFINITY;
+  const pending = await Notifications.getAllScheduledNotificationsAsync();
+  return IOS_PENDING_LIMIT - pending.length;
+}
+
 async function scheduleReminder(
   booking: { id: string; date: string; time: string; minutesBefore: number },
   content: {
@@ -72,6 +82,10 @@ async function scheduleReminder(
   }
   if (!permission.granted) {
     throw new Error('Notification permission was not granted.');
+  }
+
+  if ((await pendingSlots()) < 1) {
+    throw new Error('Too many reminders are already scheduled on this device (iOS limit is 64).');
   }
 
   return Notifications.scheduleNotificationAsync({
@@ -142,7 +156,10 @@ export async function scheduleDailySummaries(
   }
 
   const ids: string[] = [];
+  let slots = (await pendingSlots()) - SUMMARY_RESERVE;
   for (const { date, body } of summaries) {
+    if (slots <= 0) break;
+    slots -= 1;
     const [year, month, day] = date.split('-').map(Number);
     const at = new Date(year, month - 1, day, Number(parts[1]), Number(parts[2]));
     if (at.getTime() <= new Date().getTime()) continue;

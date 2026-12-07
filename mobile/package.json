@@ -40,9 +40,14 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "jest": "~30.5.2",
+    "jest-expo": "~58.0.16",
+    "react-test-renderer": "^19.3.0",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -55,7 +60,19 @@
     "test:timer": "tsc utils/timer.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/timer.test.cjs",
     "test:bookings": "tsc utils/bookingSchedule.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/bookingSchedule.test.cjs",
     "test:backup": "tsc utils/backup.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig --skipLibCheck && node tests/backup.test.cjs",
-    "test:coaching": "tsc utils/coaching.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/coaching.test.cjs"
+    "test:coaching": "tsc utils/coaching.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/coaching.test.cjs",
+    "test:components": "jest",
+    "test": "npm run test:timer && npm run test:bookings && npm run test:backup && npm run test:coaching && npm run test:components"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "testMatch": [
+      "<rootDir>/tests/components/**/*.test.tsx"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/.test-build/"
+    ]
   },
   "private": true
 }

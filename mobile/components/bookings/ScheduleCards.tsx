@@ -1,0 +1,69 @@
+import { View } from 'react-native';
+import { router } from 'expo-router';
+
+import { Entry } from '../../repositories/records';
+import { Button, Card, Label, s } from '../CoachUI';
+
+type PtProps = {
+  booking: Entry;
+  today: string;
+  busy: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onAttendance: (attendance: 'Attended' | 'No-show') => void;
+  onUndo: () => void;
+};
+
+export function PtSessionCard({
+  booking,
+  today,
+  busy,
+  onEdit,
+  onDelete,
+  onAttendance,
+  onUndo,
+}: PtProps) {
+  const { fields } = booking;
+  const completed = fields.status === 'Completed';
+  const canMark = !completed && (fields.date ?? '') <= today;
+
+  return (
+    <Card>
+      <Label>PT SESSION · {fields.time} · {fields.client}</Label>
+      <Label>{fields.duration} minutes</Label>
+      {completed ? <Label>Attendance: {fields.attendance ?? 'Attended'}</Label> : null}
+      {fields.seriesId && (
+        <Label>Weekly session {fields.seriesIndex} of {fields.seriesCount}</Label>
+      )}
+      {fields.notes ? <Label>{fields.notes}</Label> : null}
+      {canMark && (
+        <View style={s.row}>
+          <Button title="Attended" disabled={busy} onPress={() => onAttendance('Attended')} />
+          <Button title="No-show" secondary disabled={busy} onPress={() => onAttendance('No-show')} />
+        </View>
+      )}
+      {completed && <Button title="Undo attendance" secondary disabled={busy} onPress={onUndo} />}
+      <View style={s.row}>
+        <Button title="Edit" secondary disabled={busy} onPress={onEdit} />
+        <Button title="Delete" secondary disabled={busy} onPress={onDelete} />
+      </View>
+    </Card>
+  );
+}
+
+export function ClassScheduleCard({ classEntry }: { classEntry: Entry }) {
+  const { fields } = classEntry;
+  return (
+    <Card>
+      <Label>CLASS · {fields.name}</Label>
+      <Label>
+        {fields.startTime ?? fields.time ?? 'Time not set'}
+        {fields.endTime ? `–${fields.endTime}` : ''}
+      </Label>
+      {fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
+      {fields.duration ? <Label>{fields.duration} minutes</Label> : null}
+      <Label>Status: {fields.status || 'Planned'}</Label>
+      <Button title="View class planner" secondary onPress={() => router.push('/classes')} />
+    </Card>
+  );
+}

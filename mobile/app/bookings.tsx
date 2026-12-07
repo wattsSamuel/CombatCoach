@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Alert, Text } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
-import { Button, Card, Field, Label, Page, Title, s } from '../components/CoachUI';
+import { Button, Card, Field, Label, Page, Title } from '../components/CoachUI';
+import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar';
+import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, OptionPicker } from '../components/TimePickers';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
 import { cancelBookingReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
+import { refreshDailySummaries } from '../utils/dailySummary';
+import { markPtAttendance, undoPtCompletion } from '../utils/sessionActions';
 import {
   findBookingClassConflict,
   findBookingConflict,
   weeklyDates,
 } from '../utils/bookingSchedule';
-
-const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function dateKey(date: Date) {
   const year = date.getFullYear();
@@ -29,10 +31,6 @@ function validDate(value: string) {
 
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   return dateKey(date) === value;
-}
-
-function monthStart(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
 }
 
 function startsWithinOneHour(booking: { date: string; time: string }) {
@@ -96,16 +94,9 @@ export default function Bookings() {
     void refresh();
   }, [refresh]));
 
-  const calendarDays = useMemo(() => {
-    const first = monthStart(month);
-    const dayCount = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-    return Array.from({ length: 42 }, (_, index) => {
-      const day = index - first.getDay() + 1;
-      return day > 0 && day <= dayCount
-        ? new Date(month.getFullYear(), month.getMonth(), day)
-        : undefined;
-    });
-  }, [month]);
+  useEffect(() => {
+    if (bookingsLoaded) refreshDailySummaries();
+  }, [bookingsLoaded, bookings, classes]);
 
   const bookingsPerDay = useMemo(() => bookings.reduce<Record<string, number>>((counts, booking) => {
     const date = booking.fields.date;
@@ -167,6 +158,14 @@ export default function Bookings() {
     const nextMonth = new Date(month.getFullYear(), month.getMonth() + amount, 1);
     setMonth(nextMonth);
     chooseDate(nextMonth);
+  };
+
+  const runSessionAction = (action: () => Promise<void>) => {
+    setBusy(true);
+    void action()
+      .then(() => refresh())
+      .catch(e => setError(String(e)))
+      .finally(() => setBusy(false));
   };
 
   const resetForm = () => {
@@ -406,120 +405,19 @@ export default function Bookings() {
     <Page>
       <Title>PT session bookings</Title>
 
-      <Card>
-        <View style={s.row}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Previous month"
-            onPress={() => moveMonth(-1)}
-            style={[styles.monthButton, { backgroundColor: colors.secondaryButton }]}
-          >
-            <Text style={[styles.monthButtonText, { color: colors.text }]}>‹</Text>
-          </TouchableOpacity>
-          <Text style={[styles.monthTitle, { color: colors.text }]}>
-            {month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-          </Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Next month"
-            onPress={() => moveMonth(1)}
-            style={[styles.monthButton, { backgroundColor: colors.secondaryButton }]}
-          >
-            <Text style={[styles.monthButtonText, { color: colors.text }]}>›</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Go to today"
-            onPress={() => {
-              const date = new Date();
-              setMonth(monthStart(date));
-              chooseDate(date);
-            }}
-            style={styles.todayButton}
-          >
-            <Text style={[styles.todayButtonText, { color: colors.text }]}>Today</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.calendarRow}>
-          {weekdays.map(day => (
-            <Text key={day} style={[styles.weekday, { color: colors.secondaryText }]}>{day}</Text>
-          ))}
-        </View>
-        {Array.from({ length: 6 }, (_, week) => (
-          <View key={week} style={styles.calendarRow}>
-            {calendarDays.slice(week * 7, week * 7 + 7).map((date, dayIndex) => {
-              if (!date) return <View key={dayIndex} style={styles.dayCell} />;
-
-              const key = dateKey(date);
-              const isSelected = key === selectedDate;
-              const count = bookingsPerDay[key] ?? 0;
-              const classCount = classesPerDay[key] ?? 0;
-              return (
-                <TouchableOpacity
-                  key={key}
-                  accessibilityRole="button"
-                  accessibilityLabel={[
-                    key,
-                    count ? `${count} PT ${count === 1 ? 'session' : 'sessions'}` : '',
-                    classCount
-                      ? `${classCount} ${classCount === 1 ? 'class' : 'classes'}`
-                      : '',
-                  ].filter(Boolean).join(', ')}
-                  accessibilityState={{ selected: isSelected }}
-                  onPress={() => chooseDate(date)}
-                  style={[
-                    styles.dayCell,
-                    styles.dayButton,
-                    { backgroundColor: colors.input },
-                    isSelected && { backgroundColor: colors.primary },
-                  ]}
-                >
-                  <Text style={[
-                    styles.dayText,
-                    { color: isSelected ? '#FFFFFF' : colors.text },
-                    isSelected && styles.selectedDayText,
-                  ]}>
-                    {date.getDate()}
-                  </Text>
-                  {(count > 0 || classCount > 0) && (
-                    <View
-                      style={styles.bookingMarkers}
-                    >
-                      {count > 0 && (
-                        <View
-                          style={[
-                            styles.bookingDot,
-                            { backgroundColor: isSelected ? '#FFFFFF' : colors.primary },
-                          ]}
-                        />
-                      )}
-                      {classCount > 0 && (
-                        <View
-                          style={[
-                            styles.bookingDot,
-                            { backgroundColor: colors.gold },
-                          ]}
-                        />
-                      )}
-                    </View>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ))}
-        <View style={styles.calendarLegend}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: colors.primary }]} />
-            <Text style={{ color: colors.secondaryText }}>PT sessions</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: colors.gold }]} />
-            <Text style={{ color: colors.secondaryText }}>Classes</Text>
-          </View>
-        </View>
-      </Card>
+      <MonthCalendar
+        month={month}
+        selectedDate={selectedDate}
+        bookingsPerDay={bookingsPerDay}
+        classesPerDay={classesPerDay}
+        onMoveMonth={moveMonth}
+        onToday={() => {
+          const date = new Date();
+          setMonth(monthStart(date));
+          chooseDate(date);
+        }}
+        onChooseDate={chooseDate}
+      />
 
       <Title>{selectedDate} schedule</Title>
       {classError !== '' && (
@@ -530,45 +428,18 @@ export default function Bookings() {
       {selectedSchedule.length === 0 ? (
         <Label>No PT sessions or classes for this day.</Label>
       ) : selectedSchedule.map(item => item.type === 'PT' ? (
-        <Card key={item.id}>
-          <Label>PT SESSION · {item.time} · {item.booking.fields.client}</Label>
-          <Label>{item.booking.fields.duration} minutes</Label>
-          {item.booking.fields.attendance ? (
-            <Label>Attendance: {item.booking.fields.attendance}</Label>
-          ) : null}
-          {item.booking.fields.seriesId && (
-            <Label>
-              Weekly session {item.booking.fields.seriesIndex} of {item.booking.fields.seriesCount}
-            </Label>
-          )}
-          {item.booking.fields.notes ? <Label>{item.booking.fields.notes}</Label> : null}
-          <View style={s.row}>
-            <Button title="Edit" secondary disabled={busy} onPress={() => editBooking(item.booking)} />
-            <Button title="Delete" secondary disabled={busy} onPress={() => confirmDelete(item.booking)} />
-          </View>
-        </Card>
+        <PtSessionCard
+          key={item.id}
+          booking={item.booking}
+          today={today}
+          busy={busy}
+          onEdit={() => editBooking(item.booking)}
+          onDelete={() => confirmDelete(item.booking)}
+          onAttendance={attendance => runSessionAction(() => markPtAttendance(item.booking, attendance))}
+          onUndo={() => runSessionAction(() => undoPtCompletion(item.booking))}
+        />
       ) : (
-        <Card key={item.id}>
-          <Label>CLASS · {item.classEntry.fields.name}</Label>
-          <Label>
-            {item.classEntry.fields.startTime ?? item.classEntry.fields.time ?? 'Time not set'}
-            {item.classEntry.fields.endTime
-              ? `–${item.classEntry.fields.endTime}`
-              : ''}
-          </Label>
-          {item.classEntry.fields.coach ? (
-            <Label>Coach: {item.classEntry.fields.coach}</Label>
-          ) : null}
-          {item.classEntry.fields.duration ? (
-            <Label>{item.classEntry.fields.duration} minutes</Label>
-          ) : null}
-          <Label>Status: {item.classEntry.fields.status || 'Planned'}</Label>
-          <Button
-            title="View class planner"
-            secondary
-            onPress={() => router.push('/classes')}
-          />
-        </Card>
+        <ClassScheduleCard key={item.id} classEntry={item.classEntry} />
       ))}
 
       <Card>
@@ -654,70 +525,3 @@ export default function Bookings() {
     </Page>
   );
 }
-
-const styles = {
-  monthTitle: {
-    fontSize: 18,
-    fontWeight: 'bold' as const,
-    textAlign: 'center' as const,
-    flex: 1,
-  },
-  monthButton: {
-    borderRadius: 8,
-    width: 44,
-    height: 44,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  monthButtonText: { fontSize: 28, lineHeight: 32 },
-  todayButton: {
-    paddingHorizontal: 10,
-    minHeight: 44,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  todayButtonText: { fontWeight: 'bold' as const },
-  calendarRow: { flexDirection: 'row' as const },
-  weekday: {
-    flex: 1,
-    textAlign: 'center' as const,
-    fontWeight: 'bold' as const,
-    paddingVertical: 8,
-  },
-  dayCell: {
-    flex: 1,
-    minHeight: 44,
-    margin: 2,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  dayButton: { borderRadius: 8 },
-  dayText: { fontSize: 15 },
-  selectedDayText: { fontWeight: 'bold' as const },
-  bookingMarkers: {
-    flexDirection: 'row' as const,
-    gap: 3,
-    marginTop: 2,
-  },
-  calendarLegend: {
-    flexDirection: 'row' as const,
-    justifyContent: 'center' as const,
-    gap: 18,
-    marginTop: 4,
-  },
-  legendItem: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 6,
-  },
-  legendDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  bookingDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-  },
-};

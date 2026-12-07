@@ -2,12 +2,15 @@ const assert = require("node:assert/strict");
 const {
   addDays,
   classAttendanceTotals,
+  noShowStreaks,
   parseIds,
   ptAttendanceCounts,
   sessionsPerWeek,
   studentClassAttendance,
+  studentPtAttendance,
   summariseDay,
   topAttendees,
+  weeklySummaryText,
 } = require("../.test-build/coaching.js");
 
 const row = (id, fields) => ({ id, fields });
@@ -38,5 +41,32 @@ const bookings = [
 assert.deepEqual(ptAttendanceCounts(bookings), { attended: 1, noShow: 1 });
 assert.equal(summariseDay("2025-01-11", classes, bookings), "1 class · 1 PT. First up: 07:30 Kim.");
 assert.equal(summariseDay("2025-01-12", classes, bookings), undefined);
+
+const history = [
+  row("p1", { clientId: "a", date: "2025-01-01", time: "09:00", status: "Completed", attendance: "Attended" }),
+  row("p2", { clientId: "a", date: "2025-01-03", time: "09:00", status: "Completed", attendance: "No-show" }),
+  row("p3", { client: "Alex", date: "2025-01-05", time: "09:00", status: "Completed", attendance: "No-show" }),
+  row("p4", { clientId: "a", date: "2025-01-06", time: "09:00" }),
+  row("p5", { clientId: "b", date: "2025-01-02", time: "09:00", status: "Completed" }),
+];
+assert.deepEqual(studentPtAttendance(history, { id: "a", name: "Alex" }), { attended: 1, noShow: 2, noShowStreak: 2 });
+assert.deepEqual(studentPtAttendance(history, { id: "b", name: "Bo" }), { attended: 1, noShow: 0, noShowStreak: 0 });
+const streaky = [
+  ...history,
+  row("p6", { clientId: "a", date: "2025-01-07", time: "09:00", status: "Completed", attendance: "No-show" }),
+];
+assert.deepEqual(noShowStreaks(streaky, [{ id: "a", name: "Alex" }, { id: "b", name: "Bo" }]), [{ id: "a", name: "Alex", streak: 3 }]);
+assert.deepEqual(noShowStreaks(streaky, [{ id: "a", name: "Alex", inactive: true }]), []);
+
+assert.equal(
+  weeklySummaryText(classes, bookings, [{ id: "a", name: "Alex" }], "2025-01-12"),
+  [
+    "Weekly coaching summary (2025-01-06 to 2025-01-12)",
+    "Group classes completed: 2",
+    "PT sessions completed: 2 (1 attended, 1 no-show)",
+    "Class attendance: 67%",
+    "Most present: Alex (2)",
+  ].join("\n")
+);
 
 console.log("coaching tests passed");

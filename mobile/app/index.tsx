@@ -14,7 +14,9 @@ import { useCallback, useMemo, useState } from "react";
 import { Entry, Fields, completeClass, list, save } from "../repositories/records";
 import { nextUpcomingBooking } from "../utils/bookingSchedule";
 import { cancelBookingReminder } from "../utils/bookingReminders";
-import { syncDailySummaries } from "../utils/dailySummary";
+import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
+import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary";
+import { noShowStreaks } from "../utils/coaching";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
@@ -171,6 +173,7 @@ function ScheduleCard({
   onToggleAttendance,
   onToggleStudent,
   onComplete,
+  onUndo,
 }: {
   item: ScheduleItem;
   today: string;
@@ -181,6 +184,7 @@ function ScheduleCard({
   onToggleAttendance: () => void;
   onToggleStudent: (studentId: string) => void;
   onComplete: (attendance?: string) => void;
+  onUndo: () => void;
 }) {
   const isClass = item.type === "Class";
   const timeLabel = item.time
@@ -297,6 +301,15 @@ function ScheduleCard({
             disabled={busy}
             colors={colors}
             onPress={() => onComplete()}
+          />
+        )}
+        {item.completed && (
+          <ActionChip
+            icon="arrow-undo-outline"
+            label="Undo"
+            disabled={busy}
+            colors={colors}
+            onPress={onUndo}
           />
         )}
         {isClass && roster.length > 0 && !item.completed && (
@@ -441,6 +454,19 @@ export default function HomeScreen() {
     }, [load])
   );
 
+  const followUps = useMemo(
+    () =>
+      noShowStreaks(
+        bookings ?? [],
+        students.map((student) => ({
+          id: student.id,
+          name: student.fields.name,
+          inactive: student.fields.status === "Inactive",
+        }))
+      ),
+    [bookings, students]
+  );
+
   const todayBookings = useMemo(() => {
     return (bookings ?? [])
       .filter((booking) => booking.fields.date === today)
@@ -541,6 +567,7 @@ export default function HomeScreen() {
     try {
       await action();
       await load();
+      refreshDailySummaries();
     } catch (error) {
       setActionError(String(error));
     } finally {
@@ -552,14 +579,7 @@ export default function HomeScreen() {
     runAction(item.id, async () => {
       const { entry } = item;
       if (item.type === "PT") {
-        const fields: Fields = {
-          ...entry.fields,
-          status: "Completed",
-          attendance: attendance ?? "Attended",
-        };
-        await cancelBookingReminder(entry.fields.notificationId);
-        delete fields.notificationId;
-        await save("bookings", fields, entry.id);
+        await markPtAttendance(entry, (attendance as PtAttendance | undefined) ?? "Attended");
       } else {
         const historyFields: Fields = {
           ...entry.fields,
@@ -582,6 +602,13 @@ export default function HomeScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => undefined
       );
+    });
+
+  const undoItem = (item: ScheduleItem) =>
+    runAction(item.id, async () => {
+      if (item.type === "PT") await undoPtCompletion(item.entry);
+      else await undoClassCompletion(item.entry);
+      void Haptics.selectionAsync().catch(() => undefined);
     });
 
   const toggleStudent = (item: ScheduleItem, studentId: string) =>
@@ -613,6 +640,7 @@ export default function HomeScreen() {
         }
         onToggleStudent={(studentId) => void toggleStudent(item, studentId)}
         onComplete={(attendance) => void completeItem(item, attendance)}
+        onUndo={() => void undoItem(item)}
       />
     ));
 
@@ -726,6 +754,25 @@ export default function HomeScreen() {
             <Text accessibilityRole="alert" style={[styles.errorText, { color: colors.accentText }]}>
               {actionError}
             </Text>
+          )}
+
+          {followUps.length > 0 && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`Follow up needed: ${followUps.map((item) => `${item.name}, ${item.streak} no-shows in a row`).join("; ")}`}
+              activeOpacity={0.75}
+              onPress={() => router.push("/students")}
+              style={[styles.recentRow, { backgroundColor: colors.card, borderColor: colors.primary }]}
+            >
+              <Ionicons name="alert-circle-outline" size={22} color={colors.primary} />
+              <View style={styles.scheduleText}>
+                <Text style={[styles.recentTitle, { color: colors.text }]}>Follow up needed</Text>
+                <Text style={[styles.metaText, { color: colors.secondaryText }]} numberOfLines={2}>
+                  {followUps.map((item) => `${item.name} (${item.streak} no-shows in a row)`).join(", ")}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.accentText} />
+            </TouchableOpacity>
           )}
 
           {scheduleLoading && (
