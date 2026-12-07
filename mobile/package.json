@@ -5,7 +5,6 @@
   "dependencies": {
     "@expo/ui": "~58.1.0",
     "@expo/vector-icons": "^15.0.2",
-    "axios": "^1.21.1",
     "expo": "~58.1.1",
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
@@ -18,8 +17,10 @@
     "expo-glass-effect": "~58.0.6",
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
+    "expo-image-picker": "~58.0.10",
     "expo-keep-awake": "~58.0.4",
     "expo-linking": "~58.0.17",
+    "expo-local-authentication": "~58.0.3",
     "expo-notifications": "~58.1.11",
     "expo-router": "~58.0.34",
     "expo-secure-store": "~58.0.3",
@@ -29,6 +30,7 @@
     "expo-status-bar": "~58.0.5",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -38,8 +40,7 @@
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
     "react-native-web": "~0.21.4",
-    "react-native-worklets": "0.13.0",
-    "zustand": "^5.1.0"
+    "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
     "@testing-library/react-native": "^14.1.1",
@@ -64,8 +65,11 @@
     "test:backup": "tsc utils/backup.ts utils/backupFiles.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig --skipLibCheck && node tests/backup.test.cjs",
     "test:coaching": "tsc utils/coaching.ts utils/ics.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/coaching.test.cjs",
     "test:dates": "tsc utils/dates.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/dates.test.cjs",
+    "test:roster": "tsc utils/roster.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/roster.test.cjs",
+    "test:lock": "tsc utils/appLock.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/appLock.test.cjs",
+    "test:attachments": "tsc utils/attachments.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/attachments.test.cjs",
     "test:components": "jest",
-    "test": "npm run test:timer && npm run test:bookings && npm run test:backup && npm run test:dates && npm run test:coaching && npm run test:components"
+    "test": "npm run test:timer && npm run test:bookings && npm run test:backup && npm run test:dates && npm run test:coaching && npm run test:roster && npm run test:lock && npm run test:attachments && npm run test:components"
   },
   "jest": {
     "preset": "jest-expo",

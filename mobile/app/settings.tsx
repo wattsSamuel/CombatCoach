@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { Text } from "react-native";
+import * as LocalAuthentication from "expo-local-authentication";
 import { useFocusEffect } from "expo-router";
 
 import { Button, Card, Field, Label, Page, Title } from "../components/CoachUI";
@@ -98,6 +99,33 @@ export default function Settings() {
     }
   };
 
+  const toggleLock = async () => {
+    setBusy(true);
+    try {
+      if (values.appLock === "on") {
+        const nextValues = { ...values, appLock: "off" };
+        await save("settings", nextValues, "timer-defaults");
+        setValues(nextValues);
+        setMessage("App lock turned off.");
+        return;
+      }
+      if (!(await LocalAuthentication.hasHardwareAsync()) || !(await LocalAuthentication.isEnrolledAsync())) {
+        setMessage("Set up a screen lock, fingerprint or face unlock in your device settings first.");
+        return;
+      }
+      const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Confirm to turn on app lock" });
+      if (!result.success) return;
+      const nextValues = { ...values, appLock: "on" };
+      await save("settings", nextValues, "timer-defaults");
+      setValues(nextValues);
+      setMessage("App lock turned on. It applies after the app has been in the background for 30 seconds.");
+    } catch (cause) {
+      setMessage(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Page>
       <Title>Settings</Title>
@@ -113,6 +141,17 @@ export default function Settings() {
         {themeError !== "" && (
           <Label>Could not load appearance preferences: {themeError}</Label>
         )}
+      </Card>
+
+      <Card>
+        <Label>Security</Label>
+        <Label>Require fingerprint, face or your device passcode to open the app. Client details stay private.</Label>
+        <Button
+          title={`App lock: ${values.appLock === "on" ? "On" : "Off"}`}
+          secondary={values.appLock !== "on"}
+          disabled={!ready || busy}
+          onPress={() => void toggleLock()}
+        />
       </Card>
 
       <Card>

@@ -8,6 +8,7 @@ import { useFocusEffect } from "expo-router";
 import { Button, Card, Label, Title } from "../CoachUI";
 import { clearAllData } from "../../repositories/backupRepository";
 import { deleteAutoBackups, readLatestAutoBackup } from "../../utils/autoBackup";
+import { deleteAllAttachments } from "../../utils/attachmentFiles";
 import {
   BackupRestorePreview,
   previewBackupRestore,
@@ -124,6 +125,7 @@ export default function DataSafetyCards({
       await Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
       await clearAllData();
       await deleteAutoBackups().catch(() => undefined);
+      await deleteAllAttachments().catch(() => undefined);
       setPendingBackup(undefined);
       setBackupPreview(undefined);
       setErrorCount(0);
@@ -148,6 +150,10 @@ export default function DataSafetyCards({
         <Label>
           Exports include student and coaching information, so store the file somewhere private.
           Imports update matching IDs and keep local records not included in the backup.
+        </Label>
+        <Label>
+          Photos and videos stay on this device and are not included in JSON backups. Restoring on a new phone
+          brings back the records but not the media.
         </Label>
         <Label>
           Last backup: {lastBackupAt ? new Date(lastBackupAt).toLocaleString() : "never"}

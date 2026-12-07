@@ -6,6 +6,7 @@ import QuickAdd from "../components/QuickAdd";
 import * as Notifications from "expo-notifications";
 import { ThemeProvider, useAppTheme } from "../contexts/ThemeContext";
 import ErrorBoundary from "../components/ErrorBoundary";
+import AppLockGate from "../components/AppLockGate";
 import { installGlobalHandlers, logError } from "../utils/errorLog";
 import { runAutoBackup } from "../utils/autoBackup";
 
@@ -117,7 +118,9 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
-        <RootStack />
+        <AppLockGate>
+          <RootStack />
+        </AppLockGate>
       </ThemeProvider>
     </ErrorBoundary>
   );

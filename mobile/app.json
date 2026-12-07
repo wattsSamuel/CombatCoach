@@ -47,7 +47,22 @@
       "expo-secure-store",
       "expo-notifications",
       "expo-sharing",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Use Face ID to unlock Coach Tracker and protect client details."
+        }
+      ],
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos and videos to attach to student records.",
+          "cameraPermission": "Take photos and videos to attach to student records.",
+          "microphonePermission": "Record sound with videos attached to student records."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
