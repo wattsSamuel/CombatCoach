@@ -7,6 +7,11 @@ const specs = [
     "multiline": false
   },
   {
+    "key": "status",
+    "label": "Status",
+    "options": ["Active", "Inactive"]
+  },
+  {
     "key": "level",
     "label": "Experience level",
     "required": false,

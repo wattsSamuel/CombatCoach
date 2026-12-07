@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, StatusBar, Text, View, Vibration, useWindowDimensions } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Stack, useFocusEffect } from 'expo-router';
 import { useAudioPlayer } from 'expo-audio';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -280,6 +281,7 @@ export default function Timer() {
 
     if (vibrate) {
       Vibration.vibrate(350);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => undefined);
     }
   }, [
     position.index,

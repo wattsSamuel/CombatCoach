@@ -5,8 +5,8 @@ import * as FileSystem from "expo-file-system/legacy";
 import { useFocusEffect } from "expo-router";
 
 import { Button, Card, Field, Label, Page, Title } from "../components/CoachUI";
-import { DurationPicker } from "../components/TimePickers";
-import { useAppTheme } from "../contexts/ThemeContext";
+import { ClockTimePicker, DurationPicker } from "../components/TimePickers";
+import { ThemePreference, useAppTheme } from "../contexts/ThemeContext";
 import { Fields, Kind, list, save } from "../repositories/records";
 import { getCombos } from "../repositories/comboRepository";
 import {
@@ -15,6 +15,7 @@ import {
   restoreBackup,
 } from "../utils/backupRestore";
 import { phases } from "../utils/timer";
+import { syncDailySummaries } from "../utils/dailySummary";
 
 export default function Settings() {
   const [values, setValues] = useState<Fields>({
@@ -32,8 +33,8 @@ export default function Settings() {
   const [backupPreview, setBackupPreview] = useState<BackupRestorePreview>();
   const {
     colors,
-    colorScheme,
-    setColorScheme,
+    preference,
+    setThemePreference,
     ready: themeReady,
     error: themeError,
   } = useAppTheme();
@@ -65,12 +66,13 @@ export default function Settings() {
   const set = (key: string, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
 
-  const toggleLightMode = async () => {
-    const nextScheme = colorScheme === "light" ? "dark" : "light";
+  const cycleTheme = async () => {
+    const order: ThemePreference[] = ["system", "dark", "light"];
+    const nextPreference = order[(order.indexOf(preference) + 1) % order.length];
     setThemeBusy(true);
     try {
-      await setColorScheme(nextScheme);
-      set("colorScheme", nextScheme);
+      await setThemePreference(nextPreference);
+      set("colorScheme", nextPreference);
     } catch (cause) {
       setMessage(String(cause));
     } finally {
@@ -86,8 +88,18 @@ export default function Settings() {
         work: Number(values.work),
         rest: Number(values.rest),
       });
-      await save("settings", { ...values, colorScheme }, "timer-defaults");
-      setMessage("Preferences saved.");
+      const nextValues: Fields = { ...values, colorScheme: preference };
+      let warning = "";
+      await save("settings", nextValues, "timer-defaults");
+      try {
+        await syncDailySummaries();
+      } catch (cause) {
+        nextValues.dailyReminder = "off";
+        await save("settings", nextValues, "timer-defaults");
+        warning = ` Daily reminder was not enabled: ${cause instanceof Error ? cause.message : String(cause)}`;
+      }
+      setValues(nextValues);
+      setMessage(`Preferences saved.${warning}`);
     } catch (cause) {
       setMessage(String(cause));
     } finally {
@@ -151,6 +163,9 @@ export default function Settings() {
         "settings",
         "bookings",
         "timer-presets",
+        "drills",
+        "progress",
+        "padwork",
       ];
       const records = Object.fromEntries(
         await Promise.all(
@@ -185,14 +200,49 @@ export default function Settings() {
       <Card>
         <Label>Appearance</Label>
         <Button
-          title={`Light mode: ${colorScheme === "light" ? "On" : "Off"}`}
-          secondary={colorScheme !== "light"}
+          title={`Theme: ${preference === "system" ? "Follow device" : preference === "dark" ? "Dark" : "Light"}`}
+          secondary
           disabled={!themeReady || themeBusy}
-          onPress={() => void toggleLightMode()}
+          onPress={() => void cycleTheme()}
         />
         {themeError !== "" && (
           <Label>Could not load appearance preferences: {themeError}</Label>
         )}
+      </Card>
+
+      <Card>
+        <Label>Reminders</Label>
+        <Button
+          title={`Daily schedule summary: ${values.dailyReminder === "on" ? "On" : "Off"}`}
+          secondary={values.dailyReminder !== "on"}
+          onPress={() => set("dailyReminder", values.dailyReminder === "on" ? "off" : "on")}
+        />
+        {values.dailyReminder === "on" && (
+          <ClockTimePicker
+            label="Reminder time"
+            value={values.dailyReminderTime || "07:00"}
+            onChange={(value) => set("dailyReminderTime", value)}
+          />
+        )}
+        <Button
+          title="Save preferences"
+          disabled={!ready || !themeReady || busy}
+          onPress={() => void submit()}
+        />
+      </Card>
+
+      <Card>
+        <Label>Coaching profile</Label>
+        <Field
+          label="Your name (used in the dashboard greeting)"
+          value={values.coachName ?? ""}
+          onChange={(value) => set("coachName", value)}
+        />
+        <Button
+          title="Save preferences"
+          disabled={!ready || !themeReady || busy}
+          onPress={() => void submit()}
+        />
       </Card>
 
       <Card>

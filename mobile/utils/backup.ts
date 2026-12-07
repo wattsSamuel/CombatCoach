@@ -13,6 +13,9 @@ const kinds: Kind[] = [
   'settings',
   'bookings',
   'timer-presets',
+  'drills',
+  'progress',
+  'padwork',
 ];
 
 export type ParsedBackup = {

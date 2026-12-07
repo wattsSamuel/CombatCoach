@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 
 import { difficulties } from '../constants/difficulties';
@@ -428,7 +429,7 @@ export default function ComboBuilder() {
                                     {favoriteTechniques.map((technique) => (
                                         <Button
                                             key={technique}
-                                            title={`★ ${technique}`}
+                                            title={technique}
                                             secondary
                                             onPress={() => addTechnique(technique)}
                                         />
@@ -537,14 +538,11 @@ export default function ComboBuilder() {
                                                                 }
                                                                 style={styles.favoriteAction}
                                                             >
-                                                                <Text
-                                                                    style={[
-                                                                        styles.favoriteIcon,
-                                                                        { color: isFavorite ? colors.primary : colors.secondaryText },
-                                                                    ]}
-                                                                >
-                                                                    {isFavorite ? '★' : '☆'}
-                                                                </Text>
+                                                                <Ionicons
+                                                                    name={isFavorite ? 'star' : 'star-outline'}
+                                                                    size={22}
+                                                                    color={isFavorite ? colors.primary : colors.secondaryText}
+                                                                />
                                                             </TouchableOpacity>
                                                         </View>
                                                     );
@@ -564,7 +562,10 @@ export default function ComboBuilder() {
                         savedCombos.map((savedCombo) => (
                             <Card key={savedCombo.id}>
                                 <Label>
-                                    {savedCombo.favourite ? '★ ' : ''}
+                                    {savedCombo.favourite ? (
+                                        <Ionicons name="star" size={16} color={colors.primary} />
+                                    ) : null}
+                                    {savedCombo.favourite ? ' ' : ''}
                                     {savedCombo.name}
                                 </Label>
                                 <Label>
@@ -706,5 +707,4 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
-    favoriteIcon: { fontSize: 24 },
 });

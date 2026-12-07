@@ -6,70 +6,47 @@ import {
   ScrollView,
 } from "react-native";
 
+import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCallback, useMemo, useState } from "react";
-import { Entry, list } from "../repositories/records";
+import { Entry, Fields, completeClass, list, save } from "../repositories/records";
 import { nextUpcomingBooking } from "../utils/bookingSchedule";
+import { cancelBookingReminder } from "../utils/bookingReminders";
+import { syncDailySummaries } from "../utils/dailySummary";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { Palette } from "../constants/colours";
+import { primaryTools, secondaryTools } from "../constants/tools";
+import ToolGrid from "../components/ToolGrid";
 
-const features = [
-  {
-    title: "Combo Builder",
-    description: "Create and save combinations",
-    icon: "🥊",
-    route: "/combos",
-  },
-  {
-    title: "Round Timer",
-    description: "Rounds, rest and intervals",
-    icon: "⏱",
-    route: "/timer",
-  },
-  {
-    title: "Students",
-    description: "Manage training groups",
-    icon: "👥",
-    route: "/students",
-  },
-  {
-    title: "Class Planner",
-    description: "Organise sessions and drills",
-    icon: "📋",
-    route: "/classes",
-  },
-  {
-    title: "PT Bookings",
-    description: "Book clients and view your calendar",
-    icon: "📅",
-    route: "/bookings",
-  },
-  {
-    title: "Training Journal",
-    description: "Record training notes",
-    icon: "📓",
-    route: "/journal",
-  },
-  {
-    title: "Session History",
-    description: "Review previous sessions",
-    icon: "📊",
-    route: "/history",
-  },
-  { title: "Coaches", description: "Manage coaching team", icon: "🥋", route: "/coaches" },
-] as const;
+type IconName = keyof typeof Ionicons.glyphMap;
+
+type RecentItem = {
+  row: Entry;
+  label: string;
+  icon: IconName;
+  route: "/history" | "/drills" | "/padwork";
+};
 
 type ScheduleItem = {
   id: string;
+  entry: { id: string; fields: Fields };
   date: string;
   time?: string;
   endTime?: string;
   type: "PT" | "Class";
   title: string;
-  detail?: string;
+  coach?: string;
+  studentCount?: number;
+  completed: boolean;
   route: "/bookings" | "/classes";
 };
+
+function toDateKey(timestamp: number) {
+  const date = new Date(timestamp);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 function formatScheduleDate(date: string) {
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -86,68 +63,293 @@ function formatScheduleDate(date: string) {
   });
 }
 
-function ScheduleRow({
+function greetingFor(hour: number) {
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+function readIds(value: string | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) && parsed.every((id) => typeof id === "string")
+      ? parsed
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function isValidDate(date: string) {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!parts) return false;
+  const year = Number(parts[1]);
+  const month = Number(parts[2]);
+  const day = Number(parts[3]);
+  const parsed = new Date(year, month - 1, day);
+  return (
+    year >= 100 &&
+    parsed.getFullYear() === year &&
+    parsed.getMonth() === month - 1 &&
+    parsed.getDate() === day
+  );
+}
+
+function SummaryCard({
+  icon,
+  value,
+  label,
+  colors,
+}: {
+  icon: IconName;
+  value: number | string;
+  label: string;
+  colors: Palette;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}: ${value}`}
+      style={[
+        styles.summaryCard,
+        { backgroundColor: colors.card, borderColor: colors.border },
+      ]}
+    >
+      <Ionicons name={icon} size={20} color={colors.accentText} />
+      <Text style={[styles.summaryValue, { color: colors.text }]}>{value}</Text>
+      <Text style={[styles.summaryLabel, { color: colors.secondaryText }]} numberOfLines={2}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function ActionChip({
+  icon,
+  label,
+  onPress,
+  colors,
+  primary,
+  disabled,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  colors: Palette;
+  primary?: boolean;
+  disabled?: boolean;
+}) {
+  const tint = primary ? "#FFFFFF" : colors.text;
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      disabled={disabled}
+      onPress={onPress}
+      activeOpacity={0.75}
+      style={[
+        styles.chip,
+        { backgroundColor: primary ? colors.primary : colors.secondaryButton },
+        disabled && styles.disabled,
+      ]}
+    >
+      <Ionicons name={icon} size={15} color={tint} />
+      <Text style={[styles.chipText, { color: tint }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function ScheduleCard({
   item,
   today,
   colors,
-  showConnector,
+  busy,
+  roster,
+  attendanceOpen,
+  onToggleAttendance,
+  onToggleStudent,
+  onComplete,
 }: {
   item: ScheduleItem;
   today: string;
   colors: Palette;
-  showConnector: boolean;
+  busy: boolean;
+  roster: { id: string; name: string }[];
+  attendanceOpen: boolean;
+  onToggleAttendance: () => void;
+  onToggleStudent: (studentId: string) => void;
+  onComplete: (attendance?: string) => void;
 }) {
+  const isClass = item.type === "Class";
   const timeLabel = item.time
     ? `${item.time}${item.endTime ? `–${item.endTime}` : ""}`
     : "All day";
   const dateLabel = item.date === today
     ? timeLabel
     : `${formatScheduleDate(item.date)} · ${timeLabel}`;
+  const attended = readIds(item.entry.fields.attendedStudentIds);
+  const canComplete = item.date <= today && !item.completed;
 
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={`${item.type}: ${item.title}, ${dateLabel}`}
-      onPress={() => router.push(item.route)}
-      activeOpacity={0.75}
-      style={styles.timelineRow}
+    <View
+      style={[
+        styles.scheduleCard,
+        {
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+          borderLeftColor: isClass ? colors.primary : colors.gold,
+        },
+        item.completed && styles.completedCard,
+      ]}
     >
-      <View style={styles.timelineMarkerColumn}>
-        <View style={[styles.timelineMarker, { backgroundColor: colors.primary }]} />
-        {showConnector && (
-          <View style={[styles.timelineConnector, { backgroundColor: colors.border }]} />
-        )}
-      </View>
-      <View
-        style={[
-          styles.timelineContent,
-          {
-            borderBottomColor: colors.border,
-            borderBottomWidth: showConnector ? StyleSheet.hairlineWidth : 0,
-          },
-        ]}
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`${item.type}: ${item.title}, ${dateLabel}`}
+        onPress={() => router.push(item.route)}
+        activeOpacity={0.75}
+        style={styles.scheduleHeader}
       >
-        <View style={styles.timelineText}>
-          <View style={styles.eventHeading}>
-            <Text style={[styles.eventType, { color: colors.accentText }]}>
-              {item.type}
-            </Text>
-            <Text style={[styles.eventTitle, { color: colors.text }]} numberOfLines={1}>
-              {item.title}
-            </Text>
+        <View style={styles.scheduleText}>
+          <View style={styles.badgeRow}>
+            <View
+              style={[
+                styles.badge,
+                isClass
+                  ? { backgroundColor: colors.primary }
+                  : { borderColor: colors.gold, borderWidth: 1 },
+              ]}
+            >
+              <Ionicons
+                name={isClass ? "people" : "person"}
+                size={11}
+                color={isClass ? "#FFFFFF" : colors.gold}
+              />
+              <Text style={[styles.badgeText, { color: isClass ? "#FFFFFF" : colors.gold }]}>
+                {isClass ? "GROUP CLASS" : "PT SESSION"}
+              </Text>
+            </View>
+            {item.completed && (
+              <View style={styles.badgeRow}>
+                <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+                <Text style={[styles.completedText, { color: colors.success }]}>
+                  {!isClass && item.entry.fields.attendance === "No-show"
+                    ? "Completed · No-show"
+                    : "Completed"}
+                </Text>
+              </View>
+            )}
           </View>
-          <Text style={[styles.eventDate, { color: colors.secondaryText }]}>
-            {dateLabel}
+          <Text style={[styles.eventTitle, { color: colors.text }]} numberOfLines={1}>
+            {item.title}
           </Text>
-          {item.detail ? (
-            <Text style={[styles.eventDetail, { color: colors.secondaryText }]}>
-              {item.detail}
-            </Text>
+          <View style={styles.metaRow}>
+            <Ionicons name="time-outline" size={14} color={colors.secondaryText} />
+            <Text style={[styles.metaText, { color: colors.secondaryText }]}>{dateLabel}</Text>
+          </View>
+          {item.coach ? (
+            <View style={styles.metaRow}>
+              <Ionicons name="ribbon-outline" size={14} color={colors.secondaryText} />
+              <Text style={[styles.metaText, { color: colors.secondaryText }]}>
+                Coach {item.coach}
+              </Text>
+            </View>
+          ) : null}
+          {isClass ? (
+            <View style={styles.metaRow}>
+              <Ionicons name="people-outline" size={14} color={colors.secondaryText} />
+              <Text style={[styles.metaText, { color: colors.secondaryText }]}>
+                {item.studentCount ?? 0} {item.studentCount === 1 ? "student" : "students"}
+                {item.studentCount ? ` · ${attended.length} present` : ""}
+              </Text>
+            </View>
           ) : null}
         </View>
-        <Text style={[styles.arrow, { color: colors.accentText }]}>›</Text>
+        <Ionicons name="chevron-forward" size={20} color={colors.accentText} />
+      </TouchableOpacity>
+
+      <View style={styles.chipRow}>
+        {canComplete && !isClass && (
+          <>
+            <ActionChip
+              icon="checkmark-done"
+              label="Attended"
+              primary
+              disabled={busy}
+              colors={colors}
+              onPress={() => onComplete("Attended")}
+            />
+            <ActionChip
+              icon="close-circle-outline"
+              label="No-show"
+              disabled={busy}
+              colors={colors}
+              onPress={() => onComplete("No-show")}
+            />
+          </>
+        )}
+        {canComplete && isClass && (
+          <ActionChip
+            icon="checkmark-done"
+            label="Mark completed"
+            primary
+            disabled={busy}
+            colors={colors}
+            onPress={() => onComplete()}
+          />
+        )}
+        {isClass && roster.length > 0 && !item.completed && (
+          <ActionChip
+            icon="clipboard-outline"
+            label={attendanceOpen ? "Hide attendance" : "Attendance"}
+            colors={colors}
+            onPress={onToggleAttendance}
+          />
+        )}
+        <ActionChip
+          icon="document-text-outline"
+          label="Notes"
+          colors={colors}
+          onPress={() => router.push(item.route)}
+        />
+        <ActionChip
+          icon="person-circle-outline"
+          label={isClass ? "Students" : "Profile"}
+          colors={colors}
+          onPress={() => router.push("/students")}
+        />
       </View>
-    </TouchableOpacity>
+
+      {attendanceOpen && (
+        <View style={[styles.attendance, { borderTopColor: colors.border }]}>
+          {roster.map((student) => {
+            const present = attended.includes(student.id);
+            return (
+              <TouchableOpacity
+                key={student.id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: present, disabled: busy }}
+                accessibilityLabel={`${student.name} ${present ? "present" : "absent"}`}
+                disabled={busy}
+                onPress={() => onToggleStudent(student.id)}
+                activeOpacity={0.75}
+                style={styles.attendanceRow}
+              >
+                <Ionicons
+                  name={present ? "checkmark-circle" : "ellipse-outline"}
+                  size={24}
+                  color={present ? colors.success : colors.secondaryText}
+                />
+                <Text style={[styles.attendanceName, { color: colors.text }]}>
+                  {student.name}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -157,9 +359,72 @@ export default function HomeScreen() {
   const [bookingError, setBookingError] = useState("");
   const [classes, setClasses] = useState<Entry[]>();
   const [classError, setClassError] = useState("");
+  const [students, setStudents] = useState<Entry[]>([]);
+  const [recent, setRecent] = useState<RecentItem[]>([]);
+  const [coachName, setCoachName] = useState("");
   const [currentTime, setCurrentTime] = useState(Date.now);
+  const [busyId, setBusyId] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [attendanceOpenId, setAttendanceOpenId] = useState("");
   const now = new Date(currentTime);
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const today = toDateKey(currentTime);
+
+  const load = useCallback(async (isActive: () => boolean = () => true) => {
+    await Promise.all([
+      list("bookings")
+        .then((rows) => {
+          if (isActive()) {
+            setBookings(rows);
+            setBookingError("");
+          }
+        })
+        .catch((error) => {
+          if (isActive()) {
+            setBookings(undefined);
+            setBookingError(String(error));
+          }
+        }),
+      list("classes")
+        .then((rows) => {
+          if (isActive()) {
+            setClasses(rows);
+            setClassError("");
+          }
+        })
+        .catch((error) => {
+          if (isActive()) {
+            setClasses(undefined);
+            setClassError(String(error));
+          }
+        }),
+      list("students")
+        .then((rows) => isActive() && setStudents(rows))
+        .catch(() => undefined),
+      Promise.all([list("history"), list("drills"), list("padwork")])
+        .then(([history, drills, padwork]) => {
+          if (!isActive()) return;
+          const items: RecentItem[] = [
+            ...history.map((row) => ({ row, label: "Session", icon: "time-outline" as IconName, route: "/history" as const })),
+            ...drills.map((row) => ({ row, label: "Drill", icon: "library-outline" as IconName, route: "/drills" as const })),
+            ...padwork.map((row) => ({ row, label: "Pad work", icon: "hand-left-outline" as IconName, route: "/padwork" as const })),
+          ];
+          setRecent(
+            items
+              .sort((left, right) => right.row.createdAt.localeCompare(left.row.createdAt))
+              .slice(0, 4)
+          );
+        })
+        .catch(() => undefined),
+      list("settings")
+        .then((rows) => {
+          if (!isActive()) return;
+          const profile =
+            rows.find((row) => row.id === "timer-defaults") ?? rows[0];
+          setCoachName(profile?.fields.coachName?.trim() ?? "");
+        })
+        .catch(() => undefined),
+    ]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -167,40 +432,13 @@ export default function HomeScreen() {
       const refreshCurrentTime = () => setCurrentTime(Date.now());
       refreshCurrentTime();
       const refreshInterval = setInterval(refreshCurrentTime, 60_000);
-
-      void list("bookings")
-        .then((rows) => {
-          if (active) {
-            setBookings(rows);
-            setBookingError("");
-          }
-        })
-        .catch((error) => {
-          if (active) {
-            setBookings(undefined);
-            setBookingError(String(error));
-          }
-        });
-
-      void list("classes")
-        .then((rows) => {
-          if (active) {
-            setClasses(rows);
-            setClassError("");
-          }
-        })
-        .catch((error) => {
-          if (active) {
-            setClasses(undefined);
-            setClassError(String(error));
-          }
-        });
+      void load(() => active).then(() => syncDailySummaries().catch(() => undefined));
 
       return () => {
         active = false;
         clearInterval(refreshInterval);
       };
-    }, [])
+    }, [load])
   );
 
   const todayBookings = useMemo(() => {
@@ -212,29 +450,20 @@ export default function HomeScreen() {
   }, [bookings, today]);
 
   const nextBooking = useMemo(
-    () => nextUpcomingBooking(bookings ?? [], currentTime),
+    () =>
+      nextUpcomingBooking(
+        (bookings ?? []).filter((booking) => booking.fields.status !== "Completed"),
+        currentTime
+      ),
     [bookings, currentTime]
   );
 
-  const upcomingClasses = useMemo(() => {
+  const relevantClasses = useMemo(() => {
     return (classes ?? [])
       .filter((classEntry) => {
         const date = classEntry.fields.date ?? "";
-        const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-        if (!parts) return false;
-
-        const year = Number(parts[1]);
-        const month = Number(parts[2]);
-        const day = Number(parts[3]);
-        const parsedDate = new Date(year, month - 1, day);
-        return (
-          classEntry.fields.status !== "Completed" &&
-          year >= 100 &&
-          parsedDate.getFullYear() === year &&
-          parsedDate.getMonth() === month - 1 &&
-          parsedDate.getDate() === day &&
-          date >= today
-        );
+        if (!isValidDate(date) || date < today) return false;
+        return classEntry.fields.status !== "Completed" || date === today;
       })
       .sort((left, right) =>
         (left.fields.date ?? "").localeCompare(right.fields.date ?? "")
@@ -250,25 +479,31 @@ export default function HomeScreen() {
         : [];
 
     displayedBookings.forEach((booking) => {
+      const fields: Fields = booking.fields as Fields;
       items.push({
         id: `booking-${booking.id}`,
-        date: booking.fields.date ?? "",
-        time: booking.fields.time,
+        entry: { id: booking.id, fields },
+        date: fields.date ?? "",
+        time: fields.time,
         type: "PT",
-        title: booking.fields.client || "PT session",
+        title: fields.client || "PT session",
+        completed: fields.status === "Completed",
         route: "/bookings",
       });
     });
 
-    upcomingClasses.forEach((classEntry) => {
+    relevantClasses.forEach((classEntry) => {
       items.push({
         id: `class-${classEntry.id}`,
+        entry: classEntry,
         date: classEntry.fields.date ?? "",
         time: classEntry.fields.startTime ?? classEntry.fields.time,
         endTime: classEntry.fields.endTime,
         type: "Class",
         title: classEntry.fields.name || "Training class",
-        detail: classEntry.fields.coach ? `Coach: ${classEntry.fields.coach}` : undefined,
+        coach: classEntry.fields.coach || undefined,
+        studentCount: readIds(classEntry.fields.rosterStudentIds).length,
+        completed: classEntry.fields.status === "Completed",
         route: "/classes",
       });
     });
@@ -277,39 +512,189 @@ export default function HomeScreen() {
       left.date.localeCompare(right.date) ||
       (left.time ?? "").localeCompare(right.time ?? "")
     );
-  }, [todayBookings, nextBooking, upcomingClasses]);
+  }, [todayBookings, nextBooking, relevantClasses]);
 
   const todayItems = scheduleItems.filter((item) => item.date === today);
   const upcomingItems = scheduleItems.filter((item) => item.date !== today);
+  const todayPtCount = todayItems.filter((item) => item.type === "PT").length;
   const scheduleLoading =
     (bookings === undefined && !bookingError) ||
     (classes === undefined && !classError);
 
+  const studentNames = useMemo(
+    () =>
+      new Map(
+        students.map((student) => [student.id, student.fields.name || "Unnamed student"])
+      ),
+    [students]
+  );
+
+  const rosterFor = (item: ScheduleItem) =>
+    readIds(item.entry.fields.rosterStudentIds).map((id) => ({
+      id,
+      name: studentNames.get(id) ?? "Unknown student",
+    }));
+
+  const runAction = async (id: string, action: () => Promise<void>) => {
+    setBusyId(id);
+    setActionError("");
+    try {
+      await action();
+      await load();
+    } catch (error) {
+      setActionError(String(error));
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const completeItem = (item: ScheduleItem, attendance?: string) =>
+    runAction(item.id, async () => {
+      const { entry } = item;
+      if (item.type === "PT") {
+        const fields: Fields = {
+          ...entry.fields,
+          status: "Completed",
+          attendance: attendance ?? "Attended",
+        };
+        await cancelBookingReminder(entry.fields.notificationId);
+        delete fields.notificationId;
+        await save("bookings", fields, entry.id);
+      } else {
+        const historyFields: Fields = {
+          ...entry.fields,
+          date: new Date().toISOString(),
+          source: "Class",
+        };
+        delete historyFields.classReminderEnabled;
+        delete historyFields.classReminderMinutes;
+        delete historyFields.classNotificationId;
+        const completedFields: Fields = {
+          ...entry.fields,
+          status: "Completed",
+          classReminderEnabled: "false",
+        };
+        delete completedFields.classNotificationId;
+        await completeClass(entry.id, completedFields, `class-${entry.id}`, historyFields);
+        await cancelBookingReminder(entry.fields.classNotificationId).catch(() => undefined);
+        setAttendanceOpenId("");
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => undefined
+      );
+    });
+
+  const toggleStudent = (item: ScheduleItem, studentId: string) =>
+    runAction(item.id, async () => {
+      const attended = readIds(item.entry.fields.attendedStudentIds);
+      const next = attended.includes(studentId)
+        ? attended.filter((id) => id !== studentId)
+        : [...attended, studentId];
+      await save(
+        "classes",
+        { ...item.entry.fields, attendedStudentIds: JSON.stringify(next) },
+        item.entry.id
+      );
+      void Haptics.selectionAsync().catch(() => undefined);
+    });
+
+  const renderItems = (items: ScheduleItem[]) =>
+    items.map((item) => (
+      <ScheduleCard
+        key={item.id}
+        item={item}
+        today={today}
+        colors={colors}
+        busy={busyId !== ""}
+        roster={rosterFor(item)}
+        attendanceOpen={attendanceOpenId === item.id}
+        onToggleAttendance={() =>
+          setAttendanceOpenId((current) => (current === item.id ? "" : item.id))
+        }
+        onToggleStudent={(studentId) => void toggleStudent(item, studentId)}
+        onComplete={(attendance) => void completeItem(item, attendance)}
+      />
+    ));
+
+  const firstName = coachName.split(/\s+/)[0];
+  const greeting = `${greetingFor(now.getHours())}${firstName ? `, ${firstName}` : ""}`;
+  const dateText = now.toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+  const remainingToday = todayItems.filter((item) => !item.completed).length;
+  const overview = todayItems.length === 0
+    ? "No sessions scheduled today."
+    : remainingToday === 0
+      ? "All of today's sessions are complete. Great work."
+      : `${remainingToday} ${remainingToday === 1 ? "session" : "sessions"} still to coach today.`;
+
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      edges={["top"]}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.topBar}>
-          <View>
-            <Text style={[styles.heading, { color: colors.accentText }]}>COMBAT COACH</Text>
-            <Text style={[styles.title, { color: colors.text }]}>COACH TRACKER</Text>
+          <View style={styles.greetingBlock}>
+            <Text style={[styles.heading, { color: colors.accentText }]}>
+              {dateText.toUpperCase()}
+            </Text>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+              {greeting}
+            </Text>
           </View>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Settings"
-            onPress={() => router.push("/settings")}
-            activeOpacity={0.75}
-            style={[
-              styles.settingsButton,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.settingsIcon, { color: colors.text }]}>⚙</Text>
-          </TouchableOpacity>
+          <View style={styles.headerButtons}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Search"
+              onPress={() => router.push("/search")}
+              activeOpacity={0.75}
+              style={[
+                styles.settingsButton,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="search-outline" size={22} color={colors.text} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              onPress={() => router.push("/settings")}
+              activeOpacity={0.75}
+              style={[
+                styles.settingsButton,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="settings-outline" size={22} color={colors.text} />
+            </TouchableOpacity>
+          </View>
         </View>
 
-        <Text style={[styles.tagline, { color: colors.secondaryText }]}>
-          Your training and coaching at a glance
-        </Text>
+        <Text style={[styles.tagline, { color: colors.secondaryText }]}>{overview}</Text>
+
+        <View style={styles.summaryRow}>
+          <SummaryCard
+            icon="calendar-outline"
+            value={todayItems.length}
+            label="Sessions today"
+            colors={colors}
+          />
+          <SummaryCard
+            icon="people-outline"
+            value={students.filter((student) => student.fields.status !== "Inactive").length}
+            label="Active students"
+            colors={colors}
+          />
+          <SummaryCard
+            icon="person-outline"
+            value={todayPtCount}
+            label="PT bookings today"
+            colors={colors}
+          />
+        </View>
 
         <View style={styles.sectionHeader}>
           <View>
@@ -326,12 +711,7 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
-        <View
-          style={[
-            styles.scheduleCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
+        <View style={styles.scheduleList}>
           {bookingError !== "" && (
             <Text style={[styles.errorText, { color: colors.accentText }]}>
               PT sessions could not load: {bookingError}
@@ -342,47 +722,37 @@ export default function HomeScreen() {
               Classes could not load: {classError}
             </Text>
           )}
+          {actionError !== "" && (
+            <Text accessibilityRole="alert" style={[styles.errorText, { color: colors.accentText }]}>
+              {actionError}
+            </Text>
+          )}
 
-          {bookings === undefined && !bookingError && (
-            <View accessible accessibilityLabel="Loading PT sessions" style={styles.skeletonGroup}>
+          {scheduleLoading && (
+            <View
+              accessible
+              accessibilityLabel="Loading schedule"
+              style={[
+                styles.skeletonCard,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
               <View style={[styles.skeletonLine, styles.skeletonLong, { backgroundColor: colors.border }]} />
               <View style={[styles.skeletonLine, styles.skeletonShort, { backgroundColor: colors.border }]} />
-            </View>
-          )}
-          {classes === undefined && !classError && (
-            <View accessible accessibilityLabel="Loading classes" style={styles.skeletonGroup}>
-              <View style={[styles.skeletonLine, styles.skeletonLong, { backgroundColor: colors.border }]} />
-              <View style={[styles.skeletonLine, styles.skeletonMedium, { backgroundColor: colors.border }]} />
             </View>
           )}
 
           {todayItems.length > 0 && (
             <View style={styles.scheduleGroup}>
               <Text style={[styles.groupLabel, { color: colors.secondaryText }]}>TODAY</Text>
-              {todayItems.map((item, index) => (
-                <ScheduleRow
-                  key={item.id}
-                  item={item}
-                  today={today}
-                  colors={colors}
-                  showConnector={index < todayItems.length - 1}
-                />
-              ))}
+              {renderItems(todayItems)}
             </View>
           )}
 
           {upcomingItems.length > 0 && (
             <View style={styles.scheduleGroup}>
               <Text style={[styles.groupLabel, { color: colors.secondaryText }]}>UPCOMING</Text>
-              {upcomingItems.map((item, index) => (
-                <ScheduleRow
-                  key={item.id}
-                  item={item}
-                  today={today}
-                  colors={colors}
-                  showConnector={index < upcomingItems.length - 1}
-                />
-              ))}
+              {renderItems(upcomingItems)}
             </View>
           )}
 
@@ -390,8 +760,13 @@ export default function HomeScreen() {
             scheduleItems.length === 0 &&
             bookingError === "" &&
             classError === "" && (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyIcon}>🥊</Text>
+              <View
+                style={[
+                  styles.emptyState,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                <Ionicons name="calendar-clear-outline" size={32} color={colors.accentText} />
                 <Text style={[styles.emptyTitle, { color: colors.text }]}>
                   Nothing scheduled yet
                 </Text>
@@ -399,95 +774,96 @@ export default function HomeScreen() {
                   Book a PT session or plan your next class to get started.
                 </Text>
                 <View style={styles.emptyActions}>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Book a PT session"
+                  <ActionChip
+                    icon="person-add-outline"
+                    label="Book PT"
+                    primary
+                    colors={colors}
                     onPress={() => router.push("/bookings")}
-                    activeOpacity={0.8}
-                    style={[styles.emptyAction, { backgroundColor: colors.primary }]}
-                  >
-                    <Text style={styles.emptyActionText}>Book PT</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Plan a class"
+                  />
+                  <ActionChip
+                    icon="clipboard-outline"
+                    label="Plan class"
+                    colors={colors}
                     onPress={() => router.push("/classes")}
-                    activeOpacity={0.8}
-                    style={[styles.emptyAction, { backgroundColor: colors.secondaryButton }]}
-                  >
-                    <Text style={[styles.emptyActionText, { color: colors.text }]}>
-                      Plan class
-                    </Text>
-                  </TouchableOpacity>
+                  />
                 </View>
               </View>
             )}
         </View>
 
+        {recent.length > 0 && (
+          <>
+            <View style={styles.toolsHeader}>
+              <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>PICK UP WHERE YOU LEFT OFF</Text>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent activity</Text>
+            </View>
+            <View style={styles.recentList}>
+              {recent.map((item) => (
+                <TouchableOpacity
+                  key={item.row.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.label}: ${item.row.fields.name ?? "Untitled"}`}
+                  activeOpacity={0.75}
+                  onPress={() => router.push(item.route)}
+                  style={[styles.recentRow, { backgroundColor: colors.card, borderColor: colors.border }]}
+                >
+                  <Ionicons name={item.icon} size={20} color={colors.accentText} />
+                  <View style={styles.scheduleText}>
+                    <Text style={[styles.recentTitle, { color: colors.text }]} numberOfLines={1}>
+                      {item.row.fields.name || "Untitled"}
+                    </Text>
+                    <Text style={[styles.metaText, { color: colors.secondaryText }]}>
+                      {item.label} · {new Date(item.row.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.accentText} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          </>
+        )}
+
         <View style={styles.toolsHeader}>
           <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>GET TO WORK</Text>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Training tools</Text>
         </View>
-        {Array.from({ length: Math.ceil(features.length / 2) }, (_, row) => (
-          <View key={row} style={styles.cardRow}>
-            {features.slice(row * 2, row * 2 + 2).map((feature) => (
-              <TouchableOpacity
-                key={feature.title}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${feature.title}`}
-                style={[
-                  styles.card,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                    shadowColor: "#000000",
-                  },
-                ]}
-                activeOpacity={0.78}
-                onPress={() => router.push(feature.route)}
-              >
-                <View style={styles.cardTop}>
-                  <View style={[styles.iconTile, { backgroundColor: colors.background }]}>
-                    <Text style={styles.icon}>{feature.icon}</Text>
-                  </View>
-                  <Text style={[styles.arrow, { color: colors.accentText }]}>→</Text>
-                </View>
-                <View style={styles.cardContent}>
-                  <Text style={[styles.cardTitle, { color: colors.text }]}>{feature.title}</Text>
-                  <Text style={[styles.description, { color: colors.secondaryText }]} numberOfLines={2}>
-                    {feature.description}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-            {features.slice(row * 2, row * 2 + 2).length === 1 && (
-              <View style={styles.cardPlaceholder} />
-            )}
-          </View>
-        ))}
+        <ToolGrid tools={primaryTools} />
+
+        <View style={styles.toolsHeader}>
+          <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>MORE</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Records and bookings</Text>
+        </View>
+        <ToolGrid tools={secondaryTools} compact />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    padding: 20,
-    paddingBottom: 32,
-  },
+  container: { flex: 1 },
+  content: { padding: 20, paddingBottom: 32 },
   topBar: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
+    gap: 12,
   },
-  heading: {
-    fontSize: 13,
-    fontWeight: "800",
-    letterSpacing: 2,
+  greetingBlock: { flex: 1 },
+  headerButtons: { flexDirection: "row", gap: 8 },
+  recentList: { gap: 8 },
+  recentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+    minHeight: 56,
   },
+  recentTitle: { fontSize: 15, fontWeight: "700" },
+  heading: { fontSize: 12, fontWeight: "800", letterSpacing: 1.6 },
+  title: { fontSize: 28, fontWeight: "900", marginTop: 6 },
   settingsButton: {
     width: 44,
     height: 44,
@@ -496,215 +872,102 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
   },
-  settingsIcon: {
-    fontSize: 24,
+  tagline: { fontSize: 14, marginTop: 6, marginBottom: 20 },
+  summaryRow: { flexDirection: "row", gap: 10, marginBottom: 28 },
+  summaryCard: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 12,
+    gap: 4,
+    elevation: 2,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: "900",
-    marginTop: 10,
-  },
-  tagline: {
-    fontSize: 14,
-    marginTop: 4,
-    marginBottom: 26,
-  },
+  summaryValue: { fontSize: 26, fontWeight: "900" },
+  summaryLabel: { fontSize: 12, lineHeight: 16 },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "space-between",
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  sectionEyebrow: {
-    fontSize: 11,
-    fontWeight: "bold",
-    letterSpacing: 1.4,
-  },
-  sectionTitle: {
-    fontSize: 21,
-    fontWeight: "800",
-    marginTop: 2,
-  },
-  viewAll: {
-    fontSize: 13,
-    fontWeight: "bold",
-    paddingBottom: 3,
-  },
+  sectionEyebrow: { fontSize: 11, fontWeight: "bold", letterSpacing: 1.4 },
+  sectionTitle: { fontSize: 21, fontWeight: "800", marginTop: 2 },
+  viewAll: { fontSize: 13, fontWeight: "bold", paddingBottom: 3 },
+  scheduleList: { gap: 12, marginBottom: 28 },
+  scheduleGroup: { gap: 10 },
+  groupLabel: { fontSize: 11, fontWeight: "bold", letterSpacing: 1.3 },
   scheduleCard: {
     borderRadius: 16,
-    padding: 16,
     borderWidth: 1,
-    marginBottom: 22,
+    borderLeftWidth: 4,
+    padding: 14,
     gap: 12,
+    elevation: 2,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
   },
-  scheduleGroup: {
-    gap: 2,
-  },
-  groupLabel: {
-    fontSize: 11,
-    fontWeight: "bold",
-    letterSpacing: 1.3,
-    marginBottom: 4,
-  },
-  timelineRow: {
-    flexDirection: "row",
-    minHeight: 58,
-  },
-  timelineMarkerColumn: {
-    width: 14,
-    alignItems: "center",
-    paddingTop: 5,
-  },
-  timelineMarker: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  timelineConnector: {
-    flex: 1,
-    width: 1,
-    marginTop: 4,
-  },
-  timelineContent: {
-    flex: 1,
+  completedCard: { opacity: 0.7 },
+  scheduleHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  scheduleText: { flex: 1, gap: 5 },
+  badgeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  badge: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 9,
-    marginLeft: 10,
+    gap: 4,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  timelineText: {
-    flex: 1,
-    gap: 3,
-  },
-  eventHeading: {
+  badgeText: { fontSize: 10, fontWeight: "900", letterSpacing: 0.6 },
+  completedText: { fontSize: 12, fontWeight: "bold" },
+  eventTitle: { fontSize: 17, fontWeight: "800" },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  metaText: { fontSize: 13 },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    minHeight: 40,
   },
-  eventType: {
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.6,
+  chipText: { fontSize: 13, fontWeight: "bold" },
+  disabled: { opacity: 0.5 },
+  attendance: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 6 },
+  attendanceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 44,
   },
-  eventTitle: {
-    flexShrink: 1,
-    fontSize: 15,
-    fontWeight: "bold",
-  },
-  eventDate: {
-    fontSize: 13,
-  },
-  eventDetail: {
-    fontSize: 12,
-  },
-  skeletonGroup: {
-    gap: 9,
-    paddingVertical: 8,
-  },
-  skeletonLine: {
-    height: 9,
-    borderRadius: 5,
-    opacity: 0.65,
-  },
-  skeletonLong: {
-    width: "72%",
-  },
-  skeletonMedium: {
-    width: "52%",
-  },
-  skeletonShort: {
-    width: "38%",
-  },
-  errorText: {
-    fontSize: 13,
-  },
+  attendanceName: { fontSize: 15, fontWeight: "600" },
+  skeletonCard: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 9 },
+  skeletonLine: { height: 9, borderRadius: 5, opacity: 0.65 },
+  skeletonLong: { width: "72%" },
+  skeletonShort: { width: "38%" },
+  errorText: { fontSize: 13 },
   emptyState: {
     alignItems: "center",
-    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 20,
     gap: 8,
   },
-  emptyIcon: {
-    fontSize: 30,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  emptyDescription: {
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-  },
-  emptyAction: {
-    borderRadius: 9,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    marginTop: 4,
-  },
+  emptyTitle: { fontSize: 16, fontWeight: "bold" },
+  emptyDescription: { fontSize: 13, textAlign: "center", lineHeight: 19 },
   emptyActions: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "center",
     gap: 8,
-  },
-  emptyActionText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "bold",
-  },
-  toolsHeader: {
-    marginBottom: 12,
-  },
-  cardRow: {
-    flexDirection: "row",
-    gap: 12,
-    marginBottom: 12,
-  },
-  card: {
-    flex: 1,
-    borderRadius: 16,
-    padding: 14,
-    minHeight: 132,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 5,
-  },
-  cardPlaceholder: {
-    flex: 1,
-  },
-  cardTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  iconTile: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  icon: {
-    fontSize: 21,
-  },
-  cardContent: {
-    flex: 1,
-    justifyContent: "center",
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: "bold",
-  },
-  description: {
     marginTop: 4,
-    fontSize: 12,
-    lineHeight: 17,
   },
-  arrow: {
-    fontSize: 21,
-  },
+  toolsHeader: { marginBottom: 12, marginTop: 12 },
 });

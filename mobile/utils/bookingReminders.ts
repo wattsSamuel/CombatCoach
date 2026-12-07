@@ -116,3 +116,46 @@ export async function cancelBookingReminder(notificationId?: string) {
   if (!notificationId || Platform.OS === 'web') return;
   await Notifications.cancelScheduledNotificationAsync(notificationId);
 }
+
+export async function scheduleDailySummaries(
+  time: string,
+  summaries: { date: string; body: string }[]
+) {
+  if (Platform.OS === 'web') {
+    throw new Error('Daily reminders are available in the Android and iOS app.');
+  }
+  const parts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!parts) throw new Error('Choose a valid reminder time.');
+
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('daily-summary', {
+      name: 'Daily schedule summary',
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+  }
+  let permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted) {
+    permission = await Notifications.requestPermissionsAsync();
+  }
+  if (!permission.granted) {
+    throw new Error('Notification permission was not granted.');
+  }
+
+  const ids: string[] = [];
+  for (const { date, body } of summaries) {
+    const [year, month, day] = date.split('-').map(Number);
+    const at = new Date(year, month - 1, day, Number(parts[1]), Number(parts[2]));
+    if (at.getTime() <= new Date().getTime()) continue;
+    ids.push(
+      await Notifications.scheduleNotificationAsync({
+        content: { title: 'Your coaching day', body, data: { route: '/' } },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: at,
+          channelId: Platform.OS === 'android' ? 'daily-summary' : undefined,
+        },
+      })
+    );
+  }
+  return ids;
+}
