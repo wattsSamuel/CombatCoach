@@ -20,7 +20,8 @@ import {
   cancelBookingReminder,
   scheduleClassReminder,
 } from "../utils/bookingReminders";
-import { studentClassAttendance } from "../utils/coaching";
+import { studentClassAttendance, studentPtAttendance } from "../utils/coaching";
+import { refreshDailySummaries } from "../utils/dailySummary";
 import {
   ClassScheduleRecord,
   findClassBookingConflict,
@@ -105,20 +106,35 @@ const classTemplateKeys = [
 
 function StudentAttendance({
   studentId,
+  name,
   classes,
+  bookings,
 }: {
   studentId: string;
+  name?: string;
   classes: Entry[];
+  bookings: Entry[];
 }) {
   const { attended, completed } = studentClassAttendance(classes, studentId);
+  const pt = studentPtAttendance(bookings, { id: studentId, name });
   const rate = completed
     ? ` (${Math.round((attended / completed) * 100)}%)`
     : "";
 
   return (
-    <Label>
-      Class attendance: {attended} of {completed} completed classes{rate}
-    </Label>
+    <>
+      <Label>
+        Class attendance: {attended} of {completed} completed classes{rate}
+      </Label>
+      <Label>
+        PT sessions: {pt.attended} attended, {pt.noShow} no-show
+      </Label>
+      {pt.noShowStreak >= 2 && (
+        <Label>
+          Follow up: {pt.noShowStreak} PT no-shows in a row.
+        </Label>
+      )}
+    </>
   );
 }
 
@@ -886,6 +902,9 @@ export default function RecordsScreen({
 
   const openedRecordId = useRef("");
   useEffect(() => {
+    if (kind === "classes" && recordsLoaded) refreshDailySummaries();
+  }, [kind, recordsLoaded, rows]);
+  useEffect(() => {
     if (!recordId || !recordsLoaded || openedRecordId.current === recordId) return;
     const row = rows.find((entry) => entry.id === recordId);
     openedRecordId.current = recordId;
@@ -1392,7 +1411,12 @@ export default function RecordsScreen({
             )}
             {kind === "students" && (
               <>
-                <StudentAttendance studentId={row.id} classes={attendanceClasses} />
+                <StudentAttendance
+                  studentId={row.id}
+                  name={row.fields.name}
+                  classes={attendanceClasses}
+                  bookings={bookingRows ?? []}
+                />
                 <ClientBookingHistory
                   clientId={row.id}
                   client={row.fields.name ?? ""}

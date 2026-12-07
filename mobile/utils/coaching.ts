@@ -67,11 +67,95 @@ export function sessionsPerWeek(rows: Row[], today: string, weeks: number) {
   });
 }
 
+type PtOutcome = "Attended" | "No-show";
+
+// Completed sessions saved before attendance existed count as attended.
+function ptOutcome(row: Row): PtOutcome | undefined {
+  if (row.fields.attendance === "No-show") return "No-show";
+  if (row.fields.attendance === "Attended" || isCompleted(row)) return "Attended";
+  return undefined;
+}
+
 export function ptAttendanceCounts(bookings: Row[]) {
   return {
-    attended: bookings.filter((row) => row.fields.attendance === "Attended").length,
-    noShow: bookings.filter((row) => row.fields.attendance === "No-show").length,
+    attended: bookings.filter((row) => ptOutcome(row) === "Attended").length,
+    noShow: bookings.filter((row) => ptOutcome(row) === "No-show").length,
   };
+}
+
+export type StudentRef = { id: string; name?: string };
+
+function bookingsFor(bookings: Row[], student: StudentRef) {
+  const name = student.name?.trim().toLowerCase();
+  return bookings.filter((row) =>
+    row.fields.clientId
+      ? row.fields.clientId === student.id
+      : Boolean(name) && row.fields.client?.trim().toLowerCase() === name
+  );
+}
+
+// Attendance totals plus the current run of consecutive no-shows, newest first.
+export function studentPtAttendance(bookings: Row[], student: StudentRef) {
+  const outcomes = bookingsFor(bookings, student)
+    .map((row) => ({ row, outcome: ptOutcome(row) }))
+    .filter((item): item is { row: Row; outcome: PtOutcome } => item.outcome !== undefined)
+    .sort((left, right) =>
+      `${right.row.fields.date ?? ""} ${right.row.fields.time ?? ""}`.localeCompare(
+        `${left.row.fields.date ?? ""} ${left.row.fields.time ?? ""}`
+      )
+    );
+  const streak = outcomes.findIndex((item) => item.outcome !== "No-show");
+  return {
+    attended: outcomes.filter((item) => item.outcome === "Attended").length,
+    noShow: outcomes.filter((item) => item.outcome === "No-show").length,
+    noShowStreak: streak === -1 ? outcomes.length : streak,
+  };
+}
+
+export function noShowStreaks(
+  bookings: Row[],
+  students: (StudentRef & { inactive?: boolean })[],
+  threshold = 2
+) {
+  return students
+    .filter((student) => !student.inactive)
+    .map((student) => ({
+      id: student.id,
+      name: student.name ?? "Unknown student",
+      streak: studentPtAttendance(bookings, student).noShowStreak,
+    }))
+    .filter((item) => item.streak >= threshold)
+    .sort((left, right) => right.streak - left.streak);
+}
+
+// Plain-text recap of the 7 days ending on `today`, suitable for the share sheet.
+export function weeklySummaryText(
+  classes: Row[],
+  bookings: Row[],
+  students: StudentRef[],
+  today: string
+) {
+  const start = addDays(today, -6);
+  const inWeek = (row: Row) => {
+    const date = row.fields.date ?? "";
+    return isCompleted(row) && date >= start && date <= today;
+  };
+  const weekClasses = classes.filter(inWeek);
+  const weekPt = bookings.filter(inWeek);
+  const pt = ptAttendanceCounts(weekPt);
+  const totals = classAttendanceTotals(weekClasses);
+  const names = new Map(students.map((student) => [student.id, student.name ?? "Unknown student"]));
+  const top = topAttendees(weekClasses, 3).map(({ id, count }) => `${names.get(id) ?? "Unknown student"} (${count})`);
+
+  return [
+    `Weekly coaching summary (${start} to ${today})`,
+    `Group classes completed: ${weekClasses.length}`,
+    `PT sessions completed: ${weekPt.length} (${pt.attended} attended, ${pt.noShow} no-show)`,
+    `Class attendance: ${totals.rate === undefined ? "no data" : `${totals.rate}%`}`,
+    top.length ? `Most present: ${top.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 // Plain-text summary of the day's outstanding sessions, or undefined when there are none.

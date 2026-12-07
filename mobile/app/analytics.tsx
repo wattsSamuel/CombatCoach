@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 
@@ -8,10 +8,12 @@ import { Entry, list } from "../repositories/records";
 import {
   addDays,
   classAttendanceTotals,
+  noShowStreaks,
   ptAttendanceCounts,
   sessionsPerWeek,
   toDateKey,
   topAttendees,
+  weeklySummaryText,
 } from "../utils/coaching";
 
 type Data = {
@@ -89,6 +91,13 @@ export default function AnalyticsScreen() {
   ];
 
   const card = { backgroundColor: colors.card, borderColor: colors.border };
+  const studentRefs = data.students.map((student) => ({
+    id: student.id,
+    name: student.fields.name,
+    inactive: student.fields.status === "Inactive",
+  }));
+  const followUps = noShowStreaks(data.bookings, studentRefs);
+  const weeklyText = weeklySummaryText(data.classes, data.bookings, studentRefs, today);
 
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
@@ -143,11 +152,42 @@ export default function AnalyticsScreen() {
           ))
         )}
       </View>
+
+      {followUps.length > 0 && (
+        <View style={[styles.panel, card]}>
+          <Text style={[styles.panelTitle, { color: colors.text }]}>Follow up</Text>
+          {followUps.map((item) => (
+            <Text key={item.id} style={[styles.row, { color: colors.text }]}>
+              {item.name} · {item.streak} PT no-shows in a row
+            </Text>
+          ))}
+        </View>
+      )}
+
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Share weekly summary"
+        activeOpacity={0.8}
+        onPress={() => void Share.share({ message: weeklyText }).catch(() => undefined)}
+        style={[styles.shareButton, { backgroundColor: colors.primary }]}
+      >
+        <Ionicons name="share-outline" size={20} color="#FFFFFF" />
+        <Text style={styles.shareText}>Share weekly summary</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  shareButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    minHeight: 48,
+    borderRadius: 14,
+  },
+  shareText: { color: "#FFFFFF", fontWeight: "700", fontSize: 15 },
   content: { padding: 20, gap: 16 },
   message: { padding: 20 },
   eyebrow: { fontSize: 11, fontWeight: "bold", letterSpacing: 1.4 },
