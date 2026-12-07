@@ -25,7 +25,7 @@ export function Page({ children }: { children: ReactNode }) {
 export function Title({ children }: { children: ReactNode }) {
   const { colors } = useAppTheme();
   return (
-    <Text accessibilityRole="header" style={[s.title, { color: colors.text }]}>
+    <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[s.title, { color: colors.text }]}>
       {children}
     </Text>
   );
@@ -33,7 +33,7 @@ export function Title({ children }: { children: ReactNode }) {
 
 export function Label({ children }: { children: ReactNode }) {
   const { colors } = useAppTheme();
-  return <Text style={[s.label, { color: colors.text }]}>{children}</Text>;
+  return <Text maxFontSizeMultiplier={1.4} style={[s.label, { color: colors.text }]}>{children}</Text>;
 }
 
 export function Card({ children }: { children: ReactNode }) {
@@ -93,7 +93,7 @@ export function Button({
         disabled && { opacity: 0.45 },
       ]}
     >
-      <Text style={[s.buttonText, { color: secondary ? colors.text : "#FFFFFF" }]}>
+      <Text maxFontSizeMultiplier={1.3} style={[s.buttonText, { color: secondary ? colors.text : "#FFFFFF" }]}>
         {title}
       </Text>
     </TouchableOpacity>
@@ -119,6 +119,7 @@ export function Field({
       <Label>{label}</Label>
       <TextInput
         accessibilityLabel={label}
+        maxFontSizeMultiplier={1.4}
         value={value}
         onChangeText={onChange}
         multiline={multiline}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Text, TouchableOpacity, View, StyleSheet } from "react-native";
+import { Alert, Text, View, StyleSheet } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 
 import { Button, Card, Field, Label, Page, Title, s } from "./CoachUI";
@@ -23,7 +23,12 @@ import {
 import { parseDateKey as parseDate, normaliseDateKey, startTimestamp, toDateKey as dateKey } from "../utils/dates";
 import { packageStudent, parseIds } from "../utils/coaching";
 import { ClientBookingHistory, StudentAttendance } from "./records/StudentSections";
+import ClassCalendar from "./records/ClassCalendar";
+import { addId, isRosterFull, parseCapacity, promoteFromWaitlist, removeId } from "../utils/roster";
 import LinkList from "./LinkList";
+import MediaAttachments from "./MediaAttachments";
+import { parseAttachments } from "../utils/attachments";
+import { deleteAttachmentFiles } from "../utils/attachmentFiles";
 import { getCombos } from "../repositories/comboRepository";
 import { refreshDailySummaries } from "../utils/dailySummary";
 import {
@@ -86,11 +91,10 @@ export type Spec = {
   required?: boolean;
   multiline?: boolean;
   numeric?: boolean;
-  type?: "date" | "time" | "student" | "links";
+  type?: "date" | "time" | "student" | "links" | "media";
   options?: string[];
 };
 
-const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const classReminderOptions = [
   { label: "15 minutes before", value: "15" },
   { label: "1 hour before", value: "60" },
@@ -754,26 +758,23 @@ export default function RecordsScreen({
 
   const waitlistIds = parseIds(fields.waitlistStudentIds);
   const addToWaitlist = (studentId: string) =>
-    setField(
-      "waitlistStudentIds",
-      JSON.stringify([...parseIds(fields.waitlistStudentIds).filter((id) => id !== studentId), studentId])
-    );
+    setField("waitlistStudentIds", JSON.stringify(addId(waitlistIds, studentId)));
   const removeFromWaitlist = (studentId: string) =>
-    setField(
-      "waitlistStudentIds",
-      JSON.stringify(parseIds(fields.waitlistStudentIds).filter((id) => id !== studentId))
-    );
+    setField("waitlistStudentIds", JSON.stringify(removeId(waitlistIds, studentId)));
   const moveToRoster = (studentId: string) => {
     const roster = readRosterIds(fields.rosterStudentIds);
     if (roster.error) {
       setError(roster.error);
       return;
     }
-    setFields((current) => ({
-      ...current,
-      rosterStudentIds: JSON.stringify([...roster.ids.filter((id) => id !== studentId), studentId]),
-      waitlistStudentIds: JSON.stringify(parseIds(current.waitlistStudentIds).filter((id) => id !== studentId)),
-    }));
+    setFields((current) => {
+      const next = promoteFromWaitlist(roster.ids, parseIds(current.waitlistStudentIds), studentId);
+      return {
+        ...current,
+        rosterStudentIds: JSON.stringify(next.roster),
+        waitlistStudentIds: JSON.stringify(next.waitlist),
+      };
+    });
   };
 
   const toggleRosterStudent = (studentId: string) => {
@@ -791,20 +792,13 @@ export default function RecordsScreen({
     }
     if (waitlistIds.includes(studentId)) removeFromWaitlist(studentId);
 
-    const maxCapacity = fields.capacity?.trim()
-      ? Number(fields.capacity)
-      : undefined;
+    const maxCapacity = parseCapacity(fields.capacity);
     const addStudent = () =>
       setField(
         "rosterStudentIds",
         JSON.stringify([...roster.ids, studentId])
       );
-    if (
-      maxCapacity !== undefined &&
-      Number.isInteger(maxCapacity) &&
-      maxCapacity > 0 &&
-      roster.ids.length >= maxCapacity
-    ) {
+    if (isRosterFull(roster.ids.length, fields.capacity)) {
       const studentName =
         classStudents.find((student) => student.id === studentId)?.fields.name ??
         "this student";
@@ -868,6 +862,8 @@ export default function RecordsScreen({
         onPress: () =>
           void perform(async () => {
             await remove(kind, row.id);
+            const mediaKeys = specs.filter((field) => field.type === "media").map((field) => field.key);
+            await deleteAttachmentFiles(mediaKeys.flatMap((key) => parseAttachments(row.fields[key])));
             if (kind === "classes") {
               try {
                 await cancelBookingReminder(row.fields.classNotificationId);
@@ -890,6 +886,9 @@ export default function RecordsScreen({
     const value = fields[field.key] ?? "";
     const onChange = (nextValue: string) => setField(field.key, nextValue);
 
+    if (field.type === "media") {
+      return <MediaAttachments value={value} onChange={onChange} />;
+    }
     if (field.type === "date") {
       return <DatePicker label={label} value={value} onChange={onChange} />;
     }
@@ -970,118 +969,14 @@ export default function RecordsScreen({
 
       {kind === "classes" && (
         <Card>
-          <View style={styles.calendarHeader}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Previous month"
-              onPress={() => moveClassMonth(-1)}
-              style={[
-                styles.monthButton,
-                { backgroundColor: colors.secondaryButton },
-              ]}
-            >
-              <Text style={[styles.monthButtonText, { color: colors.text }]}>
-                ‹
-              </Text>
-            </TouchableOpacity>
-            <Text style={[styles.monthTitle, { color: colors.text }]}>
-              {classMonth.toLocaleDateString(undefined, {
-                month: "long",
-                year: "numeric",
-              })}
-            </Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Next month"
-              onPress={() => moveClassMonth(1)}
-              style={[
-                styles.monthButton,
-                { backgroundColor: colors.secondaryButton },
-              ]}
-            >
-              <Text style={[styles.monthButtonText, { color: colors.text }]}>
-                ›
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Go to today"
-              onPress={() => chooseClassDate(new Date())}
-              style={styles.todayButton}
-            >
-              <Text style={[styles.todayButtonText, { color: colors.text }]}>
-                Today
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.calendarRow}>
-            {weekdays.map((day) => (
-              <Text
-                key={day}
-                style={[styles.weekday, { color: colors.secondaryText }]}
-              >
-                {day}
-              </Text>
-            ))}
-          </View>
-
-          {Array.from({ length: 6 }, (_, week) => (
-            <View key={week} style={styles.calendarRow}>
-              {calendarDays
-                .slice(week * 7, week * 7 + 7)
-                .map((date, dayIndex) => {
-                  if (!date) {
-                    return <View key={dayIndex} style={styles.dayCell} />;
-                  }
-
-                  const key = dateKey(date);
-                  const isSelected = key === selectedClassDate;
-                  const count = classesPerDay[key] ?? 0;
-                  return (
-                    <TouchableOpacity
-                      key={key}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${key}${
-                        count
-                          ? `, ${count} ${count === 1 ? "class" : "classes"}`
-                          : ""
-                      }`}
-                      accessibilityState={{ selected: isSelected }}
-                      onPress={() => chooseClassDate(date)}
-                      style={[
-                        styles.dayCell,
-                        styles.dayButton,
-                        { backgroundColor: colors.input },
-                        isSelected && { backgroundColor: colors.primary },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.dayText,
-                          { color: isSelected ? "#FFFFFF" : colors.text },
-                          isSelected && styles.selectedDayText,
-                        ]}
-                      >
-                        {date.getDate()}
-                      </Text>
-                      {count > 0 && (
-                        <View
-                          style={[
-                            styles.classDot,
-                            {
-                              backgroundColor: isSelected
-                                ? "#FFFFFF"
-                                : colors.primary,
-                            },
-                          ]}
-                        />
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-            </View>
-          ))}
+          <ClassCalendar
+            month={classMonth}
+            days={calendarDays}
+            classesPerDay={classesPerDay}
+            selectedDate={selectedClassDate}
+            onMoveMonth={moveClassMonth}
+            onChooseDate={chooseClassDate}
+          />
         </Card>
       )}
 
@@ -1365,7 +1260,12 @@ export default function RecordsScreen({
                   ? row.fields.startTime ?? row.fields.time
                   : row.fields[field.key];
               return value ? (
-                field.type === "links" ? (
+                field.type === "media" ? (
+                  <View key={field.key}>
+                    <Label>{field.label}:</Label>
+                    <MediaAttachments value={value} />
+                  </View>
+                ) : field.type === "links" ? (
                   <View key={field.key}>
                     <Label>{field.label}:</Label>
                     <LinkList value={value} />
@@ -1466,66 +1366,5 @@ const styles = StyleSheet.create({
     width: "100%",
     borderTopLeftRadius: 4,
     borderTopRightRadius: 4,
-  },
-  calendarHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  monthTitle: {
-    flex: 1,
-    fontSize: 18,
-    fontWeight: "bold",
-    textAlign: "center",
-  },
-  monthButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthButtonText: {
-    fontSize: 28,
-    lineHeight: 32,
-  },
-  todayButton: {
-    height: 44,
-    justifyContent: "center",
-    paddingHorizontal: 4,
-  },
-  todayButtonText: {
-    fontWeight: "bold",
-  },
-  calendarRow: {
-    flexDirection: "row",
-  },
-  weekday: {
-    flex: 1,
-    paddingVertical: 8,
-    textAlign: "center",
-    fontWeight: "bold",
-  },
-  dayCell: {
-    flex: 1,
-    minHeight: 44,
-    margin: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dayButton: {
-    borderRadius: 8,
-  },
-  dayText: {
-    fontSize: 15,
-  },
-  selectedDayText: {
-    fontWeight: "bold",
-  },
-  classDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    marginTop: 2,
   },
 });

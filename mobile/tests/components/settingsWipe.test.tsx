@@ -6,6 +6,7 @@ import DataSafetyCards from '../../components/settings/DataSafetyCards';
 const mockClear = jest.fn().mockResolvedValue(undefined);
 const mockCancel = jest.fn().mockResolvedValue(undefined);
 const mockDeleteBackups = jest.fn().mockResolvedValue(undefined);
+const mockDeleteMedia = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('../../contexts/ThemeContext', () => ({
   useAppTheme: () => ({ colors: jest.requireActual('../../constants/colours').palettes.dark }),
@@ -24,6 +25,7 @@ jest.mock('../../utils/autoBackup', () => ({
   deleteAutoBackups: () => mockDeleteBackups(),
   readLatestAutoBackup: jest.fn(),
 }));
+jest.mock('../../utils/attachmentFiles', () => ({ deleteAllAttachments: () => mockDeleteMedia() }));
 jest.mock('../../utils/backupRestore', () => ({ previewBackupRestore: jest.fn(), restoreBackup: jest.fn() }));
 jest.mock('../../utils/errorLog', () => ({
   readErrorLog: jest.fn().mockResolvedValue([]),
@@ -48,5 +50,6 @@ describe('Delete all data', () => {
     expect(mockClear).toHaveBeenCalled();
     expect(mockCancel).toHaveBeenCalled();
     expect(mockDeleteBackups).toHaveBeenCalled();
+    expect(mockDeleteMedia).toHaveBeenCalled();
   });
 });

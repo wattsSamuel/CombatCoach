@@ -12,6 +12,7 @@ const specs: Spec[] = [
   { key: "instructions", label: "Instructions", multiline: true },
   { key: "notes", label: "Coaching notes", multiline: true },
   { key: "mediaLinks", label: "Video / photo links (one per line)", multiline: true, type: "links" },
+    { key: "attachments", label: "Photos and videos", type: "media" },
 ];
 
 export default function Screen() {

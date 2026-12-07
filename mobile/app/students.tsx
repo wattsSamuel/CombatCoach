@@ -60,6 +60,11 @@ const specs = [
     "required": false,
     "multiline": true,
     "type": "links" as const
+  },
+  {
+    "key": "attachments",
+    "label": "Photos and videos",
+    "type": "media" as const
   }
 ];
 export default function Screen(){return <RecordsScreen kind="students" title="Students" specs={specs}/>;}
