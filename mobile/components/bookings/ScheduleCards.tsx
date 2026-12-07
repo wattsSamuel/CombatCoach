@@ -12,6 +12,7 @@ type PtProps = {
   onDelete: () => void;
   onAttendance: (attendance: 'Attended' | 'No-show') => void;
   onUndo: () => void;
+  onMessage?: () => void;
 };
 
 export function PtSessionCard({
@@ -22,6 +23,7 @@ export function PtSessionCard({
   onDelete,
   onAttendance,
   onUndo,
+  onMessage,
 }: PtProps) {
   const { fields } = booking;
   const completed = fields.status === 'Completed';
@@ -43,6 +45,7 @@ export function PtSessionCard({
         </View>
       )}
       {completed && <Button title="Undo attendance" secondary disabled={busy} onPress={onUndo} />}
+      {!completed && onMessage && <Button title="Message client" secondary disabled={busy} onPress={onMessage} />}
       <View style={s.row}>
         <Button title="Edit" secondary disabled={busy} onPress={onEdit} />
         <Button title="Delete" secondary disabled={busy} onPress={onDelete} />

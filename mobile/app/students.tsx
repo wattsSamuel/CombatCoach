@@ -34,6 +34,32 @@ const specs = [
     "label": "Progress and feedback",
     "required": false,
     "multiline": true
+  },
+  {
+    "key": "ptCredits",
+    "label": "PT package: sessions purchased",
+    "required": false,
+    "multiline": false,
+    "numeric": true
+  },
+  {
+    "key": "ptPackageStart",
+    "label": "PT package start date",
+    "required": false,
+    "multiline": false,
+    "type": "date" as const
+  },
+  {
+    "key": "ptPaid",
+    "label": "PT package payment",
+    "options": ["Paid", "Unpaid"]
+  },
+  {
+    "key": "mediaLinks",
+    "label": "Technique video / photo links (one per line)",
+    "required": false,
+    "multiline": true,
+    "type": "links" as const
   }
 ];
 export default function Screen(){return <RecordsScreen kind="students" title="Students" specs={specs}/>;}

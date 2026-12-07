@@ -16,7 +16,9 @@ import { nextUpcomingBooking } from "../utils/bookingSchedule";
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
 import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary";
-import { noShowStreaks } from "../utils/coaching";
+import { coachAttention, toDateKey } from "../utils/coaching";
+import { backupIsDue } from "../utils/dates";
+import { shareBackup } from "../utils/exportBackup";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
@@ -44,11 +46,6 @@ type ScheduleItem = {
   completed: boolean;
   route: "/bookings" | "/classes";
 };
-
-function toDateKey(timestamp: number) {
-  const date = new Date(timestamp);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 function formatScheduleDate(date: string) {
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -373,8 +370,13 @@ export default function HomeScreen() {
   const [classes, setClasses] = useState<Entry[]>();
   const [classError, setClassError] = useState("");
   const [students, setStudents] = useState<Entry[]>([]);
+  const [purchases, setPurchases] = useState<Entry[]>([]);
+  const [gradings, setGradings] = useState<Entry[]>([]);
+  const [hasPlans, setHasPlans] = useState(false);
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [coachName, setCoachName] = useState("");
+  const [lastBackupAt, setLastBackupAt] = useState<string>();
+  const [backupBusy, setBackupBusy] = useState(false);
   const [currentTime, setCurrentTime] = useState(Date.now);
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
@@ -413,6 +415,14 @@ export default function HomeScreen() {
       list("students")
         .then((rows) => isActive() && setStudents(rows))
         .catch(() => undefined),
+      Promise.all([list("packages"), list("gradings"), list("class-templates")])
+        .then(([packages, gradingRows, templates]) => {
+          if (!isActive()) return;
+          setPurchases(packages);
+          setGradings(gradingRows);
+          setHasPlans(templates.length > 0);
+        })
+        .catch(() => undefined),
       Promise.all([list("history"), list("drills"), list("padwork")])
         .then(([history, drills, padwork]) => {
           if (!isActive()) return;
@@ -434,6 +444,7 @@ export default function HomeScreen() {
           const profile =
             rows.find((row) => row.id === "timer-defaults") ?? rows[0];
           setCoachName(profile?.fields.coachName?.trim() ?? "");
+          setLastBackupAt(profile?.fields.lastBackupAt);
         })
         .catch(() => undefined),
     ]);
@@ -456,16 +467,40 @@ export default function HomeScreen() {
 
   const followUps = useMemo(
     () =>
-      noShowStreaks(
-        bookings ?? [],
-        students.map((student) => ({
-          id: student.id,
-          name: student.fields.name,
-          inactive: student.fields.status === "Inactive",
-        }))
-      ),
-    [bookings, students]
+      coachAttention(classes ?? [], bookings ?? [], students, toDateKey(new Date().getTime()), {
+        purchases,
+        gradings,
+      }),
+    [classes, bookings, students, purchases, gradings]
   );
+
+  const hasData = (classes?.length ?? 0) + (bookings?.length ?? 0) + students.length > 0;
+  const onboardingSteps: { label: string; icon: IconName; route: "/students" | "/classes" | "/settings" }[] =
+    classes === undefined || bookings === undefined
+      ? []
+      : [
+          ...(students.length === 0
+            ? [{ label: "Add your first student", icon: "person-add-outline" as IconName, route: "/students" as const }]
+            : []),
+          ...(classes.length === 0 && !hasPlans
+            ? [{ label: "Plan your first class", icon: "clipboard-outline" as IconName, route: "/classes" as const }]
+            : []),
+          ...(!coachName
+            ? [{ label: "Set your name and reminders", icon: "settings-outline" as IconName, route: "/settings" as const }]
+            : []),
+        ];
+  const backupDue = hasData && backupIsDue(lastBackupAt, currentTime);
+  const backUpNow = async () => {
+    setBackupBusy(true);
+    try {
+      const saved = await shareBackup();
+      if (saved) setLastBackupAt(saved);
+    } catch (error) {
+      setActionError(String(error));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   const todayBookings = useMemo(() => {
     return (bookings ?? [])
@@ -759,7 +794,7 @@ export default function HomeScreen() {
           {followUps.length > 0 && (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel={`Follow up needed: ${followUps.map((item) => `${item.name}, ${item.streak} no-shows in a row`).join("; ")}`}
+              accessibilityLabel={`Follow up needed: ${followUps.map((item) => `${item.name}, ${item.text}`).join("; ")}`}
               activeOpacity={0.75}
               onPress={() => router.push("/students")}
               style={[styles.recentRow, { backgroundColor: colors.card, borderColor: colors.primary }]}
@@ -768,7 +803,52 @@ export default function HomeScreen() {
               <View style={styles.scheduleText}>
                 <Text style={[styles.recentTitle, { color: colors.text }]}>Follow up needed</Text>
                 <Text style={[styles.metaText, { color: colors.secondaryText }]} numberOfLines={2}>
-                  {followUps.map((item) => `${item.name} (${item.streak} no-shows in a row)`).join(", ")}
+                  {followUps.map((item) => `${item.name} (${item.text})`).join(", ")}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.accentText} />
+            </TouchableOpacity>
+          )}
+
+          {onboardingSteps.length > 0 && (
+            <View
+              accessible
+              accessibilityLabel={`Getting started. Next: ${onboardingSteps[0].label}`}
+              style={[styles.recentRow, { backgroundColor: colors.card, borderColor: colors.primary, flexDirection: "column", alignItems: "stretch" }]}
+            >
+              <Text style={[styles.recentTitle, { color: colors.text }]}>Get started</Text>
+              {onboardingSteps.map((step) => (
+                <TouchableOpacity
+                  key={step.label}
+                  accessibilityRole="button"
+                  accessibilityLabel={step.label}
+                  activeOpacity={0.75}
+                  onPress={() => router.push(step.route)}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}
+                >
+                  <Ionicons name={step.icon} size={20} color={colors.primary} />
+                  <Text style={[styles.metaText, { color: colors.text, flex: 1 }]}>{step.label}</Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.accentText} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {backupDue && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Back up your data"
+              accessibilityState={{ busy: backupBusy, disabled: backupBusy }}
+              disabled={backupBusy}
+              activeOpacity={0.75}
+              onPress={() => void backUpNow()}
+              style={[styles.recentRow, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <Ionicons name="cloud-upload-outline" size={22} color={colors.primary} />
+              <View style={styles.scheduleText}>
+                <Text style={[styles.recentTitle, { color: colors.text }]}>Back up your data</Text>
+                <Text style={[styles.metaText, { color: colors.secondaryText }]} numberOfLines={2}>
+                  {lastBackupAt ? "It has been over a week since your last backup." : "You have not backed up yet."}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.accentText} />

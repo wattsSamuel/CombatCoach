@@ -24,7 +24,11 @@ export function Page({ children }: { children: ReactNode }) {
 
 export function Title({ children }: { children: ReactNode }) {
   const { colors } = useAppTheme();
-  return <Text style={[s.title, { color: colors.text }]}>{children}</Text>;
+  return (
+    <Text accessibilityRole="header" style={[s.title, { color: colors.text }]}>
+      {children}
+    </Text>
+  );
 }
 
 export function Label({ children }: { children: ReactNode }) {

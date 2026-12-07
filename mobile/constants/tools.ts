@@ -12,7 +12,10 @@ export type ToolRoute =
   | "/drills"
   | "/padwork"
   | "/progress"
-  | "/analytics";
+  | "/analytics"
+  | "/packages"
+  | "/gradings"
+  | "/plans";
 
 export type Tool = {
   title: string;
@@ -90,6 +93,24 @@ export const secondaryTools: readonly Tool[] = [
     description: "Record training notes",
     icon: "book-outline",
     route: "/journal",
+  },
+  {
+    title: "PT Packages",
+    description: "Purchases, credits and payments",
+    icon: "card-outline",
+    route: "/packages",
+  },
+  {
+    title: "Gradings",
+    description: "Grades and next grading dates",
+    icon: "medal-outline",
+    route: "/gradings",
+  },
+  {
+    title: "Training Plans",
+    description: "Multi-week plans with steps",
+    icon: "map-outline",
+    route: "/plans",
   },
   {
     title: "Coaches",

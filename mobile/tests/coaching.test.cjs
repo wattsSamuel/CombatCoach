@@ -1,15 +1,24 @@
 const assert = require("node:assert/strict");
 const {
   addDays,
+  attendanceRatePerWeek,
   classAttendanceTotals,
+  coachAttention,
+  lapsedStudents,
+  lowCreditStudents,
   noShowStreaks,
+  packageStudent,
   parseIds,
+  parseLinks,
   ptAttendanceCounts,
+  ptPackageStatus,
   sessionsPerWeek,
+  studentAttendanceTrend,
   studentClassAttendance,
   studentPtAttendance,
   summariseDay,
   topAttendees,
+  unpaidPackages,
   weeklySummaryText,
 } = require("../.test-build/coaching.js");
 
@@ -68,5 +77,105 @@ assert.equal(
     "Most present: Alex (2)",
   ].join("\n")
 );
+
+const pkg = { id: "a", name: "Alex", credits: 3, packageStart: "2025-01-02" };
+assert.deepEqual(ptPackageStatus(history, pkg), { credits: 3, used: 2, remaining: 1 });
+assert.deepEqual(ptPackageStatus(history, { ...pkg, packageStart: undefined }), { credits: 3, used: 3, remaining: 0 });
+assert.equal(ptPackageStatus(history, { id: "a" }), undefined);
+assert.deepEqual(lowCreditStudents(history, [pkg, { id: "b", name: "Bo", credits: 10 }]), [{ id: "a", name: "Alex", remaining: 1 }]);
+assert.deepEqual(lowCreditStudents(history, [{ ...pkg, inactive: true }]), []);
+assert.deepEqual(unpaidPackages([{ ...pkg, unpaid: true }, { id: "b", name: "Bo", unpaid: true }]), [{ id: "a", name: "Alex" }]);
+assert.deepEqual(
+  packageStudent(row("a", { name: "Alex", ptCredits: "5", ptPackageStart: "2025-01-01", ptPaid: "Unpaid" })),
+  { id: "a", name: "Alex", inactive: false, credits: 5, packageStart: "2025-01-01", unpaid: true }
+);
+assert.equal(packageStudent(row("a", { ptCredits: "abc" })).credits, undefined);
+
+const roster = [{ id: "a", name: "Alex" }, { id: "b", name: "Bo" }];
+assert.deepEqual(lapsedStudents(classes, history, roster, "2025-02-10"), [
+  { id: "b", name: "Bo", daysSince: 39 },
+  { id: "a", name: "Alex", daysSince: 31 },
+]);
+assert.deepEqual(lapsedStudents(classes, history, roster, "2025-01-12"), []);
+assert.deepEqual(lapsedStudents(classes, history, [{ id: "z", name: "New" }], "2025-02-10"), []);
+assert.deepEqual(attendanceRatePerWeek(classes, "2025-01-12", 2), [undefined, 67]);
+
+const trending = [...classes, row("c4", { status: "Completed", date: "2025-02-20", rosterStudentIds: '["a"]', attendedStudentIds: "[]" })];
+assert.deepEqual(studentAttendanceTrend(trending, "a", "2025-03-01"), { recent: 0, previous: 100, direction: "down" });
+assert.equal(studentAttendanceTrend(classes, "a", "2025-03-01").direction, undefined);
+
+assert.deepEqual(parseLinks("see https://a.com/x\nand http://b.org nope ftp://c"), ["https://a.com/x", "http://b.org"]);
+
+const attention = coachAttention(
+  classes,
+  history,
+  [
+    row("a", { name: "Alex", ptCredits: "3", ptPaid: "Unpaid" }),
+    row("b", { name: "Bo", status: "Inactive", ptCredits: "1" }),
+  ],
+  "2025-02-10"
+);
+assert.deepEqual(
+  attention.map((item) => item.key),
+  ["noshow-a", "credits-a", "unpaid-a", "lapsed-a"]
+);
+assert.equal(attention[1].text, "PT package used up");
+
+const { buildIcs } = require("../.test-build/ics.js");
+const { monthlyIncome, gradingsDue } = require("../.test-build/coaching.js");
+
+{
+  const s = row("s1", { name: "Sam", ptCredits: "2", ptPackageStart: "2025-02-01" });
+  const buys = [
+    row("p1", { student: "sam", date: "2025-01-15", sessions: "10", amount: "300", paid: "Paid" }),
+    row("p2", { student: "Other", date: "2025-01-16", sessions: "5", amount: "99", paid: "Unpaid" }),
+  ];
+  const pkg = packageStudent(s, buys);
+  assert.equal(pkg.credits, 12);
+  assert.equal(pkg.packageStart, "2025-01-15");
+  assert.equal(pkg.unpaid, false);
+  assert.equal(packageStudent(s, [row("p3", { student: "Sam", sessions: "1", paid: "Unpaid" })]).unpaid, true);
+  assert.equal(packageStudent(row("s2", { name: "Nobody" }), buys).credits, undefined);
+
+  const income = monthlyIncome([...buys, row("p4", { date: "2025-02-03", amount: "50" })], "2025-02-10", 3);
+  assert.deepEqual(income.map((m) => m.month), ["2024-12", "2025-01", "2025-02"]);
+  assert.deepEqual(income.map((m) => m.total), [0, 300, 50]);
+
+  const gradings = [
+    row("g1", { student: "Sam", date: "2025-01-01", grade: "Yellow", nextDue: "2025-02-01" }),
+    row("g2", { student: "Sam", date: "2025-02-05", grade: "Orange", nextDue: "2025-08-01" }),
+  ];
+  assert.equal(gradingsDue(gradings, [{ id: "s1", name: "Sam" }], "2025-03-01").length, 0);
+  assert.equal(gradingsDue(gradings, [{ id: "s1", name: "Sam" }], "2025-09-01")[0].grade, "Orange");
+  const items = coachAttention([], [], [s], "2025-09-01", { gradings });
+  assert.ok(items.some((i) => i.key === "grading-s1"));
+}
+
+{
+  const ics = buildIcs(
+    [{ uid: "a", title: "Pads, boxing", date: "2025-03-01", startTime: "23:30", durationMinutes: 60, description: "x;y" }],
+    new Date("2025-01-01T00:00:00Z")
+  );
+  assert.match(ics, /DTSTART:20250301T233000/);
+  assert.match(ics, /DTEND:20250302T003000/);
+  assert.match(ics, /SUMMARY:Pads\\, boxing/);
+  assert.match(ics, /DESCRIPTION:x\\;y/);
+  assert.ok(ics.startsWith("BEGIN:VCALENDAR") && ics.trimEnd().endsWith("END:VCALENDAR"));
+}
+
+{
+  const { scheduleEvents, ptReminderMessage } = require("../.test-build/ics.js");
+  const events = scheduleEvents(
+    [
+      row("b1", { client: "Sam", date: "2025-03-02", time: "10:00", duration: "45" }),
+      row("b2", { client: "Old", date: "2025-01-01", time: "10:00" }),
+      row("b3", { client: "Done", date: "2025-03-03", time: "10:00", status: "Completed" }),
+    ],
+    [row("c1", { name: "Pads", date: "2025-03-01", startTime: "18:00", endTime: "19:30" })],
+    "2025-03-01"
+  );
+  assert.deepEqual(events.map((e) => [e.uid, e.durationMinutes]), [["c1", 90], ["b1", 45]]);
+  assert.match(ptReminderMessage({ client: "Sam", date: "2025-03-02", time: "10:00" }, "Coach"), /Hi Sam.*2025-03-02 at 10:00.*Coach/);
+}
 
 console.log("coaching tests passed");

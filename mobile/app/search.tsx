@@ -33,6 +33,9 @@ const sources: {
   { kind: "history", group: "Sessions", route: "/history", icon: "time-outline", title: (e) => e.fields.name ?? "Session", subtitle: (e) => `History · ${e.fields.date?.slice(0, 10) ?? ""}` },
   { kind: "drills", group: "Drills", route: "/drills", icon: "library-outline", title: (e) => e.fields.name ?? "Drill", subtitle: (e) => e.fields.category ?? "Drill" },
   { kind: "padwork", group: "Drills", route: "/padwork", icon: "hand-left-outline", title: (e) => e.fields.name ?? "Pad work", subtitle: (e) => e.fields.focus ?? "Pad work" },
+  { kind: "packages", group: "Students", route: "/packages", icon: "card-outline", title: (e) => e.fields.student ?? "Package", subtitle: (e) => `PT package · ${e.fields.sessions ?? "?"} sessions · ${e.fields.date ?? ""}` },
+  { kind: "gradings", group: "Students", route: "/gradings", icon: "medal-outline", title: (e) => e.fields.student ?? "Grading", subtitle: (e) => `Grading · ${e.fields.grade ?? ""}` },
+  { kind: "plans", group: "Sessions", route: "/plans", icon: "map-outline", title: (e) => e.fields.name ?? "Plan", subtitle: (e) => `Plan · ${e.fields.student ?? "No student"}` },
 ];
 
 export default function SearchScreen() {

@@ -1,0 +1,15 @@
+appId: com.srlwatts.mobile
+name: Add a student and find it in search
+---
+# Selectors use on-screen labels; adjust if a label changes.
+- launchApp:
+    clearState: true
+- tapOn: "Students"
+- tapOn: "Name"
+- inputText: "Maestro Student"
+- tapOn: "Save"
+- assertVisible: "Maestro Student"
+- tapOn: "Home"
+- tapOn: "Search"
+- inputText: "Maestro"
+- assertVisible: "Maestro Student"

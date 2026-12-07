@@ -9,6 +9,7 @@ const specs = [
   {
     "key": "date",
     "label": "Date",
+    "type": "date" as const,
     "required": true,
     "multiline": false
   },
@@ -21,6 +22,24 @@ const specs = [
   {
     "key": "attendance",
     "label": "Attendees",
+    "required": false,
+    "multiline": true
+  },
+  {
+    "key": "warmup",
+    "label": "Warm-up",
+    "required": false,
+    "multiline": true
+  },
+  {
+    "key": "drills",
+    "label": "Drills and combinations taught",
+    "required": false,
+    "multiline": true
+  },
+  {
+    "key": "sparring",
+    "label": "Sparring and cool-down",
     "required": false,
     "multiline": true
   },

@@ -2,6 +2,17 @@ import { getDatabase } from '../database/database';
 import { Combo } from './comboRepository';
 import { Entry, Kind } from './records';
 
+// Permanently removes every local record, combo and draft.
+export async function clearAllData() {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM coach_records');
+    await db.runAsync('DELETE FROM combos');
+    await db.runAsync('DELETE FROM sessions');
+    await db.runAsync('DELETE FROM combo_builder_drafts');
+  });
+}
+
 export async function mergeBackupData(
   combos: Combo[],
   records: Array<{ kind: Kind; entry: Entry }>
