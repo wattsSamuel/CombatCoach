@@ -23,6 +23,7 @@ import { useAppTheme } from "../contexts/ThemeContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
 import ToolGrid from "../components/ToolGrid";
+import { addDays } from "../utils/coaching";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -381,6 +382,7 @@ export default function HomeScreen() {
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
   const [attendanceOpenId, setAttendanceOpenId] = useState("");
+  const [coachViewMode, setCoachViewMode] = useState(true);
   const now = new Date(currentTime);
   const today = toDateKey(currentTime);
 
@@ -502,21 +504,34 @@ export default function HomeScreen() {
     }
   };
 
+  const weekEnd = useMemo(() => addDays(today, 7), [today]);
+
   const todayBookings = useMemo(() => {
     return (bookings ?? [])
-      .filter((booking) => booking.fields.date === today)
+      .filter((booking) => {
+        if (booking.fields.date !== today) return false;
+        if (coachViewMode && coachName && booking.fields.coach) {
+          return booking.fields.coach.toLowerCase() === coachName.toLowerCase();
+        }
+        return true;
+      })
       .sort((left, right) =>
         (left.fields.time ?? "").localeCompare(right.fields.time ?? "")
       );
-  }, [bookings, today]);
+  }, [bookings, today, coachViewMode, coachName]);
 
   const nextBooking = useMemo(
-    () =>
-      nextUpcomingBooking(
-        (bookings ?? []).filter((booking) => booking.fields.status !== "Completed"),
-        currentTime
-      ),
-    [bookings, currentTime]
+    () => {
+      const filtered = (bookings ?? []).filter((booking) => {
+        if (booking.fields.status === "Completed") return false;
+        if (coachViewMode && coachName && booking.fields.coach) {
+          return booking.fields.coach.toLowerCase() === coachName.toLowerCase();
+        }
+        return true;
+      });
+      return nextUpcomingBooking(filtered, currentTime);
+    },
+    [bookings, currentTime, coachViewMode, coachName]
   );
 
   const relevantClasses = useMemo(() => {
@@ -524,12 +539,20 @@ export default function HomeScreen() {
       .filter((classEntry) => {
         const date = classEntry.fields.date ?? "";
         if (!isValidDate(date) || date < today) return false;
-        return classEntry.fields.status !== "Completed" || date === today;
+        if (date > weekEnd) return false;
+        if (classEntry.fields.status !== "Completed" && date === today) return true;
+        return classEntry.fields.status !== "Completed" && date !== today;
+      })
+      .filter((classEntry) => {
+        if (coachViewMode && coachName && classEntry.fields.coach) {
+          return classEntry.fields.coach.toLowerCase() === coachName.toLowerCase();
+        }
+        return true;
       })
       .sort((left, right) =>
         (left.fields.date ?? "").localeCompare(right.fields.date ?? "")
       );
-  }, [classes, today]);
+  }, [classes, today, weekEnd, coachViewMode, coachName]);
 
   const scheduleItems = useMemo(() => {
     const items: ScheduleItem[] = [];
@@ -576,7 +599,7 @@ export default function HomeScreen() {
   }, [todayBookings, nextBooking, relevantClasses]);
 
   const todayItems = scheduleItems.filter((item) => item.date === today);
-  const upcomingItems = scheduleItems.filter((item) => item.date !== today);
+  const upcomingItems = scheduleItems.filter((item) => item.date !== today && item.date <= weekEnd);
   const todayPtCount = todayItems.filter((item) => item.type === "PT").length;
   const scheduleLoading =
     (bookings === undefined && !bookingError) ||
@@ -711,6 +734,25 @@ export default function HomeScreen() {
           <View style={styles.headerButtons}>
             <TouchableOpacity
               accessibilityRole="button"
+              accessibilityLabel={coachViewMode ? "Switch to all data view" : "Switch to coach view"}
+              onPress={() => setCoachViewMode(!coachViewMode)}
+              activeOpacity={0.75}
+              style={[
+                styles.settingsButton,
+                { 
+                  backgroundColor: coachViewMode ? colors.primary : colors.card,
+                  borderColor: coachViewMode ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Ionicons 
+                name={coachViewMode ? "person-outline" : "people-outline"} 
+                size={22} 
+                color={coachViewMode ? "#FFFFFF" : colors.text} 
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
               accessibilityLabel="Search"
               onPress={() => router.push("/search")}
               activeOpacity={0.75}
@@ -762,7 +804,23 @@ export default function HomeScreen() {
         <View style={styles.sectionHeader}>
           <View>
             <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>PLAN AHEAD</Text>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Your schedule</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Your schedule</Text>
+              {coachViewMode && (
+                <View
+                  style={{
+                    backgroundColor: colors.primary,
+                    paddingHorizontal: 8,
+                    paddingVertical: 4,
+                    borderRadius: 6,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: "600", color: "#FFFFFF" }}>
+                    COACH VIEW
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
           <TouchableOpacity
             accessibilityRole="button"
