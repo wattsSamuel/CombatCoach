@@ -52,7 +52,7 @@ function createClass(
 }
 
 describe("Coach View Filtering Logic", () => {
-  const today = toDateKey(new Date());
+  const today = toDateKey(Date.now());
   const nextDay = addDays(today, 1);
   const threeWeeksOut = addDays(today, 21);
   const coachName = "John Smith";
@@ -278,12 +278,13 @@ describe("Coach View Filtering Logic", () => {
         createBooking("b2", today, "10:00", "Jane Doe"),
       ];
 
-      const filtered = bookings.filter((booking) => {
-        if (emptyCoachName && booking.fields.coach) {
-          return booking.fields.coach.toLowerCase() === emptyCoachName.toLowerCase();
+      const filterByCoachName = (booking: Entry, name: string) => {
+        if (name && booking.fields.coach) {
+          return booking.fields.coach.toLowerCase() === name.toLowerCase();
         }
         return true;
-      });
+      };
+      const filtered = bookings.filter((booking) => filterByCoachName(booking, emptyCoachName));
 
       expect(filtered).toHaveLength(2);
     });
