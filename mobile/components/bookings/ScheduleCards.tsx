@@ -67,7 +67,11 @@ export function ClassScheduleCard({ classEntry }: { classEntry: Entry }) {
       {fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.duration ? <Label>{fields.duration} minutes</Label> : null}
       <Label>Status: {fields.status || 'Planned'}</Label>
-      <Button title="View class planner" secondary onPress={() => router.push('/classes')} />
+      <Button
+        title="Edit class"
+        secondary
+        onPress={() => router.push({ pathname: '/classes', params: { id: classEntry.id } })}
+      />
     </Card>
   );
 }

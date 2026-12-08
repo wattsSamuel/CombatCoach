@@ -193,6 +193,7 @@ function ScheduleCard({
     : `${formatScheduleDate(item.date)} · ${timeLabel}`;
   const attended = readIds(item.entry.fields.attendedStudentIds);
   const canComplete = item.date <= today && !item.completed;
+  const openEditor = () => router.push({ pathname: item.route, params: { id: item.entry.id } });
 
   return (
     <View
@@ -209,7 +210,8 @@ function ScheduleCard({
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={`${item.type}: ${item.title}, ${dateLabel}`}
-        onPress={() => router.push(item.route)}
+        accessibilityHint="Opens the session editor."
+        onPress={openEditor}
         activeOpacity={0.75}
         style={styles.scheduleHeader}
       >
@@ -319,10 +321,16 @@ function ScheduleCard({
           />
         )}
         <ActionChip
+          icon="create-outline"
+          label="Edit"
+          colors={colors}
+          onPress={openEditor}
+        />
+        <ActionChip
           icon="document-text-outline"
           label="Notes"
           colors={colors}
-          onPress={() => router.push(item.route)}
+          onPress={openEditor}
         />
         <ActionChip
           icon="person-circle-outline"
