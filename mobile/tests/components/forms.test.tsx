@@ -9,9 +9,11 @@ import PackagesScreen from '../../app/packages';
 import ClassesScreen from '../../app/classes';
 import BookingsScreen from '../../app/bookings';
 import { list, save, saveMany } from '../../repositories/records';
+import { cancelBookingReminder, scheduleClassReminder } from '../../utils/bookingReminders';
 import { toDateKey } from '../../utils/dates';
 
 const mockNavigate = jest.fn();
+let mockSearchParams: { id?: string } = {};
 
 jest.mock('../../contexts/ThemeContext', () => ({
   useAppTheme: () => ({ colors: jest.requireActual('../../constants/colours').palettes.dark }),
@@ -21,9 +23,128 @@ jest.mock('expo-router', () => {
   return {
     router: { navigate: (route: string) => mockNavigate(route), push: jest.fn() },
     usePathname: () => '/drills',
-    useLocalSearchParams: () => ({}),
+    useLocalSearchParams: () => mockSearchParams,
     useFocusEffect: (callback: () => void) => useEffect(callback, [callback]),
   };
+});
+
+describe('appointment updates', () => {
+  const today = toDateKey(new Date());
+  const nextDayOfMonth = new Date().getDate() === 1 ? 2 : 1;
+  const updatedDate = toDateKey(new Date(new Date().getFullYear(), new Date().getMonth(), nextDayOfMonth));
+  const classEntry = {
+    id: 'class-1', createdAt: '', fields: {
+      name: 'Boxing', date: today, startTime: '09:00', endTime: '10:00',
+      rosterStudentIds: '["student-1"]', seriesId: 'series-1', seriesIndex: '1', seriesCount: '4',
+    },
+  };
+  const booking = {
+    id: 'booking-1', createdAt: '', fields: {
+      client: 'Alex', coach: 'Taylor', date: today, time: '11:00', duration: '60',
+      seriesId: 'series-2', seriesIndex: '2', seriesCount: '4', customDetail: 'keep',
+    },
+  };
+
+  beforeEach(() => {
+    mockSearchParams = {};
+    jest.mocked(save).mockClear();
+    jest.mocked(saveMany).mockClear();
+    jest.mocked(cancelBookingReminder).mockClear();
+    jest.mocked(scheduleClassReminder).mockReset();
+    jest.mocked(list).mockImplementation(async (kind) =>
+      kind === 'classes' ? [classEntry] : kind === 'bookings' ? [booking] : []
+    );
+  });
+  afterEach(() => {
+    mockSearchParams = {};
+    jest.mocked(list).mockResolvedValue([]);
+  });
+
+  it('updates the selected class in place and preserves its roster and series', async () => {
+    await render(<ClassesScreen />);
+    await fireEvent.press(await screen.findByText('Edit'));
+    expect(screen.getByText('Edit record')).toBeTruthy();
+    expect(screen.getByText('This updates only this occurrence in the weekly series.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Class name *'), 'Updated boxing');
+    await fireEvent.press(screen.getByLabelText(/^Planned date \*: /));
+    await fireEvent.press(screen.getByLabelText(`Day ${String(nextDayOfMonth).padStart(2, '0')}`));
+    await fireEvent.press(screen.getByText('Set'));
+    await fireEvent.press(screen.getByText('Update'));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(
+      'classes',
+      expect.objectContaining({
+        name: 'Updated boxing', date: updatedDate, rosterStudentIds: '["student-1"]',
+        seriesId: 'series-1', seriesIndex: '1', seriesCount: '4',
+      }),
+      'class-1'
+    ));
+    expect(saveMany).not.toHaveBeenCalled();
+    expect(await screen.findByText('Class updated.')).toBeTruthy();
+  });
+
+  it('opens the requested class directly for editing', async () => {
+    mockSearchParams = { id: 'class-1' };
+    await render(<ClassesScreen />);
+    expect(await screen.findByText('Edit record')).toBeTruthy();
+    expect(screen.getByDisplayValue('Boxing')).toBeTruthy();
+    expect(screen.getByText('Update')).toBeTruthy();
+  });
+
+  it('opens the requested PT booking directly for editing', async () => {
+    mockSearchParams = { id: 'booking-1' };
+    await render(<BookingsScreen />);
+    expect(await screen.findByText('Edit PT booking')).toBeTruthy();
+    expect(screen.getByDisplayValue('Alex')).toBeTruthy();
+    expect(screen.getByText('Update booking')).toBeTruthy();
+  });
+
+  it('rejects class edits that overlap another appointment', async () => {
+    jest.mocked(list).mockImplementation(async (kind) =>
+      kind === 'classes'
+        ? [classEntry, { ...classEntry, id: 'class-2', fields: { ...classEntry.fields, name: 'Other class' } }]
+        : kind === 'bookings' ? [booking] : []
+    );
+    await render(<ClassesScreen />);
+    await fireEvent.press((await screen.findAllByText('Edit'))[0]);
+    await fireEvent.press(screen.getByText('Update'));
+    expect(screen.getByText(/This class overlaps Other class/)).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('removes the old class reminder ID when a replacement is not scheduled', async () => {
+    const withReminder = {
+      ...classEntry,
+      fields: { ...classEntry.fields, classReminderEnabled: 'true', classReminderMinutes: '60', classNotificationId: 'old-reminder' },
+    };
+    jest.mocked(list).mockImplementation(async (kind) =>
+      kind === 'classes' ? [withReminder] : kind === 'bookings' ? [booking] : []
+    );
+    jest.mocked(scheduleClassReminder).mockResolvedValue(undefined);
+    await render(<ClassesScreen />);
+    await fireEvent.press(await screen.findByText('Edit'));
+    await fireEvent.press(screen.getByText('Update'));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(
+      'classes', expect.not.objectContaining({ classNotificationId: expect.anything() }), 'class-1'
+    ));
+    await waitFor(() => expect(cancelBookingReminder).toHaveBeenCalledWith('old-reminder'));
+  });
+
+  it('reschedules a PT booking without creating a duplicate', async () => {
+    await render(<BookingsScreen />);
+    await fireEvent.press(await screen.findByText('Edit'));
+    await fireEvent.press(screen.getByLabelText(/^Session date: /));
+    await fireEvent.press(screen.getByLabelText(`Day ${String(nextDayOfMonth).padStart(2, '0')}`));
+    await fireEvent.press(screen.getByText('Set'));
+    await fireEvent.changeText(screen.getByLabelText('Duration (minutes)'), '75');
+    await fireEvent.press(screen.getByText('Update booking'));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(
+      'bookings',
+      expect.objectContaining({ date: updatedDate, duration: '75', coach: 'Taylor', seriesId: 'series-2', customDetail: 'keep' }),
+      'booking-1'
+    ));
+    expect(saveMany).not.toHaveBeenCalled();
+    expect(await screen.findByText('PT booking updated.')).toBeTruthy();
+  });
 });
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),

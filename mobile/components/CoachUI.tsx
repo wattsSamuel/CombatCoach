@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ComponentRef, ReactNode, Ref } from "react";
 import {
   ScrollView,
   Text,
@@ -10,10 +10,11 @@ import {
 
 import { useAppTheme } from "../contexts/ThemeContext";
 
-export function Page({ children }: { children: ReactNode }) {
+export function Page({ children, scrollRef }: { children: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>> }) {
   const { colors } = useAppTheme();
   return (
     <ScrollView
+      ref={scrollRef}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[s.page, { backgroundColor: colors.background }]}
     >

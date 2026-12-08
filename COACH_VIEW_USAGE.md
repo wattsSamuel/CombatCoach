@@ -95,6 +95,9 @@ Both views are limited to show only events within the next 7 days:
 ### Today's Schedule
 If there are sessions scheduled for today, they appear at the top in a "TODAY" section, followed by upcoming days.
 
+### Updating an appointment
+Tap a home schedule card or its **Edit** button, or select a date in the schedule and tap **Edit** on a PT session or **Edit class** on a class. Change the details and choose **Update**. Editing a weekly series changes only the selected occurrence.
+
 ## Technical Requirements for Coach View to Work
 
 1. **Coach Name Set**: Go to Settings and enter your name

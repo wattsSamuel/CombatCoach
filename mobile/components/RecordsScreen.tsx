@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Text, View, StyleSheet } from "react-native";
+import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, ScrollView, Text, View, StyleSheet } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 
 import { Button, Card, Field, Label, Page, Title, s } from "./CoachUI";
@@ -155,6 +155,8 @@ export default function RecordsScreen({
   const [statusWarning, setStatusWarning] = useState(false);
   const [selectedClassDate, setSelectedClassDate] = useState(today);
   const [classMonth, setClassMonth] = useState(() => monthStart(new Date()));
+  const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const formOffset = useRef(0);
 
   const refresh = useCallback(async () => {
     setRecordsLoaded(false);
@@ -603,6 +605,9 @@ export default function RecordsScreen({
         const newReminderIds: string[] = [];
         let reminderWarning = "";
 
+        for (const entry of entries) {
+          delete entry.fields.classNotificationId;
+        }
         if (savedFields.classReminderEnabled === "true") {
           const reminderMinutes = Number(savedFields.classReminderMinutes ?? "60");
           for (const entry of entries) {
@@ -644,12 +649,6 @@ export default function RecordsScreen({
             }
           }
         }
-        if (savedFields.classReminderEnabled !== "true") {
-          for (const entry of entries) {
-            delete entry.fields.classNotificationId;
-          }
-        }
-
         try {
           if (entries.length > 1) {
             await saveMany("classes", entries);
@@ -684,7 +683,7 @@ export default function RecordsScreen({
         const feedback = [
           entries.length > 1
             ? `Saved ${entries.length} weekly class occurrences.`
-            : "",
+            : editing ? "Class updated." : "",
           reminderWarning,
         ]
           .filter(Boolean)
@@ -824,6 +823,9 @@ export default function RecordsScreen({
           ? { ...row.fields, date: normaliseDateKey(row.fields.date) ?? row.fields.date ?? "" }
           : row.fields;
     setFields(editFields);
+    setEditing(row.id);
+    setError("");
+    setStatusMessage("");
     setRepeatWeekly(false);
     setRepeatCount("4");
     setSelectedTemplateId("");
@@ -835,6 +837,7 @@ export default function RecordsScreen({
         setClassMonth(monthStart(date));
       }
     }
+    requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
   };
 
   const openedRecordId = useRef("");
@@ -949,7 +952,7 @@ export default function RecordsScreen({
   };
 
   return (
-    <Page>
+    <Page scrollRef={pageRef}>
       <Title>{title}</Title>
 
       {kind === "classes" && (
@@ -1015,6 +1018,7 @@ export default function RecordsScreen({
         </Card>
       )}
 
+      <View onLayout={(event) => { formOffset.current = event.nativeEvent.layout.y; }}>
       <Card>
         <Label>{editing ? "Edit record" : "New record"}</Label>
         {kind === "classes" && (
@@ -1162,6 +1166,9 @@ export default function RecordsScreen({
                 )}
               </View>
             )}
+            {editing && fields.seriesId && (
+              <Label>This updates only this occurrence in the weekly series.</Label>
+            )}
             <Button
               title={
                 fields.classReminderEnabled === "true"
@@ -1200,6 +1207,7 @@ export default function RecordsScreen({
           <Button title="Cancel" secondary onPress={reset} />
         )}
       </Card>
+      </View>
 
       {error !== "" && (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: colors.accentText }}>

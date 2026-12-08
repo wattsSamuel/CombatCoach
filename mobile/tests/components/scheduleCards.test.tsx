@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
 
 import { ClassScheduleCard, PtSessionCard } from '../../components/bookings/ScheduleCards';
 import MonthCalendar from '../../components/bookings/MonthCalendar';
@@ -68,6 +69,16 @@ describe('ClassScheduleCard', () => {
 
     expect(screen.getByText(/CLASS · Pads/)).toBeTruthy();
     expect(screen.getByText('Status: Planned')).toBeTruthy();
+  });
+
+  it('opens the selected class in the editor', async () => {
+    await render(
+      <ClassScheduleCard
+        classEntry={{ id: 'class-1', createdAt: '', fields: { name: 'Pads' } }}
+      />
+    );
+    await fireEvent.press(screen.getByText('Edit class'));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/classes', params: { id: 'class-1' } });
   });
 });
 
