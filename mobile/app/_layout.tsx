@@ -5,6 +5,8 @@ import BottomNav from "../components/BottomNav";
 import QuickAdd from "../components/QuickAdd";
 import * as Notifications from "expo-notifications";
 import { ThemeProvider, useAppTheme } from "../contexts/ThemeContext";
+import { CoachViewProvider, useCoachView } from "../contexts/CoachViewContext";
+import ViewSwitcher from "../components/ViewSwitcher";
 import ErrorBoundary from "../components/ErrorBoundary";
 import AppLockGate from "../components/AppLockGate";
 import { installGlobalHandlers, logError } from "../utils/errorLog";
@@ -23,6 +25,7 @@ if (Platform.OS !== "web") {
 
 function RootStack() {
   const { colors } = useAppTheme();
+  const { coachViewMode } = useCoachView();
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -91,7 +94,6 @@ function RootStack() {
       />
       <Stack.Screen name="journal" options={{title:"Training Journal"}} />
       <Stack.Screen name="history" options={{title:"Session History"}} />
-      <Stack.Screen name="coaches" options={{title:"Coaches"}} />
       <Stack.Screen name="settings" options={{title:"Settings"}} />
       <Stack.Screen name="training" options={{title:"Training"}} />
       <Stack.Screen name="drills" options={{title:"Drill Library"}} />
@@ -100,9 +102,13 @@ function RootStack() {
       <Stack.Screen name="analytics" options={{title:"Analytics"}} />
       <Stack.Screen name="search" options={{title:"Search"}} />
       <Stack.Screen name="packages" options={{title:"PT Packages"}} />
-      <Stack.Screen name="gradings" options={{title:"Gradings"}} />
       <Stack.Screen name="plans" options={{title:"Training Plans"}} />
+      <Stack.Protected guard={coachViewMode}>
+        <Stack.Screen name="coaches" options={{title:"Coaches"}} />
+        <Stack.Screen name="gradings" options={{title:"Gradings"}} />
+      </Stack.Protected>
     </Stack>
+    <ViewSwitcher />
     <BottomNav />
     <QuickAdd />
     </View>
@@ -118,9 +124,11 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
-        <AppLockGate>
-          <RootStack />
-        </AppLockGate>
+        <CoachViewProvider>
+          <AppLockGate>
+            <RootStack />
+          </AppLockGate>
+        </CoachViewProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

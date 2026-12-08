@@ -5,7 +5,10 @@ import BottomNav from '../../components/BottomNav';
 import LinkList from '../../components/LinkList';
 import { ClockTimePicker, DatePicker } from '../../components/TimePickers';
 import JournalScreen from '../../app/journal';
-import { save } from '../../repositories/records';
+import PackagesScreen from '../../app/packages';
+import ClassesScreen from '../../app/classes';
+import BookingsScreen from '../../app/bookings';
+import { list, save, saveMany } from '../../repositories/records';
 import { toDateKey } from '../../utils/dates';
 
 const mockNavigate = jest.fn();
@@ -28,7 +31,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('../../repositories/records', () => ({
   list: jest.fn().mockResolvedValue([]),
   save: jest.fn().mockResolvedValue('id'),
-  saveMany: jest.fn(),
+  saveMany: jest.fn().mockResolvedValue(undefined),
   remove: jest.fn(),
   completeClass: jest.fn(),
 }));
@@ -36,6 +39,7 @@ jest.mock('../../repositories/comboRepository', () => ({ getCombos: jest.fn().mo
 jest.mock('../../utils/bookingReminders', () => ({
   cancelBookingReminder: jest.fn(),
   scheduleClassReminder: jest.fn(),
+  scheduleOneHourReminder: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../../utils/dailySummary', () => ({ refreshDailySummaries: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
@@ -103,5 +107,76 @@ describe('Training journal form', () => {
       expect.objectContaining({ name: 'Pad session', date: toDateKey(new Date()) }),
       undefined
     );
+  });
+
+  describe('student and coach selection', () => {
+    const student = { id: 's1', createdAt: '', fields: { name: 'Alex' } };
+    const coach = { id: 'c1', createdAt: '', fields: { name: 'Taylor' } };
+
+    beforeEach(() => {
+      jest.mocked(list).mockImplementation(async (kind) =>
+        kind === 'students' ? [student] : kind === 'coaches' ? [coach] : []
+      );
+      jest.mocked(save).mockClear();
+      jest.mocked(saveMany).mockClear();
+    });
+
+    afterEach(() => jest.mocked(list).mockResolvedValue([]));
+
+    it('loads and saves a selected student in a PT package', async () => {
+      await render(<PackagesScreen />);
+      await waitFor(() => expect(list).toHaveBeenCalledWith('students'));
+      await fireEvent.press(await screen.findByLabelText('Student *: Choose a student'));
+      await fireEvent.press(screen.getByText('Alex'));
+      await fireEvent.changeText(screen.getByLabelText('Sessions purchased *'), '5');
+      await fireEvent.press(screen.getByText('Save'));
+      await waitFor(() => expect(save).toHaveBeenCalledWith(
+        'packages', expect.objectContaining({ student: 'Alex', sessions: '5' }), undefined
+      ));
+    });
+
+    it('reports an error when students cannot be loaded', async () => {
+      jest.mocked(list).mockImplementation(async (kind) => {
+        if (kind === 'students') throw new Error('database unavailable');
+        return [];
+      });
+      await render(<PackagesScreen />);
+      expect(await screen.findByText(/Students unavailable:.*database unavailable/)).toBeTruthy();
+    });
+
+    it('shows saved coaches in the class planner dropdown', async () => {
+      await render(<ClassesScreen />);
+      await waitFor(() => expect(list).toHaveBeenCalledWith('coaches'));
+      await fireEvent.press(await screen.findByLabelText('Coach (optional): No coach selected'));
+      await fireEvent.press(screen.getByText('Taylor'));
+      expect(screen.getByLabelText('Coach (optional): Taylor')).toBeTruthy();
+    });
+
+    it('saves a selected coach on a PT booking', async () => {
+      await render(<BookingsScreen />);
+      await waitFor(() => expect(list).toHaveBeenCalledWith('coaches'));
+      await fireEvent.press(await screen.findByLabelText('Coach (optional): No coach selected'));
+      await fireEvent.press(screen.getByText('Taylor'));
+      await fireEvent.changeText(screen.getByLabelText('Client name (or enter a new client)'), 'Alex');
+      await fireEvent.press(screen.getByText('Book session'));
+      await waitFor(() => expect(saveMany).toHaveBeenCalledWith(
+        'bookings', [expect.objectContaining({ fields: expect.objectContaining({ client: 'Alex', coach: 'Taylor' }) })]
+      ));
+    });
+
+    it('preserves a previously assigned coach when editing a booking', async () => {
+      jest.mocked(list).mockImplementation(async (kind) =>
+        kind === 'bookings'
+          ? [{ id: 'b1', createdAt: '', fields: { client: 'Alex', coach: 'Former coach', date: toDateKey(new Date()), time: '09:00', duration: '60' } }]
+          : kind === 'students' ? [student] : kind === 'coaches' ? [coach] : []
+      );
+      await render(<BookingsScreen />);
+      await fireEvent.press(await screen.findByText('Edit'));
+      expect(await screen.findByLabelText('Coach (optional): Former coach (no longer available)')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Update booking'));
+      await waitFor(() => expect(save).toHaveBeenCalledWith(
+        'bookings', expect.objectContaining({ coach: 'Former coach' }), 'b1'
+      ));
+    });
   });
 });

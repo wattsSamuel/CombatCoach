@@ -8,19 +8,19 @@ The CombatCoach app now features two viewing modes to help you manage your sched
 
 ## Accessing the View Toggle
 
-The view toggle button is located in the top-right header of the home screen, next to the Search and Settings buttons.
+The view switcher is above the bottom navigation bar. It shows the active view and is available across screens.
 
 ### Visual Indicators
 
 #### Coach View (Active)
-- **Button Color:** Primary color (highlighted)
 - **Icon:** Single person icon 👤
-- **Label:** "COACH VIEW" badge appears next to "Your schedule"
+- **Label:** "Coach View"
 
 #### All Data View (Active)
-- **Button Color:** Neutral/gray (default card color)
 - **Icon:** Multiple people icon 👥
-- **Label:** No badge displayed
+- **Label:** "All Data View"
+
+Coaches and Gradings are available only in Coach View. Switching to All Data View while on either screen returns you to an available screen. This is a navigation preference, not an access-control feature.
 
 ## How Coach View Works
 
@@ -36,14 +36,14 @@ When you're in **Coach View**, the app shows only:
 
 Regardless of view mode:
 - Students list is always complete
-- All tools and features work normally
+- Other tools and features remain available
 - The 7-day time limit applies to both views
 - Full-schedule pages (when you tap "View full schedule") show all data
 
 ## Switching Between Views
 
-1. Look at the top-right corner of the home screen
-2. Tap the view toggle button (shows 👤 for Coach View, 👥 for All Data View)
+1. Look above the bottom navigation bar
+2. Tap "Switch view"
 3. The view instantly switches and updates the displayed schedule
 
 **Example Flow:**
@@ -82,8 +82,8 @@ Switch to **All Data View** when you need to:
 ### Coach Name Matching
 - Your "Coach Name" in Settings must match the name entered in the class/booking "Coach" field
 - Matching is **case-insensitive** (e.g., "John Smith" matches "john smith")
-- Empty Coach field in a booking/class will show in **All Data View** but not in Coach View
-- You can enter a coach name when creating or editing classes/bookings
+- If the Coach field or your Settings name is empty, the current schedule filter does not exclude that item
+- Choose a saved coach when creating or editing classes or PT bookings
 
 ### 7-Day Window
 Both views are limited to show only events within the next 7 days:
@@ -140,8 +140,8 @@ If there are sessions scheduled for today, they appear at the top in a "TODAY" s
 | Shows Other Coaches' Items | ❌ No | ✅ Yes |
 | Time Window | 7 days | 7 days |
 | View Toggle Icon | 👤 | 👥 |
-| View Toggle Color | Primary (Highlighted) | Neutral (Gray) |
-| "COACH VIEW" Badge | ✅ Visible | ❌ Hidden |
+| Active view label | Coach View | All Data View |
+| Coaches and Gradings | ✅ Available | ❌ Hidden |
 
 ---
 

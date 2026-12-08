@@ -7,6 +7,7 @@ import { Button, Card, Field, Label, Page, Title } from '../components/CoachUI';
 import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar';
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, OptionPicker } from '../components/TimePickers';
+import CoachPicker from '../components/CoachPicker';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { Entry, Fields, list, remove, save, saveMany, settings } from '../repositories/records';
 import { cancelBookingReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
@@ -48,6 +49,8 @@ export default function Bookings() {
   const [bookingsLoaded, setBookingsLoaded] = useState(false);
   const [classes, setClasses] = useState<Entry[]>([]);
   const [students, setStudents] = useState<Entry[]>([]);
+  const [coaches, setCoaches] = useState<Entry[]>([]);
+  const [coachError, setCoachError] = useState('');
   const [classesLoaded, setClassesLoaded] = useState(false);
   const [selectedDate, setSelectedDate] = useState(today);
   const [month, setMonth] = useState(() => monthStart(new Date()));
@@ -72,6 +75,13 @@ export default function Bookings() {
       setBookingsLoaded(true);
     } catch (e) {
       setError(String(e));
+    }
+    try {
+      setCoaches(await list('coaches'));
+      setCoachError('');
+    } catch (e) {
+      setCoaches([]);
+      setCoachError(String(e));
     }
     try {
       setClasses(await list('classes'));
@@ -221,6 +231,7 @@ export default function Bookings() {
         time,
         duration: String(duration),
         notes: fields.notes?.trim() ?? '',
+        ...(fields.coach ? { coach: fields.coach } : {}),
         ...(fields.clientId ? { clientId: fields.clientId } : {}),
         ...(editing && fields.status ? { status: fields.status } : {}),
         ...(editing && fields.attendance ? { attendance: fields.attendance } : {}),
@@ -504,6 +515,12 @@ export default function Bookings() {
               clientId: client?.id ?? '',
             }));
           }}
+        />
+        <CoachPicker
+          coaches={coaches}
+          error={coachError}
+          value={fields.coach ?? ''}
+          onChange={coach => setFields(current => ({ ...current, coach }))}
         />
         <Label>Session date: {fields.date}</Label>
         <Label>Choose the date from the calendar above.</Label>

@@ -2,7 +2,8 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 
-import { Tool } from "../constants/tools";
+import { isCoachOnlyRoute, Tool } from "../constants/tools";
+import { useCoachView } from "../contexts/CoachViewContext";
 import { useAppTheme } from "../contexts/ThemeContext";
 
 export default function ToolGrid({
@@ -13,8 +14,10 @@ export default function ToolGrid({
   compact?: boolean;
 }) {
   const { colors } = useAppTheme();
-  const rows = Array.from({ length: Math.ceil(tools.length / 2) }, (_, row) =>
-    tools.slice(row * 2, row * 2 + 2)
+  const { coachViewMode } = useCoachView();
+  const visibleTools = tools.filter((tool) => coachViewMode || !isCoachOnlyRoute(tool.route));
+  const rows = Array.from({ length: Math.ceil(visibleTools.length / 2) }, (_, row) =>
+    visibleTools.slice(row * 2, row * 2 + 2)
   );
 
   return (

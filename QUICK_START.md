@@ -19,14 +19,15 @@ One click away when you need it
 ## 🚀 How to Use
 
 ### Toggle Between Views
-1. Look at top-right corner of home screen
-2. See a button with a person icon (👤) or people icon (👥)
-3. Tap to switch views
+1. Look above the bottom navigation bar
+2. See the current view name and its person icon (👤) or people icon (👥)
+3. Tap "Switch view"
 4. Schedule updates instantly
 
 ### Visual Indicators
-- **Coach View Active**: Button is highlighted (blue), shows "COACH VIEW" badge
-- **All Data View Active**: Button is neutral (gray), no badge
+- **Coach View Active**: The switcher says "Coach View"
+- **All Data View Active**: The switcher says "All Data View"
+- Coaches and Gradings are available only in Coach View.
 
 ---
 
@@ -40,8 +41,8 @@ For Coach View to work, make sure:
    - Example: "John Smith"
 
 2. **Your name is in each class/booking**
-   - When you create a class, fill in the "Coach" field
-   - When you create a booking, fill in the "Coach" field
+   - Add coaches in the Coaches screen
+   - When you create a class or booking, select a coach
    - Must match the name in Settings exactly (spelling-wise)
 
 3. **That's it!**
@@ -116,7 +117,7 @@ Solution:
 
 ## 🎉 You're All Set!
 
-Coach View is ready to use. Tap the button in the top-right corner to switch between:
+Coach View is ready to use. Tap "Switch view" above the bottom navigation to switch between:
 - 👤 **Coach View** (your sessions only)
 - 👥 **All Data View** (everyone's sessions)
 
