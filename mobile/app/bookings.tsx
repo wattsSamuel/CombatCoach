@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Share, Text } from 'react-native';
+import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, ScrollView, Share, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
 import { Button, Card, Field, Label, Page, Title } from '../components/CoachUI';
 import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar';
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
-import { ClockTimePicker, OptionPicker } from '../components/TimePickers';
+import { ClockTimePicker, DatePicker, OptionPicker } from '../components/TimePickers';
 import CoachPicker from '../components/CoachPicker';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { Entry, Fields, list, remove, save, saveMany, settings } from '../repositories/records';
@@ -16,6 +16,7 @@ import {
   isValidDateKey as validDate,
   isValidTime,
   formatDate,
+  parseDateKey,
   startTimestamp,
   toDateKey as dateKey,
 } from '../utils/dates';
@@ -60,6 +61,9 @@ export default function Bookings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [classError, setClassError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+  const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const formOffset = useRef(0);
 
   const refresh = useCallback(async () => {
     setBookingsLoaded(false);
@@ -176,9 +180,12 @@ export default function Bookings() {
     setEditing(undefined);
     setRepeatWeekly(false);
     setFields(emptyFields(selectedDate));
+    setError('');
+    setStatusMessage('');
   };
 
   const submit = () => {
+    setStatusMessage('');
     const client = fields.client?.trim() ?? '';
     const date = fields.date?.trim() ?? '';
     const time = fields.time?.trim() ?? '';
@@ -226,6 +233,7 @@ export default function Bookings() {
     const proposed: { id: string; fields: Fields }[] = dates.map((occurrenceDate, index) => ({
       id: editing ?? Crypto.randomUUID(),
       fields: {
+        ...(editing ? fields : {}),
         client,
         date: occurrenceDate,
         time,
@@ -275,6 +283,7 @@ export default function Bookings() {
       let reminderWarning = '';
       try {
         for (const booking of proposed) {
+          delete booking.fields.notificationId;
           try {
             const notificationId = await scheduleOneHourReminder({
               id: booking.id,
@@ -333,6 +342,7 @@ export default function Bookings() {
         setRepeatWeekly(false);
         setFields(emptyFields(date));
         await refresh();
+        if (editing) setStatusMessage('PT booking updated.');
         if (reminderWarning) {
           setError(current => current ? `${current} ${reminderWarning}` : reminderWarning);
         }
@@ -355,6 +365,8 @@ export default function Bookings() {
   const editBooking = (booking: Entry) => {
     setEditing(booking.id);
     setFields({ ...booking.fields });
+    setError('');
+    setStatusMessage('');
     const date = booking.fields.date;
     if (date && validDate(date)) {
       setSelectedDate(date);
@@ -364,6 +376,7 @@ export default function Bookings() {
         Number(date.slice(8, 10))
       )));
     }
+    requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
   };
 
   const openedBookingId = useRef('');
@@ -438,7 +451,7 @@ export default function Bookings() {
   };
 
   return (
-    <Page>
+    <Page scrollRef={pageRef}>
       <Title>PT session bookings</Title>
 
       <MonthCalendar
@@ -480,6 +493,7 @@ export default function Bookings() {
         <ClassScheduleCard key={item.id} classEntry={item.classEntry} />
       ))}
 
+      <View onLayout={event => { formOffset.current = event.nativeEvent.layout.y; }}>
       <Card>
         <Label>{editing ? 'Edit PT booking' : 'Book a PT session'}</Label>
         {clients.length > 0 && (
@@ -522,8 +536,17 @@ export default function Bookings() {
           value={fields.coach ?? ''}
           onChange={coach => setFields(current => ({ ...current, coach }))}
         />
-        <Label>Session date: {fields.date}</Label>
-        <Label>Choose the date from the calendar above.</Label>
+        <DatePicker
+          label="Session date"
+          value={fields.date ?? ''}
+          onChange={date => {
+            const parsed = parseDateKey(date);
+            if (parsed) {
+              setMonth(monthStart(parsed));
+              chooseDate(parsed);
+            }
+          }}
+        />
         <ClockTimePicker
           label="Start time"
           value={fields.time ?? '09:00'}
@@ -557,6 +580,9 @@ export default function Bookings() {
         {error !== '' && (
           <Text accessibilityRole="alert" style={{ color: colors.accentText }}>{error}</Text>
         )}
+        {statusMessage !== '' && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.success }}>{statusMessage}</Text>
+        )}
         <Button
           title={editing ? 'Update booking' : 'Book session'}
           disabled={busy}
@@ -566,6 +592,7 @@ export default function Bookings() {
           <Button title="Cancel" secondary disabled={busy} onPress={resetForm} />
         )}
       </Card>
+      </View>
     </Page>
   );
 }
