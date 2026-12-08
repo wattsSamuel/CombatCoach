@@ -17,7 +17,7 @@ export function OptionPicker({
   title: string;
   placeholder: string;
   value: string;
-  options: { label: string; value: string }[];
+  options: { label: string; value: string; badge?: string }[];
   onChange: (value: string) => void;
 }) {
   const [visible, setVisible] = useState(false);
@@ -58,6 +58,7 @@ export function OptionPicker({
                   <TouchableOpacity
                     key={option.value}
                     accessibilityRole="button"
+                    accessibilityLabel={option.badge ? option.label : undefined}
                     accessibilityState={{ selected }}
                     onPress={() => {
                       onChange(option.value);
@@ -69,15 +70,22 @@ export function OptionPicker({
                       selected && styles.selectedOption,
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.optionText,
-                        { color: colors.text },
-                        selected && styles.selectedOptionText,
-                      ]}
-                    >
-                      {option.label}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text
+                        style={[
+                          styles.optionText,
+                          { color: option.badge ? colors.gold : colors.text, flexShrink: 1 },
+                          selected && styles.selectedOptionText,
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                      {option.badge && (
+                        <Text style={{ color: colors.gold, backgroundColor: colors.secondaryButton, fontSize: 11, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                          {option.badge}
+                        </Text>
+                      )}
+                    </View>
                   </TouchableOpacity>
                 );
               })}

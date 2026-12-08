@@ -9,6 +9,7 @@ import PackagesScreen from '../../app/packages';
 import ClassesScreen from '../../app/classes';
 import BookingsScreen from '../../app/bookings';
 import { list, save, saveMany } from '../../repositories/records';
+import { getCombos } from '../../repositories/comboRepository';
 import { toDateKey } from '../../utils/dates';
 
 const mockNavigate = jest.fn();
@@ -87,6 +88,63 @@ describe('BottomNav', () => {
     mockNavigate.mockClear();
     await fireEvent.press(screen.getByRole('tab', { name: 'Training' }));
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('class plan combinations', () => {
+  const combo = {
+    id: 'combo-1', name: 'One two', techniques: ['Jab', 'Cross'], notes: '',
+    difficulty: '', style: '', favourite: 0, createdAt: '',
+  };
+  const classRow = {
+    id: 'class-1', createdAt: '', fields: {
+      name: 'Boxing', date: toDateKey(new Date()), startTime: '09:00', endTime: '10:00',
+      drills: '- Footwork\n- One two: Jab - Cross\n- Combo: Other: Hook - Kick',
+    },
+  };
+
+  beforeEach(() => {
+    jest.mocked(list).mockImplementation(async (kind) =>
+      kind === 'classes' ? [classRow] : kind === 'drills'
+        ? [{ id: 'drill-1', createdAt: '', fields: { name: 'Footwork' } }]
+        : []
+    );
+    jest.mocked(getCombos).mockResolvedValue([combo]);
+    jest.mocked(save).mockClear();
+  });
+  afterEach(() => {
+    jest.mocked(list).mockResolvedValue([]);
+    jest.mocked(getCombos).mockResolvedValue([]);
+  });
+
+  it('distinguishes combos in the picker and saves a recognizable line', async () => {
+    jest.mocked(list).mockImplementation(async (kind) =>
+      kind === 'drills' ? [{ id: 'drill-1', createdAt: '', fields: { name: 'Footwork' } }] : []
+    );
+    await render(<ClassesScreen />);
+    await fireEvent.press(await screen.findByLabelText('Add a saved drill or combination: Choose from your library'));
+    expect(screen.getByText('COMBO')).toBeTruthy();
+    expect(screen.getByText('Drill: Footwork')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Combo: One two'));
+    expect(screen.getByDisplayValue('- Combo: One two: Jab - Cross')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Class name *'), 'New class');
+    await fireEvent.press(screen.getByLabelText('Start time *: Select time'));
+    await fireEvent.press(screen.getByText('Set'));
+    await fireEvent.press(screen.getByLabelText('End time *: Select time'));
+    await fireEvent.press(screen.getByLabelText('Hour 10'));
+    await fireEvent.press(screen.getByText('Set'));
+    await fireEvent.press(screen.getByText('Save'));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(
+      'classes', expect.objectContaining({ drills: '- Combo: One two: Jab - Cross' }), 'uuid'
+    ));
+  });
+
+  it('highlights tagged combinations and recognizable older combinations without changing drills', async () => {
+    const { palettes } = jest.requireActual<typeof import('../../constants/colours')>('../../constants/colours');
+    await render(<ClassesScreen />);
+    expect(await screen.findByText('- Combo: Other: Hook - Kick')).toHaveStyle({ color: palettes.dark.gold, fontWeight: '700' });
+    await waitFor(() => expect(screen.getByText('- One two: Jab - Cross')).toHaveStyle({ color: palettes.dark.gold, fontWeight: '700' }));
+    expect(screen.getByText('- Footwork')).toHaveStyle({ color: palettes.dark.text });
   });
 });
 

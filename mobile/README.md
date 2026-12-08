@@ -25,6 +25,10 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Class plans
+
+The class planner marks combinations with a `Combo:` prefix so they stand out from drills. Older unmarked combinations are highlighted when they match a saved combination.
+
 ## Get a fresh project
 
 When you're ready, run:

@@ -747,7 +747,7 @@ export default function RecordsScreen({
     if (!item) return;
     setFields((current) => ({
       ...current,
-      drills: `${current.drills ? `${current.drills}\n` : ""}- ${item.line}`,
+      drills: `${current.drills ? `${current.drills}\n` : ""}- ${value.startsWith("combo:") ? "Combo: " : ""}${item.line}`,
     }));
     setStatusMessage("");
   };
@@ -1066,7 +1066,11 @@ export default function RecordsScreen({
                   planLibrary.length > 0 ? "Choose from your library" : "No saved drills or combos yet"
                 }
                 value=""
-                options={planLibrary.map(({ value, label }) => ({ label, value }))}
+                options={planLibrary.map(({ value, label }) => ({
+                  label,
+                  value,
+                  ...(value.startsWith("combo:") ? { badge: "COMBO" } : {}),
+                }))}
                 onChange={addToPlan}
               />
             )}
@@ -1254,6 +1258,30 @@ export default function RecordsScreen({
                   <View key={field.key}>
                     <Label>{field.label}:</Label>
                     <LinkList value={value} />
+                  </View>
+                ) : kind === "classes" && field.key === "drills" ? (
+                  <View key={field.key}>
+                    <Label>{field.label}:</Label>
+                    {value.split("\n").map((line, index) => {
+                      const text = line.trim();
+                      const isCombo = text.startsWith("- Combo: ") || planLibrary.some(
+                        (item) => item.value.startsWith("combo:") && text === `- ${item.line}`
+                      );
+                      return (
+                        <Text
+                          key={index}
+                          maxFontSizeMultiplier={1.4}
+                          style={{
+                            color: isCombo ? colors.gold : colors.text,
+                            fontSize: 16,
+                            lineHeight: 23,
+                            ...(isCombo ? { fontWeight: "700" } : {}),
+                          }}
+                        >
+                          {line || " "}
+                        </Text>
+                      );
+                    })}
                   </View>
                 ) : (
                   <Label key={field.key}>
