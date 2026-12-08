@@ -33,6 +33,7 @@ export function PtSessionCard({
     <Card>
       <Label>PT SESSION · {fields.time} · {fields.client}</Label>
       <Label>{fields.duration} minutes</Label>
+      {fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {completed ? <Label>Attendance: {fields.attendance ?? 'Attended'}</Label> : null}
       {fields.seriesId && (
         <Label>Weekly session {fields.seriesIndex} of {fields.seriesCount}</Label>

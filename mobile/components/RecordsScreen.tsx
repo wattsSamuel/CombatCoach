@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button, Card, Field, Label, Page, Title, s } from "./CoachUI";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { ClockTimePicker, DatePicker, OptionPicker } from "./TimePickers";
+import CoachPicker from "./CoachPicker";
 import * as Crypto from "expo-crypto";
 import {
   cancelBookingReminder,
@@ -231,13 +232,19 @@ export default function RecordsScreen({
       if (kind === "students") {
         setAttendanceClasses(await list("classes").catch(() => []));
       }
-      if (kind === "progress") {
-        setClassStudents(await list("students").catch(() => []));
+      if (kind !== "classes" && specs.some((field) => field.type === "student")) {
+        try {
+          setClassStudents(await list("students"));
+          setClassStudentsError("");
+        } catch (cause) {
+          setClassStudents([]);
+          setClassStudentsError(String(cause));
+        }
       }
     } catch (cause) {
       setError(String(cause));
     }
-  }, [kind]);
+  }, [kind, specs]);
 
   useFocusEffect(
     useCallback(() => {
@@ -270,17 +277,6 @@ export default function RecordsScreen({
     [rows]
   );
 
-  const savedCoaches = Array.from(
-    new Set(
-      coachRows
-        .map((row) => row.fields.name?.trim())
-        .filter((name): name is string => Boolean(name))
-    )
-  );
-  const coachOptions = [
-    { label: "No saved coach selected", value: "" },
-    ...savedCoaches.map((name) => ({ label: name, value: name })),
-  ];
   const templateOptions = [
     { label: "Choose a saved class plan", value: "" },
     ...classTemplates.map((template) => ({
@@ -916,40 +912,29 @@ export default function RecordsScreen({
         )
       );
       return (
-        <OptionPicker
-          label={label}
-          title="Select a student"
-          placeholder={names.length > 0 ? "Choose a student" : "Add students first"}
-          value={names.includes(value) ? value : ""}
-          options={names.map((name) => ({ label: name, value: name }))}
-          onChange={onChange}
-        />
+        <View>
+          <OptionPicker
+            label={label}
+            title="Select a student"
+            placeholder={names.length > 0 ? "Choose a student" : "Add students first"}
+            value={value}
+            options={[
+              ...names.map((name) => ({ label: name, value: name })),
+              ...(value && !names.includes(value) ? [{ label: `${value} (no longer available)`, value }] : []),
+            ]}
+            onChange={onChange}
+          />
+          {classStudentsError !== "" && (
+            <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
+              Students unavailable: {classStudentsError}
+            </Text>
+          )}
+        </View>
       );
     }
     if (kind === "classes" && field.key === "coach") {
       return (
-        <View style={{ gap: 8 }}>
-          {savedCoaches.length > 0 && (
-            <OptionPicker
-              label="Choose a saved coach (optional)"
-              title="Select a coach"
-              placeholder="Choose a saved coach"
-              value={savedCoaches.includes(value) ? value : ""}
-              options={coachOptions}
-              onChange={onChange}
-            />
-          )}
-          {coachError !== "" && (
-            <Text style={{ color: colors.accentText }}>
-              Saved coaches unavailable: {coachError}
-            </Text>
-          )}
-          <Field
-            label={savedCoaches.length > 0 ? "Coach name (optional)" : label}
-            value={value}
-            onChange={onChange}
-          />
-        </View>
+        <CoachPicker coaches={coachRows} error={coachError} value={value} onChange={onChange} />
       );
     }
     return (

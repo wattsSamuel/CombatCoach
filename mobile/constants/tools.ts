@@ -24,6 +24,10 @@ export type Tool = {
   route: ToolRoute;
 };
 
+export function isCoachOnlyRoute(route: string) {
+  return route === "/coaches" || route === "/gradings";
+}
+
 export const primaryTools: readonly Tool[] = [
   {
     title: "Combo Builder",

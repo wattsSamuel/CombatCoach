@@ -30,7 +30,7 @@ This implementation adds a **Coach View** feature to the CombatCoach app, allowi
 
 1. **Open the app** - Coach View is active by default
 2. **See your schedule** - Only your assigned classes and sessions appear
-3. **Toggle views** - Tap the person/people icon (👤 / 👥) in the top-right
+3. **Toggle views** - Tap "Switch view" above the bottom navigation
 4. **View all data** - Switch to All Data View to see everyone's schedule
 
 ### For Developers
@@ -48,15 +48,16 @@ This implementation adds a **Coach View** feature to the CombatCoach app, allowi
 When active:
 - Shows only classes and PT bookings assigned to the current coach
 - Limits display to events within the next 7 days
-- Displays "COACH VIEW" badge for clarity
-- Toggle button is highlighted in primary color
+- Displays "Coach View" in the view switcher
+- Provides access to Coaches and Gradings
 
 ### 2. All Data View
 When active:
 - Shows all classes and bookings from all coaches
 - Still limits to 7-day window for focus
 - No coach name filter applied
-- Toggle button shows neutral styling
+- Displays "All Data View" in the view switcher
+- Hides Coaches and Gradings
 
 ### 3. Smart Time Window
 - Shows today's events
@@ -65,13 +66,10 @@ When active:
 - Same limit applies to both views
 
 ### 4. Visual Indicators
-- **View toggle button**: Top-right header
-  - Highlighted when in Coach View
+- **View switcher**: Above the bottom navigation
   - Person icon when in Coach View
   - People icon when in All Data View
-- **"COACH VIEW" badge**: Next to schedule heading
-  - Only visible in Coach View mode
-  - Uses primary color for visibility
+  - Shows the active view name on every screen
 
 ---
 
@@ -176,7 +174,7 @@ npm test tests/utils/coachViewFiltering.test.ts
 - [ ] All Data View shows all coaches' items
 - [ ] 7-day window correctly limits schedule
 - [ ] View toggle button works smoothly
-- [ ] "COACH VIEW" badge displays/hides correctly
+- [ ] Active view label updates correctly
 - [ ] Coach name matching works case-insensitively
 - [ ] No items shown when coach has nothing scheduled
 - [ ] Items update when settings change

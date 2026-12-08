@@ -16,14 +16,14 @@ import { nextUpcomingBooking } from "../utils/bookingSchedule";
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
 import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary";
-import { coachAttention, toDateKey } from "../utils/coaching";
+import { addDays, coachAttention, toDateKey } from "../utils/coaching";
 import { backupIsDue } from "../utils/dates";
 import { shareBackup } from "../utils/exportBackup";
 import { useAppTheme } from "../contexts/ThemeContext";
+import { useCoachView } from "../contexts/CoachViewContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
 import ToolGrid from "../components/ToolGrid";
-import { addDays } from "../utils/coaching";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -366,6 +366,7 @@ function ScheduleCard({
 
 export default function HomeScreen() {
   const { colors } = useAppTheme();
+  const { coachViewMode } = useCoachView();
   const [bookings, setBookings] = useState<Entry[]>();
   const [bookingError, setBookingError] = useState("");
   const [classes, setClasses] = useState<Entry[]>();
@@ -382,7 +383,6 @@ export default function HomeScreen() {
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
   const [attendanceOpenId, setAttendanceOpenId] = useState("");
-  const [coachViewMode, setCoachViewMode] = useState(true);
   const now = new Date(currentTime);
   const today = toDateKey(currentTime);
 
@@ -471,9 +471,9 @@ export default function HomeScreen() {
     () =>
       coachAttention(classes ?? [], bookings ?? [], students, toDateKey(new Date().getTime()), {
         purchases,
-        gradings,
+        gradings: coachViewMode ? gradings : [],
       }),
-    [classes, bookings, students, purchases, gradings]
+    [classes, bookings, students, purchases, gradings, coachViewMode]
   );
 
   const hasData = (classes?.length ?? 0) + (bookings?.length ?? 0) + students.length > 0;
@@ -734,25 +734,6 @@ export default function HomeScreen() {
           <View style={styles.headerButtons}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel={coachViewMode ? "Switch to all data view" : "Switch to coach view"}
-              onPress={() => setCoachViewMode(!coachViewMode)}
-              activeOpacity={0.75}
-              style={[
-                styles.settingsButton,
-                { 
-                  backgroundColor: coachViewMode ? colors.primary : colors.card,
-                  borderColor: coachViewMode ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              <Ionicons 
-                name={coachViewMode ? "person-outline" : "people-outline"} 
-                size={22} 
-                color={coachViewMode ? "#FFFFFF" : colors.text} 
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
               accessibilityLabel="Search"
               onPress={() => router.push("/search")}
               activeOpacity={0.75}
@@ -804,23 +785,7 @@ export default function HomeScreen() {
         <View style={styles.sectionHeader}>
           <View>
             <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>PLAN AHEAD</Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Your schedule</Text>
-              {coachViewMode && (
-                <View
-                  style={{
-                    backgroundColor: colors.primary,
-                    paddingHorizontal: 8,
-                    paddingVertical: 4,
-                    borderRadius: 6,
-                  }}
-                >
-                  <Text style={{ fontSize: 11, fontWeight: "600", color: "#FFFFFF" }}>
-                    COACH VIEW
-                  </Text>
-                </View>
-              )}
-            </View>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Your schedule</Text>
           </View>
           <TouchableOpacity
             accessibilityRole="button"

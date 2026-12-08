@@ -40,7 +40,7 @@ export default function QuickAdd() {
           void Haptics.selectionAsync().catch(() => undefined);
           setOpen(true);
         }}
-        style={[styles.fab, { backgroundColor: colors.primary, bottom: 72 + Math.max(insets.bottom, 8) }]}
+        style={[styles.fab, { backgroundColor: colors.primary, bottom: 116 + Math.max(insets.bottom, 8) }]}
       >
         <Ionicons name="add" size={30} color="#FFFFFF" />
       </TouchableOpacity>

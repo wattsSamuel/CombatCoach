@@ -196,7 +196,7 @@ See [VERIFICATION_CHECKLIST.md](./VERIFICATION_CHECKLIST.md) for:
 ## ❓ Common Questions
 
 **Q: How do I activate Coach View?**
-A: It's the default! Tap the person icon (👤) in top-right to toggle.
+A: It's the default! Tap "Switch view" above the bottom navigation to toggle.
 
 **Q: What if my coach name doesn't match?**
 A: Set your name in Settings and ensure it matches the Coach field in classes/bookings.
