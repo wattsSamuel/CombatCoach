@@ -195,6 +195,15 @@ export default function Bookings() {
       setError('Enter or select a client name.');
       return;
     }
+    
+    const clientExists = students.some(student => 
+      student.fields.name?.trim().toLowerCase() === client.toLowerCase()
+    );
+    if (!clientExists) {
+      setError('Client must be added to student records before booking a PT session. Add the student first, then book a PT session.');
+      return;
+    }
+    
     if (!validDate(date)) {
       setError('Enter a valid date in YYYY-MM-DD format.');
       return;
