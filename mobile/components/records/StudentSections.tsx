@@ -118,3 +118,5 @@ export function ClientBookingHistory({
     </View>
   );
 }
+
+export { StudentPaymentInfo } from "./StudentPaymentInfo";

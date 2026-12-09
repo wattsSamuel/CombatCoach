@@ -195,6 +195,15 @@ export default function Bookings() {
       setError('Enter or select a client name.');
       return;
     }
+    
+    const clientExists = students.some(student => 
+      student.fields.name?.trim().toLowerCase() === client.toLowerCase()
+    );
+    if (!clientExists) {
+      setError('Client must be added to student records before booking a PT session. Add the student first, then book a PT session.');
+      return;
+    }
+    
     if (!validDate(date)) {
       setError('Enter a valid date in YYYY-MM-DD format.');
       return;
@@ -557,6 +566,23 @@ export default function Bookings() {
           numeric
           value={fields.duration ?? ''}
           onChange={value => setFields(current => ({ ...current, duration: value }))}
+        />
+        <Field
+          label="Session rate (£)"
+          numeric
+          value={fields.rate ?? ''}
+          onChange={value => setFields(current => ({ ...current, rate: value }))}
+        />
+        <OptionPicker
+          label="Payment status"
+          title="Mark payment status"
+          placeholder="Select status"
+          value={fields.paymentStatus ?? 'Unpaid'}
+          options={[
+            { label: 'Unpaid', value: 'Unpaid' },
+            { label: 'Paid', value: 'Paid' },
+          ]}
+          onChange={value => setFields(current => ({ ...current, paymentStatus: value }))}
         />
         <Field
           label="Notes (optional)"

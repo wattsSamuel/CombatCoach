@@ -23,7 +23,8 @@ import {
 } from "../repositories/records";
 import { parseDateKey as parseDate, normaliseDateKey, startTimestamp, toDateKey as dateKey } from "../utils/dates";
 import { packageStudent, parseIds } from "../utils/coaching";
-import { ClientBookingHistory, StudentAttendance } from "./records/StudentSections";
+import { ClientBookingHistory, StudentAttendance, StudentPaymentInfo } from "./records/StudentSections";
+import { EarningsReport } from "./records/EarningsReport";
 import ClassCalendar from "./records/ClassCalendar";
 import { addId, isRosterFull, parseCapacity, promoteFromWaitlist, removeId } from "../utils/roster";
 import LinkList from "./LinkList";
@@ -155,6 +156,7 @@ export default function RecordsScreen({
   const [statusWarning, setStatusWarning] = useState(false);
   const [selectedClassDate, setSelectedClassDate] = useState(today);
   const [classMonth, setClassMonth] = useState(() => monthStart(new Date()));
+  const [currency, setCurrency] = useState("GBP");
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
 
@@ -163,6 +165,15 @@ export default function RecordsScreen({
     try {
       setRows(await list(kind));
       setError("");
+      
+      try {
+        const settings = await list("settings").catch(() => []);
+        const profile = settings.find((row) => row.id === "timer-defaults") ?? settings[0];
+        setCurrency(profile?.fields.currency ?? "GBP");
+      } catch {
+        setCurrency("GBP");
+      }
+      
       setRecordsLoaded(true);
 
       if (kind === "students" || kind === "classes") {
@@ -1242,6 +1253,14 @@ export default function RecordsScreen({
       {kind !== "classes" && rows.length === 0 && (
         <Label>No records yet.</Label>
       )}
+
+      {kind === "students" && (
+        <Card>
+          <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>EARNINGS</Text>
+          <EarningsReport students={rows} bookings={bookingRows ?? []} currency={currency} />
+        </Card>
+      )}
+
       {visibleRows.map((row) => {
         const rowRoster =
           kind === "classes" ? readRosterIds(row.fields.rosterStudentIds) : undefined;
@@ -1329,6 +1348,7 @@ export default function RecordsScreen({
                   bookings={bookingRows ?? []}
                   student={packageStudent(row, purchaseRows)}
                 />
+                <StudentPaymentInfo student={row} currency={currency} />
                 <ClientBookingHistory
                   clientId={row.id}
                   client={row.fields.name ?? ""}
@@ -1387,5 +1407,10 @@ const styles = StyleSheet.create({
     width: "100%",
     borderTopLeftRadius: 4,
     borderTopRightRadius: 4,
+  },
+  sectionEyebrow: {
+    fontSize: 11,
+    fontWeight: "bold",
+    letterSpacing: 1.4,
   },
 });

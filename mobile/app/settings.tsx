@@ -5,7 +5,7 @@ import { useFocusEffect } from "expo-router";
 
 import { Button, Card, Field, Label, Page, Title } from "../components/CoachUI";
 import DataSafetyCards from "../components/settings/DataSafetyCards";
-import { ClockTimePicker, DurationPicker } from "../components/TimePickers";
+import { ClockTimePicker, DurationPicker, OptionPicker } from "../components/TimePickers";
 import { ThemePreference, useAppTheme } from "../contexts/ThemeContext";
 import { Fields, list, save } from "../repositories/records";
 import { phases } from "../utils/timer";
@@ -18,6 +18,7 @@ export default function Settings() {
     rest: "60",
     sound: "on",
     vibration: "on",
+    currency: "GBP",
   });
   const [message, setMessage] = useState("");
   const [ready, setReady] = useState(false);
@@ -181,6 +182,20 @@ export default function Settings() {
           label="Your name (used in the dashboard greeting)"
           value={values.coachName ?? ""}
           onChange={(value) => set("coachName", value)}
+        />
+        <OptionPicker
+          label="Currency"
+          title="Select payment currency"
+          placeholder="Select currency"
+          value={values.currency ?? "GBP"}
+          options={[
+            { label: "British Pounds (£)", value: "GBP" },
+            { label: "US Dollars ($)", value: "USD" },
+            { label: "Euros (€)", value: "EUR" },
+            { label: "Australian Dollars (AUD)", value: "AUD" },
+            { label: "Canadian Dollars (CAD)", value: "CAD" },
+          ]}
+          onChange={(value) => set("currency", value)}
         />
         <Button
           title="Save preferences"

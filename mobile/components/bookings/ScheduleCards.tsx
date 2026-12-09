@@ -34,6 +34,8 @@ export function PtSessionCard({
       <Label>PT SESSION · {fields.time} · {fields.client}</Label>
       <Label>{fields.duration} minutes</Label>
       {fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
+      {fields.rate ? <Label>Rate: £{Number(fields.rate).toFixed(2)}</Label> : null}
+      {fields.paymentStatus ? <Label>Payment: {fields.paymentStatus}</Label> : null}
       {completed ? <Label>Attendance: {fields.attendance ?? 'Attended'}</Label> : null}
       {fields.seriesId && (
         <Label>Weekly session {fields.seriesIndex} of {fields.seriesCount}</Label>
