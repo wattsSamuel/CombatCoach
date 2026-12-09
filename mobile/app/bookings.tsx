@@ -559,6 +559,23 @@ export default function Bookings() {
           onChange={value => setFields(current => ({ ...current, duration: value }))}
         />
         <Field
+          label="Session rate (£)"
+          numeric
+          value={fields.rate ?? ''}
+          onChange={value => setFields(current => ({ ...current, rate: value }))}
+        />
+        <OptionPicker
+          label="Payment status"
+          title="Mark payment status"
+          placeholder="Select status"
+          value={fields.paymentStatus ?? 'Unpaid'}
+          options={[
+            { label: 'Unpaid', value: 'Unpaid' },
+            { label: 'Paid', value: 'Paid' },
+          ]}
+          onChange={value => setFields(current => ({ ...current, paymentStatus: value }))}
+        />
+        <Field
           label="Notes (optional)"
           multiline
           value={fields.notes ?? ''}

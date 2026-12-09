@@ -11,6 +11,7 @@ export const palettes = {
     input: "#262626",
     secondaryButton: "#303030",
     success: "#22C55E",
+    warning: "#F59E0B",
   },
   light: {
     background: "#F4F4F5",
@@ -24,6 +25,7 @@ export const palettes = {
     input: "#F4F4F5",
     secondaryButton: "#E4E4E7",
     success: "#15803D",
+    warning: "#EA580C",
   },
 } as const;
 

@@ -55,6 +55,20 @@ const specs = [
     "options": ["Paid", "Unpaid"]
   },
   {
+    "key": "ptPaymentAmount",
+    "label": "PT package amount paid (£)",
+    "required": false,
+    "multiline": false,
+    "numeric": true
+  },
+  {
+    "key": "ptPaymentDate",
+    "label": "PT package payment date",
+    "required": false,
+    "multiline": false,
+    "type": "date" as const
+  },
+  {
     "key": "mediaLinks",
     "label": "Technique video / photo links (one per line)",
     "required": false,

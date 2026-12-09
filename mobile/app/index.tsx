@@ -24,6 +24,7 @@ import { useCoachView } from "../contexts/CoachViewContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
 import ToolGrid from "../components/ToolGrid";
+import { EarningsReport } from "../components/records/EarningsReport";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -386,6 +387,7 @@ export default function HomeScreen() {
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [coachName, setCoachName] = useState("");
   const [lastBackupAt, setLastBackupAt] = useState<string>();
+  const [currency, setCurrency] = useState("GBP");
   const [backupBusy, setBackupBusy] = useState(false);
   const [currentTime, setCurrentTime] = useState(Date.now);
   const [busyId, setBusyId] = useState("");
@@ -455,6 +457,7 @@ export default function HomeScreen() {
             rows.find((row) => row.id === "timer-defaults") ?? rows[0];
           setCoachName(profile?.fields.coachName?.trim() ?? "");
           setLastBackupAt(profile?.fields.lastBackupAt);
+          setCurrency(profile?.fields.currency ?? "GBP");
         })
         .catch(() => undefined),
     ]);
@@ -949,6 +952,18 @@ export default function HomeScreen() {
               </View>
             )}
         </View>
+
+        {recent.length > 0 && (
+          <>
+            <View style={styles.toolsHeader}>
+              <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>FINANCES</Text>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Earnings overview</Text>
+            </View>
+            <View style={{ paddingHorizontal: 0 }}>
+              <EarningsReport students={students} bookings={bookings ?? []} currency={currency} />
+            </View>
+          </>
+        )}
 
         {recent.length > 0 && (
           <>

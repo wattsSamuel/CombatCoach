@@ -4,17 +4,17 @@
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./assets/images/combatcoachlogo.png",
+    "icon": "./assets/images/combat-coach-logo-new.jpeg",
     "scheme": "mobile",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.srlwatts.mobile",
-      "icon": "./assets/images/combatcoachlogo.png"
+      "icon": "./assets/images/combat-coach-logo-new.jpeg"
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/combatcoachlogo.png",
+        "foregroundImage": "./assets/images/combat-coach-logo-new.jpeg",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -30,7 +30,7 @@
     },
     "web": {
       "output": "server",
-      "favicon": "./assets/images/combatcoachlogo.png"
+      "favicon": "./assets/images/combat-coach-logo-new.jpeg"
     },
     "plugins": [
       "expo-router",
@@ -38,7 +38,7 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#080808",
-          "image": "./assets/images/combatcoachlogo.png",
+          "image": "./assets/images/combat-coach-logo-new.jpeg",
           "imageWidth": 76
         }
       ],
