@@ -1,6 +1,6 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
 import { Button, Card, Field, Label, Page, Title } from '../components/CoachUI';
@@ -9,7 +9,7 @@ import { ClassScheduleCard, PtSessionCard } from '../components/bookings/Schedul
 import { ClockTimePicker, DatePicker, OptionPicker } from '../components/TimePickers';
 import ClassPayFields from '../components/records/ClassPayFields';
 import { useAppTheme } from '../contexts/ThemeContext';
-import { Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
+import { completeClass, Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
 import { cancelBookingReminder, scheduleClassReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
 import { refreshDailySummaries } from '../utils/dailySummary';
 import {
@@ -20,7 +20,7 @@ import {
   startTimestamp,
   toDateKey as dateKey,
 } from '../utils/dates';
-import { markPtAttendance, markPtPaid, undoPtCompletion } from '../utils/sessionActions';
+import { markPtAttendance, markPtPaid, undoClassCompletion, undoPtCompletion } from '../utils/sessionActions';
 import { parsePaymentAmount } from '../utils/currency';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -83,8 +83,10 @@ export default function Bookings() {
   const [classError, setClassError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const [recentlyDeleted, setRecentlyDeleted] = useState<Entry>();
+  const [recentlyDeletedKind, setRecentlyDeletedKind] = useState<'bookings' | 'classes'>('bookings');
   const [showCalendar, setShowCalendar] = useState(true);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [clientColourFilter, setClientColourFilter] = useState('all');
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
   const hasUnsavedChanges = Boolean(editing) ||
@@ -184,8 +186,13 @@ export default function Bookings() {
 
   const selectedBookings = useMemo(() => bookings
     .filter(booking => booking.fields.date === selectedDate)
+    .filter(booking => clientColourFilter === 'all' ||
+      (booking.fields.calendarColor || students.find(student =>
+        student.id === booking.fields.clientId ||
+        student.fields.name?.trim().toLowerCase() === booking.fields.client?.trim().toLowerCase()
+      )?.fields.calendarColor || '#3B82F6') === clientColourFilter)
     .sort((left, right) => (left.fields.time ?? '').localeCompare(right.fields.time ?? '')),
-  [bookings, selectedDate]);
+  [bookings, clientColourFilter, selectedDate, students]);
 
   const selectedClasses = useMemo(() => classes
     .filter(classEntry => classEntry.fields.date === selectedDate)
@@ -211,6 +218,38 @@ export default function Bookings() {
     })),
   ].sort((left, right) => left.time.localeCompare(right.time)),
   [selectedBookings, selectedClasses]);
+
+  const timelineEvents = useMemo(() => selectedSchedule.flatMap(item => {
+    const startText = item.time;
+    const validStart = /^\d{2}:\d{2}$/.test(startText);
+    if (!validStart) return [];
+    const start = Number(startText.slice(0, 2)) * 60 + Number(startText.slice(3));
+    const end = item.type === 'Class'
+      ? (() => {
+          const endText = item.classEntry.fields.endTime ?? '';
+          return /^\d{2}:\d{2}$/.test(endText)
+            ? Number(endText.slice(0, 2)) * 60 + Number(endText.slice(3))
+            : start + 60;
+        })()
+      : start + Math.max(1, Number(item.booking.fields.duration) || 60);
+    return [{
+      id: item.id,
+      type: item.type,
+      title: item.type === 'Class'
+        ? item.classEntry.fields.name ?? 'Class'
+        : item.booking.fields.client ?? 'PT session',
+      start,
+      end,
+      color: item.type === 'Class'
+        ? '#EAB308'
+        : item.booking.fields.calendarColor || '#3B82F6',
+    }];
+  }).map((event, index, all) => ({
+    ...event,
+    conflict: all.some((other, otherIndex) =>
+      otherIndex !== index && event.start < other.end && other.start < event.end
+    ),
+  })), [selectedSchedule]);
 
   const liveConflict = useMemo(() => {
     if (bookingType === 'Class') {
@@ -632,6 +671,7 @@ export default function Bookings() {
               }
               await refresh();
               setRecentlyDeleted(booking);
+              setRecentlyDeletedKind('bookings');
               if (reminderError) {
                 setError(current => current ? `${current} ${reminderError}` : reminderError);
               }
@@ -643,13 +683,64 @@ export default function Bookings() {
     ]);
   };
 
+  const duplicateClass = (classEntry: Entry) => {
+    setBookingType('Class');
+    setEditing(undefined);
+    setAdvancedOpen(true);
+    const copied: Fields = { ...classEntry.fields, date: selectedDate, status: 'Planned' };
+    delete copied.classNotificationId;
+    setFields(copied);
+    setStatusMessage('Class copied. Choose a date and time, then book it.');
+    requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
+  };
+
+  const confirmDeleteClass = (classEntry: Entry) => {
+    Alert.alert('Delete class?', 'The class will be removed from the schedule.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => runSessionAction(async () => {
+          await remove('classes', classEntry.id);
+          await cancelBookingReminder(classEntry.fields.classNotificationId);
+          setRecentlyDeleted(classEntry);
+          setRecentlyDeletedKind('classes');
+        }),
+      },
+    ]);
+  };
+
+  const completeScheduledClass = (classEntry: Entry) => {
+    runSessionAction(async () => {
+      const historyFields: Fields = {
+        ...classEntry.fields,
+        date: new Date().toISOString(),
+        source: 'Class',
+      };
+      const completedFields: Fields = {
+        ...classEntry.fields,
+        status: 'Completed',
+        classReminderEnabled: 'false',
+      };
+      delete historyFields.classNotificationId;
+      delete completedFields.classNotificationId;
+      await completeClass(
+        classEntry.id,
+        completedFields,
+        `class-${classEntry.id}`,
+        historyFields
+      );
+      await cancelBookingReminder(classEntry.fields.classNotificationId).catch(() => undefined);
+    });
+  };
+
   const undoDelete = async () => {
     if (!recentlyDeleted) return;
     setBusy(true);
     try {
-      const restored = { ...recentlyDeleted.fields };
+      const restored: Fields = { ...recentlyDeleted.fields };
       delete restored.notificationId;
-      await save('bookings', restored, recentlyDeleted.id);
+      await save(recentlyDeletedKind, restored, recentlyDeleted.id);
       setRecentlyDeleted(undefined);
       setStatusMessage('Booking restored.');
       await refresh();
@@ -746,6 +837,78 @@ export default function Bookings() {
       )}
 
       <Title>{formatDate(selectedDate, today)} schedule</Title>
+      {timelineEvents.length > 0 && (
+        <Card>
+          <Label>Day availability</Label>
+          <View style={{ gap: 10 }}>
+            {timelineEvents.map(event => {
+              const dayStart = 6 * 60;
+              const dayMinutes = 16 * 60;
+              const left = Math.max(0, ((event.start - dayStart) / dayMinutes) * 100);
+              const right = Math.min(100, ((event.end - dayStart) / dayMinutes) * 100);
+              return (
+                <View key={event.id} style={{ gap: 4 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={{ color: colors.text, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+                      {event.title}
+                    </Text>
+                    <Text style={{ color: event.conflict ? colors.accentText : colors.secondaryText }}>
+                      {event.conflict ? 'Overlap' : 'Available'}
+                    </Text>
+                  </View>
+                  <View style={{ height: 18, borderRadius: 9, backgroundColor: colors.input, overflow: 'hidden' }}>
+                    <View
+                      style={{
+                        position: 'absolute',
+                        left: `${left}%`,
+                        width: `${Math.max(3, right - left)}%`,
+                        top: 0,
+                        bottom: 0,
+                        backgroundColor: event.conflict ? colors.accentText : event.color,
+                      }}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+            <Text style={{ color: colors.secondaryText, fontSize: 12 }}>
+              Timeline covers 06:00–22:00. Existing overlaps are highlighted before editing.
+            </Text>
+          </View>
+        </Card>
+      )}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {[
+          { label: 'All clients', value: 'all' },
+          ...Array.from(new Set(students.map(student => student.fields.calendarColor).filter(Boolean)))
+            .map(color => ({ label: 'Client colour', value: color as string })),
+        ].map(option => (
+          <TouchableOpacity
+            key={option.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: clientColourFilter === option.value }}
+            onPress={() => setClientColourFilter(option.value)}
+            style={{
+              minHeight: 44,
+              minWidth: 44,
+              paddingHorizontal: 12,
+              borderRadius: 22,
+              justifyContent: 'center',
+              alignItems: 'center',
+              backgroundColor: clientColourFilter === option.value ? colors.primary : colors.secondaryButton,
+              flexDirection: 'row',
+              gap: 6,
+            }}
+          >
+            {option.value !== 'all' && (
+              <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: option.value }} />
+            )}
+            <Text style={{ color: clientColourFilter === option.value ? '#FFFFFF' : colors.text }}>
+              {option.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
       {recentlyDeleted && (
         <Card>
           <Label>Deleted {recentlyDeleted.fields.client ?? 'booking'}.</Label>
@@ -779,7 +942,17 @@ export default function Bookings() {
           })}
         />
       ) : (
-        <ClassScheduleCard key={item.id} classEntry={item.classEntry} />
+        <ClassScheduleCard
+          key={item.id}
+          classEntry={item.classEntry}
+          today={today}
+          busy={busy}
+          onEdit={() => router.push({ pathname: '/classes', params: { id: item.classEntry.id } })}
+          onDuplicate={() => duplicateClass(item.classEntry)}
+          onDelete={() => confirmDeleteClass(item.classEntry)}
+          onComplete={() => completeScheduledClass(item.classEntry)}
+          onUndo={() => runSessionAction(() => undoClassCompletion(item.classEntry))}
+        />
       ))}
 
       <View onLayout={event => { formOffset.current = event.nativeEvent.layout.y; }}>

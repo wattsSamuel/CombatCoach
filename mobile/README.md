@@ -31,17 +31,38 @@ The class planner marks combinations with a `Combo:` prefix so they stand out fr
 
 Class plans can record a fixed coach fee or an hourly rate calculated from the class start and end times. Set the payment status to Paid when received; unpaid scheduled classes are included in outstanding earnings. Class templates retain the pay method and rate, not payment status.
 
+Saved combinations can also be added to a class plan directly from the Combo Builder.
+
+## Combo Builder
+
+The builder has separate **Build** and **Saved** views. Build a sequence by searching techniques or filtering by discipline and technique category. Favourite techniques and recently used techniques appear in Quick Add.
+
+While building:
+
+- Add or duplicate steps with one tap.
+- Move steps with the up/down controls or by dragging them vertically.
+- Remove the last step with **Undo**, or remove an individual step.
+- Start a random sequence based on the active discipline and category filters.
+- Add an optional name, difficulty, notes and combat style before saving.
+- See the current sequence beside the technique library so it remains visible while browsing.
+
+Drafts save automatically on the device and are restored when the builder is reopened. Clearing a populated draft requires confirmation. Saved combinations are sorted with favourites first and show their discipline, difficulty, step count, sequence and notes. A saved combination can be reused, favourited, deleted with undo, or added directly to a class.
+
 ## PT payments
 
 PT booking rates and payment statuses are included in the earnings report. Older bookings may be missing their rates; add them from the student's PT booking history or the PT booking editor. Sessions without a valid rate appear in the breakdown but are excluded from monetary totals.
 
 ## Round timer
 
-The timer continues while navigating within the app. Tap the active timer on the home screen to return to it. In landscape, an active timer hides the app navigation; use Back to leave it.
+Three quick-start presets provide one-tap access to common timers: **3 × 3**, **5 × 3** and **10 × 2**. Custom rounds, work and rest durations can still be configured, saved, renamed and selected as presets.
+
+The timer continues while navigating within the app. A draggable active-timer overlay appears on the Home screen; tap it to return to the timer, or drag it away from other controls. Pause, resume and reset remain available during the active session.
+
+In landscape, an active timer becomes an edge-to-edge, non-scrolling display. The status bar, app header and navigation are hidden to maximise the clock; use **Back** to leave the immersive view. Rotating the device does not create a second timer.
 
 In Settings, choose and preview separate sounds for round starts, rest starts, the round warning, the rest countdown and session completion. Timer volume is adjustable up to the phone's media-volume setting; save preferences to apply changes.
 
-On Android, the running timer uses an ongoing lock-screen notification. Allow notifications and enable lock-screen notification visibility in device settings. This feature requires a rebuilt Android development or production app; it is not available in Expo Go. Sound and vibration cues depend on the app's JavaScript running and may not play while the app is backgrounded or the phone is locked. The timer is not restored after the app is force-stopped. Lock-screen display is not currently supported on iOS.
+Completed timers can be saved to session history. On Android, the running timer uses an ongoing lock-screen notification. Allow notifications and enable lock-screen notification visibility in device settings. This feature requires a rebuilt Android development or production app; it is not available in Expo Go. Sound and vibration cues depend on the app's JavaScript running and may not play while the app is backgrounded or the phone is locked. The timer is not restored after the app is force-stopped. Lock-screen display is not currently supported on iOS.
 
 ## Get a fresh project
 
