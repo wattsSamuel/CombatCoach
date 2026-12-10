@@ -10,18 +10,37 @@ import {
 
 import { useAppTheme } from "../contexts/ThemeContext";
 
-export function Page({ children, scrollRef, fullScreen = false }: { children: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>>; fullScreen?: boolean }) {
+export function Page({
+  children,
+  scrollRef,
+  fullScreen = false,
+  footer,
+}: {
+  children: ReactNode;
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+  fullScreen?: boolean;
+  footer?: ReactNode;
+}) {
   const { colors } = useAppTheme();
-  return (
+  const content = (
     <ScrollView
       ref={scrollRef}
       keyboardShouldPersistTaps="handled"
       scrollEnabled={!fullScreen}
-      style={fullScreen ? { flex: 1 } : undefined}
+      style={{ flex: 1 }}
       contentContainerStyle={[s.page, { backgroundColor: colors.background }, fullScreen && { padding: 0, gap: 0 }]}
     >
       {children}
     </ScrollView>
+  );
+  if (!footer) return content;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {content}
+      <View style={[s.stickyFooter, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        {footer}
+      </View>
+    </View>
   );
 }
 
@@ -146,6 +165,7 @@ export function Field({
 
 export const s = StyleSheet.create({
   page: { padding: 20, paddingBottom: 50, gap: 12, flexGrow: 1 },
+  stickyFooter: { padding: 12, borderTopWidth: StyleSheet.hairlineWidth },
   title: { fontSize: 25, fontWeight: "900" },
   label: { fontSize: 16, lineHeight: 23 },
   card: {

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, Vibration, View } from 'react-native';
+import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Animated, PanResponder, StyleSheet, Text, TouchableOpacity, Vibration, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 
 import { difficulties } from '../constants/difficulties';
@@ -38,6 +38,45 @@ function pickRandomCombo(pool: string[]) {
     );
 }
 
+function DraggableStep({
+  children,
+  index,
+  enabled,
+  onMove,
+  onStart,
+}: {
+  children: ReactNode;
+  index: number;
+  enabled: boolean;
+  onMove: (from: number, to: number) => void;
+  onStart: (index: number) => void;
+}) {
+  const [drag] = useState(() => {
+    const translateY = new Animated.Value(0);
+    const responder = PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        enabled && Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderGrant: () => onStart(index),
+      onPanResponderMove: (_, gesture) => translateY.setValue(gesture.dy),
+      onPanResponderRelease: (_, gesture) => {
+        onMove(index, index + Math.round(gesture.dy / 56));
+        translateY.setValue(0);
+      },
+      onPanResponderTerminate: () => translateY.setValue(0),
+    });
+    return { translateY, responder };
+  });
+
+  return (
+    <Animated.View
+      {...drag.responder.panHandlers}
+      style={{ transform: [{ translateY: drag.translateY }] }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 export default function ComboBuilder() {
     const { colors } = useAppTheme();
     const [combo, setCombo] = useState<string[]>([]);
@@ -57,6 +96,7 @@ export default function ComboBuilder() {
     const [activeTab, setActiveTab] = useState<'build' | 'saved'>('build');
     const [saveDetailsOpen, setSaveDetailsOpen] = useState(false);
     const [draggedStep, setDraggedStep] = useState<number>();
+    const [recentlyDeleted, setRecentlyDeleted] = useState<Combo>();
 
     const refresh = useCallback(async () => {
         try {
@@ -382,8 +422,24 @@ export default function ComboBuilder() {
                         ) : (
                             <View style={styles.steps}>
                                 {combo.map((technique, index) => (
-                                    <View
+                                    <DraggableStep
                                         key={`${technique}-${index}`}
+                                        index={index}
+                                        enabled={combo.length > 1}
+                                        onStart={setDraggedStep}
+                                        onMove={(from, target) => {
+                                            setDraggedStep(undefined);
+                                            setCombo(current => {
+                                                const bounded = Math.max(0, Math.min(target, current.length - 1));
+                                                if (bounded === from) return current;
+                                                const reordered = [...current];
+                                                const [moved] = reordered.splice(from, 1);
+                                                reordered.splice(bounded, 0, moved);
+                                                return reordered;
+                                            });
+                                        }}
+                                    >
+                                    <View
                                         style={[
                                             styles.stepRow,
                                             {
@@ -491,6 +547,7 @@ export default function ComboBuilder() {
                                             />
                                         </TouchableOpacity>
                                     </View>
+                                    </DraggableStep>
                                 ))}
                             </View>
                         )}
@@ -641,14 +698,18 @@ export default function ComboBuilder() {
                             </View>
                         )}
                         <View>
-                            <Label>Combat style</Label>
+                            <Label>Discipline</Label>
                             <View style={s.row}>
                                 {combatStyles.map((item) => (
                                     <Button
                                         key={item}
                                         title={item}
                                         secondary={style !== item}
-                                        onPress={() => setStyle(item)}
+                                        accessibilityState={{ selected: style === item }}
+                                        onPress={() => {
+                                            setStyle(item);
+                                            setSelectedCategory('All');
+                                        }}
                                     />
                                 ))}
                             </View>
@@ -664,6 +725,7 @@ export default function ComboBuilder() {
                                     key={category}
                                     title={category}
                                     secondary={selectedCategory !== category}
+                                    accessibilityState={{ selected: selectedCategory === category }}
                                     onPress={() => setSelectedCategory(category)}
                                 />
                             ))}
@@ -755,33 +817,144 @@ export default function ComboBuilder() {
                     ) : (
                         <>
                     <Title>Saved combinations</Title>
+                    {recentlyDeleted && (
+                        <Card>
+                            <Label>Deleted {recentlyDeleted.name}.</Label>
+                            <Button
+                                title="Undo delete"
+                                secondary
+                                disabled={busy}
+                                onPress={() => void act(async () => {
+                                    await saveCombo(
+                                        recentlyDeleted.name,
+                                        recentlyDeleted.techniques,
+                                        recentlyDeleted.notes,
+                                        recentlyDeleted.difficulty,
+                                        recentlyDeleted.style
+                                    );
+                                    setRecentlyDeleted(undefined);
+                                })}
+                            />
+                        </Card>
+                    )}
                     {savedCombos.length === 0 ? (
-                        <Label>Saved combinations will appear here.</Label>
+                        <Card>
+                            <View style={styles.savedEmpty}>
+                                <Ionicons name="flash-outline" size={34} color={colors.accentText} />
+                                <Text style={[styles.savedEmptyTitle, { color: colors.text }]}>
+                                    No saved combinations yet
+                                </Text>
+                                <Text style={[styles.savedEmptyText, { color: colors.secondaryText }]}>
+                                    Build a sequence, add a name, and save it here for quick reuse.
+                                </Text>
+                                <Button title="Build a combo" onPress={() => setActiveTab('build')} />
+                            </View>
+                        </Card>
                     ) : (
                         savedCombos.map((savedCombo) => (
-                            <Card key={savedCombo.id}>
-                                <Label>
-                                    {savedCombo.favourite ? (
-                                        <Ionicons name="star" size={16} color={colors.primary} />
-                                    ) : null}
-                                    {savedCombo.favourite ? ' ' : ''}
-                                    {savedCombo.name}
-                                </Label>
-                                <Label>
-                                    Difficulty: {savedCombo.difficulty || 'Not specified'}
-                                </Label>
-                                <Label>
-                                    Style: {savedCombo.style || 'Not specified'}
-                                </Label>
-                                <Label>
-                                    {savedCombo.techniques.join(' → ')}
-                                </Label>
-                                {savedCombo.notes ? <Label>{savedCombo.notes}</Label> : null}
+                            <View
+                                key={savedCombo.id}
+                                style={[
+                                    styles.savedCard,
+                                    {
+                                        backgroundColor: colors.card,
+                                        borderColor: savedCombo.favourite ? colors.primary : colors.border,
+                                    },
+                                ]}
+                            >
+                                <View style={styles.savedHeader}>
+                                    <View style={styles.savedTitleWrap}>
+                                        <Text style={[styles.savedTitle, { color: colors.text }]}>
+                                            {savedCombo.name}
+                                        </Text>
+                                        <View style={styles.savedMetaRow}>
+                                            <Text style={[
+                                                styles.savedMeta,
+                                                {
+                                                    color: colors.accentText,
+                                                    backgroundColor: colors.background,
+                                                },
+                                            ]}>
+                                                {savedCombo.style || 'All styles'}
+                                            </Text>
+                                            {savedCombo.difficulty ? (
+                                                <Text style={[
+                                                    styles.savedMeta,
+                                                    {
+                                                        color: colors.secondaryText,
+                                                        backgroundColor: colors.background,
+                                                    },
+                                                ]}>
+                                                    {savedCombo.difficulty}
+                                                </Text>
+                                            ) : null}
+                                            <Text style={[
+                                                styles.savedMeta,
+                                                {
+                                                    color: colors.secondaryText,
+                                                    backgroundColor: colors.background,
+                                                },
+                                            ]}>
+                                                {savedCombo.techniques.length} steps
+                                            </Text>
+                                        </View>
+                                    </View>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`${savedCombo.favourite ? 'Unstar' : 'Star'} ${savedCombo.name}`}
+                                        accessibilityState={{ selected: Boolean(savedCombo.favourite) }}
+                                        disabled={busy}
+                                        onPress={() =>
+                                            void act(() =>
+                                                updateCombo({
+                                                    ...savedCombo,
+                                                    favourite: savedCombo.favourite ? 0 : 1,
+                                                })
+                                            )
+                                        }
+                                        style={styles.savedStar}
+                                    >
+                                        <Ionicons
+                                            name={savedCombo.favourite ? 'star' : 'star-outline'}
+                                            size={24}
+                                            color={savedCombo.favourite ? colors.primary : colors.secondaryText}
+                                        />
+                                    </TouchableOpacity>
+                                </View>
 
-                                <View style={s.row}>
-                                    <Button
-                                        title="Edit / reuse"
-                                        secondary
+                                <View style={[styles.savedSequence, { backgroundColor: colors.input }]}>
+                                    <Text
+                                        numberOfLines={3}
+                                        style={[styles.savedSequenceText, { color: colors.text }]}
+                                    >
+                                        {savedCombo.techniques.join('  →  ')}
+                                    </Text>
+                                </View>
+                                {savedCombo.notes ? (
+                                    <Text
+                                        numberOfLines={2}
+                                        style={[styles.savedNotes, { color: colors.secondaryText }]}
+                                    >
+                                        {savedCombo.notes}
+                                    </Text>
+                                ) : null}
+
+                                <View style={styles.savedActions}>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Add ${savedCombo.name} to a class`}
+                                        onPress={() => router.push({
+                                            pathname: '/classes',
+                                            params: { comboId: savedCombo.id },
+                                        })}
+                                        style={[styles.savedSecondaryAction, { backgroundColor: colors.secondaryButton }]}
+                                    >
+                                        <Ionicons name="add-circle-outline" size={18} color={colors.text} />
+                                        <Text style={[styles.savedSecondaryText, { color: colors.text }]}>Add to class</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Reuse ${savedCombo.name}`}
                                         onPress={() => {
                                             setEditing(savedCombo);
                                             setName(savedCombo.name);
@@ -797,23 +970,14 @@ export default function ComboBuilder() {
                                             setActiveTab('build');
                                             setSaveDetailsOpen(true);
                                         }}
-                                    />
-                                    <Button
-                                        title={savedCombo.favourite ? 'Unstar' : 'Star'}
-                                        secondary
-                                        disabled={busy}
-                                        onPress={() =>
-                                            void act(() =>
-                                                updateCombo({
-                                                    ...savedCombo,
-                                                    favourite: savedCombo.favourite ? 0 : 1,
-                                                })
-                                            )
-                                        }
-                                    />
-                                    <Button
-                                        title="Delete"
-                                        secondary
+                                        style={[styles.savedPrimaryAction, { backgroundColor: colors.primary }]}
+                                    >
+                                        <Ionicons name="copy-outline" size={18} color="#FFFFFF" />
+                                        <Text style={styles.savedPrimaryText}>Reuse</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Delete ${savedCombo.name}`}
                                         disabled={busy}
                                         onPress={() =>
                                             Alert.alert(
@@ -827,6 +991,7 @@ export default function ComboBuilder() {
                                                         onPress: () =>
                                                             void act(async () => {
                                                                 await deleteCombo(savedCombo.id);
+                                                                setRecentlyDeleted(savedCombo);
                                                                 if (editing?.id === savedCombo.id) {
                                                                     clear(true);
                                                                 }
@@ -835,9 +1000,12 @@ export default function ComboBuilder() {
                                                 ]
                                             )
                                         }
-                                    />
+                                        style={[styles.savedDelete, { backgroundColor: colors.secondaryButton }]}
+                                    >
+                                        <Ionicons name="trash-outline" size={20} color={colors.text} />
+                                    </TouchableOpacity>
                                 </View>
-                            </Card>
+                            </View>
                         ))
                     )}
                         </>
@@ -954,6 +1122,73 @@ const styles = StyleSheet.create({
     favoriteAction: {
         width: 40,
         minHeight: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    savedEmpty: {
+        alignItems: 'center',
+        gap: 10,
+        paddingVertical: 18,
+    },
+    savedEmptyTitle: { fontSize: 18, fontWeight: '900' },
+    savedEmptyText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+    savedCard: {
+        borderWidth: 1,
+        borderRadius: 16,
+        padding: 16,
+        gap: 14,
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 5,
+        elevation: 2,
+    },
+    savedHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+    savedTitleWrap: { flex: 1, gap: 8 },
+    savedTitle: { fontSize: 20, lineHeight: 25, fontWeight: '900' },
+    savedMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    savedMeta: {
+        borderRadius: 999,
+        paddingHorizontal: 9,
+        paddingVertical: 4,
+        fontSize: 11,
+        fontWeight: '700',
+        overflow: 'hidden',
+    },
+    savedStar: {
+        width: 48,
+        height: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    savedSequence: { borderRadius: 10, padding: 12 },
+    savedSequenceText: { fontSize: 15, lineHeight: 22, fontWeight: '700' },
+    savedNotes: { fontSize: 14, lineHeight: 20, fontStyle: 'italic' },
+    savedActions: { flexDirection: 'row', gap: 8 },
+    savedPrimaryAction: {
+        flex: 1,
+        minHeight: 48,
+        borderRadius: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+    },
+    savedSecondaryAction: {
+        minHeight: 48,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+    },
+    savedSecondaryText: { fontSize: 13, fontWeight: '800' },
+    savedPrimaryText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+    savedDelete: {
+        width: 52,
+        minHeight: 48,
+        borderRadius: 10,
         alignItems: 'center',
         justifyContent: 'center',
     },

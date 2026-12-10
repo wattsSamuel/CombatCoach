@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet } from "react-native";
+import { ScrollView, View, Text, StyleSheet } from "react-native";
+import { useMemo, useState } from "react";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { Label, Card } from "../CoachUI";
@@ -11,14 +12,23 @@ export function EarningsReport({
   bookings = [],
   classes = [],
   currency = "GBP",
+  onMarkPaid,
+  onOpenClass,
+  onOpenSession,
 }: {
   students: Entry[];
   bookings?: Entry[];
   classes?: Entry[];
   currency?: string;
+  onMarkPaid?: (type: "session" | "class", id: string) => Promise<void>;
+  onOpenClass?: (id: string) => void;
+  onOpenSession?: (id: string) => void;
 }) {
   const { colors } = useAppTheme();
   const currencyCode = getCurrencyCode(currency);
+  const [filter, setFilter] = useState<"all" | "outstanding" | "month">("all");
+  const [busyId, setBusyId] = useState("");
+  const monthKey = new Date().toISOString().slice(0, 7);
 
   const calculateEarnings = () => {
     let totalEarnings = 0;
@@ -29,6 +39,7 @@ export function EarningsReport({
     let outstandingSessionCount = 0;
     let missingSessionRates = 0;
     const invalidClasses: string[] = [];
+    const classesWithoutPay: string[] = [];
     const classMonths = new Map<string, { paidCents: number; unpaidCents: number; count: number }>();
     const breakdown: { 
       name: string; 
@@ -36,6 +47,7 @@ export function EarningsReport({
       status: string; 
       date?: string;
       type: "student" | "session" | "class";
+      id: string;
     }[] = [];
 
     // Process student payment records
@@ -48,7 +60,7 @@ export function EarningsReport({
       const date = student.fields.ptPaymentDate;
 
       if (amount > 0) {
-        breakdown.push({ name, amount, status, date, type: "student" });
+        breakdown.push({ id: student.id, name, amount, status, date, type: "student" });
         if (status === "Paid") {
           totalEarnings += amount;
           paidCount++;
@@ -67,6 +79,7 @@ export function EarningsReport({
       const date = booking.fields.date;
 
       breakdown.push({
+        id: booking.id,
         name: `${clientName} (Session)`,
         amount: rate,
         status: paymentStatus,
@@ -85,12 +98,16 @@ export function EarningsReport({
 
     classes.forEach((entry) => {
       const pay = classPay(entry.fields);
-      if (pay.kind === "unset") return;
+      if (pay.kind === "unset") {
+        classesWithoutPay.push(entry.fields.name || "Unnamed class");
+        return;
+      }
       if (pay.kind === "invalid") {
         invalidClasses.push(entry.fields.name || "Unnamed class");
         return;
       }
       breakdown.push({
+        id: entry.id,
         name: entry.fields.name || "Class",
         amount: pay.amount,
         status: pay.status,
@@ -128,12 +145,30 @@ export function EarningsReport({
       outstandingSessionCount,
       breakdown: breakdown.sort((a, b) => (b.date || "").localeCompare(a.date || "")),
       invalidClasses,
+      classesWithoutPay,
       missingSessionRates,
       classMonths: [...classMonths.entries()].sort(([a], [b]) => b.localeCompare(a)),
     };
   };
 
   const earnings = calculateEarnings();
+  const visibleBreakdown = useMemo(
+    () => earnings.breakdown.filter((item) => {
+      if (filter === "outstanding") return item.status !== "Paid";
+      if (filter === "month") return item.date?.startsWith(monthKey);
+      return true;
+    }),
+    [earnings.breakdown, filter, monthKey]
+  );
+  const markPaid = async (item: (typeof earnings.breakdown)[number]) => {
+    if (!onMarkPaid || item.type === "student") return;
+    setBusyId(item.id);
+    try {
+      await onMarkPaid(item.type, item.id);
+    } finally {
+      setBusyId("");
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -143,6 +178,11 @@ export function EarningsReport({
       )}
       {earnings.invalidClasses.length > 0 && (
         <Label>Could not calculate coach pay for: {earnings.invalidClasses.join(", ")}. Edit those classes to correct their pay details.</Label>
+      )}
+      {earnings.classesWithoutPay.length > 0 && (
+        <Label>
+          {earnings.classesWithoutPay.length} {earnings.classesWithoutPay.length === 1 ? "class has" : "classes have"} no coach pay amount, so {earnings.classesWithoutPay.length === 1 ? "it is" : "they are"} excluded from totals. Edit the class and enter its pay amount.
+        </Label>
       )}
       {earnings.missingSessionRates > 0 && (
         <Label>Totals exclude {earnings.missingSessionRates} PT {earnings.missingSessionRates === 1 ? "session" : "sessions"} without a valid rate. Add the rate in the student&apos;s PT booking history or PT bookings.</Label>
@@ -210,18 +250,67 @@ export function EarningsReport({
 
       {earnings.breakdown.length > 0 && (
         <Card>
-          <Text style={[styles.breakdownTitle, { color: colors.text }]}>
-            Payment Breakdown
-          </Text>
-          <View style={[styles.breakdownList, { borderColor: colors.border }]}>
-            {earnings.breakdown.map((item, index) => (
+          <View style={styles.breakdownHeader}>
+            <Text style={[styles.breakdownTitle, { color: colors.text }]}>Payment Breakdown</Text>
+            <Text style={{ color: colors.secondaryText }}>{visibleBreakdown.length} shown</Text>
+          </View>
+          <View style={styles.filterRow}>
+            {(["all", "outstanding", "month"] as const).map(value => (
+              <Text
+                key={value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: filter === value }}
+                onPress={() => setFilter(value)}
+                style={[
+                  styles.filter,
+                  {
+                    color: filter === value ? "#FFFFFF" : colors.text,
+                    backgroundColor: filter === value ? colors.primary : colors.secondaryButton,
+                  },
+                ]}
+              >
+                {value === "all" ? "All" : value === "month" ? "This month" : "Outstanding"}
+              </Text>
+            ))}
+          </View>
+          <ScrollView
+            accessibilityLabel="Payment breakdown"
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={visibleBreakdown.length > 5}
+            scrollEnabled={visibleBreakdown.length > 5}
+            style={[
+              styles.breakdownList,
+              { borderColor: colors.border },
+              visibleBreakdown.length > 5 && styles.scrollableBreakdown,
+            ]}
+          >
+            {visibleBreakdown.map((item, index) => (
               <View key={index}>
                 <View style={styles.breakdownItem}>
                   <View style={styles.breakdownItemText}>
                     <View style={styles.breakdownNameRow}>
-                      <Text style={[styles.breakdownName, { color: colors.text }]} numberOfLines={1}>
+                      <Text
+                        accessibilityRole={item.type === "student" ? undefined : "link"}
+                        onPress={() => item.type === "class"
+                          ? onOpenClass?.(item.id)
+                          : item.type === "session"
+                            ? onOpenSession?.(item.id)
+                            : undefined}
+                        style={[styles.breakdownName, { color: colors.text }]}
+                        numberOfLines={1}
+                      >
                         {item.name}
                       </Text>
+                      {item.status !== "Paid" && item.type !== "student" && onMarkPaid && (
+                        <Text
+                          accessibilityRole="button"
+                          accessibilityState={{ disabled: busyId === item.id }}
+                          onPress={() => void markPaid(item)}
+                          style={[styles.markPaid, { color: colors.primary }]}
+                        >
+                          {busyId === item.id ? "Saving…" : "Mark paid"}
+                        </Text>
+                      )}
                       {item.type !== "student" && (
                         <Text style={[styles.sessionBadge, { color: colors.gold, backgroundColor: colors.gold + "20" }]}>
                           {item.type === "class" ? "Class" : "Session"}
@@ -252,12 +341,12 @@ export function EarningsReport({
                     </Text>
                   </View>
                 </View>
-                {index < earnings.breakdown.length - 1 && (
+                {index < visibleBreakdown.length - 1 && (
                   <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 )}
               </View>
             ))}
-          </View>
+          </ScrollView>
         </Card>
       )}
 
@@ -306,6 +395,18 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 8,
   },
+  breakdownHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  filterRow: { flexDirection: "row", gap: 6, marginBottom: 10 },
+  filter: {
+    minHeight: 40,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    overflow: "hidden",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  markPaid: { fontSize: 12, fontWeight: "800", minHeight: 32 },
   monthlyNote: {
     fontSize: 12,
     marginBottom: 8,
@@ -319,6 +420,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     overflow: "hidden",
+  },
+  scrollableBreakdown: {
+    maxHeight: 360,
   },
   breakdownItem: {
     flexDirection: "row",

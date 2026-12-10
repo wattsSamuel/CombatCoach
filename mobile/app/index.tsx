@@ -13,7 +13,6 @@ import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCallback, useMemo, useState } from "react";
 import { Entry, Fields, completeClass, list, save } from "../repositories/records";
-import { nextUpcomingBooking } from "../utils/bookingSchedule";
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
 import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary";
@@ -411,6 +410,7 @@ export default function HomeScreen() {
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
   const [attendanceOpenId, setAttendanceOpenId] = useState("");
+  const [scheduleFocus, setScheduleFocus] = useState<"today" | "tomorrow" | "week">("today");
   const now = new Date(currentTime);
   const today = toDateKey(currentTime);
 
@@ -541,28 +541,6 @@ export default function HomeScreen() {
 
   const weekEnd = useMemo(() => addDays(today, 7), [today]);
 
-  const todayBookings = useMemo(() => {
-    return (bookings ?? [])
-      .filter((booking) => {
-        if (booking.fields.date !== today) return false;
-        return belongsToCoach(booking.fields.coach, coachName);
-      })
-      .sort((left, right) =>
-        (left.fields.time ?? "").localeCompare(right.fields.time ?? "")
-      );
-  }, [bookings, today, coachName]);
-
-  const nextBooking = useMemo(
-    () => {
-      const filtered = (bookings ?? []).filter((booking) => {
-        if (booking.fields.status === "Completed") return false;
-        return belongsToCoach(booking.fields.coach, coachName);
-      });
-      return nextUpcomingBooking(filtered, currentTime);
-    },
-    [bookings, currentTime, coachName]
-  );
-
   const relevantClasses = useMemo(() => {
     return (classes ?? [])
       .filter((classEntry) => {
@@ -582,11 +560,12 @@ export default function HomeScreen() {
 
   const scheduleItems = useMemo(() => {
     const items: ScheduleItem[] = [];
-    const displayedBookings = todayBookings.length > 0
-      ? todayBookings
-      : nextBooking
-        ? [nextBooking]
-        : [];
+    const displayedBookings = (bookings ?? []).filter((booking) => {
+      const date = booking.fields.date ?? "";
+      return date >= today && date <= weekEnd &&
+        booking.fields.status !== "Completed" &&
+        belongsToCoach(booking.fields.coach, coachName);
+    });
 
     displayedBookings.forEach((booking) => {
       const fields: Fields = booking.fields as Fields;
@@ -622,10 +601,17 @@ export default function HomeScreen() {
       left.date.localeCompare(right.date) ||
       (left.time ?? "").localeCompare(right.time ?? "")
     );
-  }, [todayBookings, nextBooking, relevantClasses]);
+  }, [bookings, coachName, relevantClasses, today, weekEnd]);
 
   const todayItems = scheduleItems.filter((item) => item.date === today);
-  const upcomingItems = scheduleItems.filter((item) => item.date !== today && item.date <= weekEnd);
+  const tomorrow = addDays(today, 1);
+  const tomorrowItems = scheduleItems.filter((item) => item.date === tomorrow);
+  const weekItems = scheduleItems.filter((item) => item.date >= today && item.date <= weekEnd);
+  const focusedItems = scheduleFocus === "today"
+    ? todayItems
+    : scheduleFocus === "tomorrow"
+      ? tomorrowItems
+      : weekItems;
   const todayPtCount = todayItems.filter((item) => item.type === "PT").length;
   const scheduleLoading =
     (bookings === undefined && !bookingError) ||
@@ -817,6 +803,31 @@ export default function HomeScreen() {
             <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>PLAN AHEAD</Text>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Your schedule</Text>
           </View>
+          <View style={styles.scheduleTabs}>
+            {(["today", "tomorrow", "week"] as const).map(value => (
+              <TouchableOpacity
+                key={value}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: scheduleFocus === value }}
+                onPress={() => setScheduleFocus(value)}
+                style={[
+                  styles.scheduleTab,
+                  {
+                    backgroundColor: scheduleFocus === value
+                      ? colors.primary
+                      : colors.secondaryButton,
+                  },
+                ]}
+              >
+                <Text style={{
+                  color: scheduleFocus === value ? "#FFFFFF" : colors.text,
+                  fontWeight: "800",
+                }}>
+                  {value === "week" ? "7 days" : value[0].toUpperCase() + value.slice(1)}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="View full training schedule"
@@ -922,22 +933,17 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {todayItems.length > 0 && (
+          {focusedItems.length > 0 && (
             <View style={styles.scheduleGroup}>
-              <Text style={[styles.groupLabel, { color: colors.secondaryText }]}>TODAY</Text>
-              {renderItems(todayItems)}
-            </View>
-          )}
-
-          {upcomingItems.length > 0 && (
-            <View style={styles.scheduleGroup}>
-              <Text style={[styles.groupLabel, { color: colors.secondaryText }]}>UPCOMING</Text>
-              {renderItems(upcomingItems)}
+              <Text style={[styles.groupLabel, { color: colors.secondaryText }]}>
+                {scheduleFocus === "today" ? "TODAY" : scheduleFocus === "tomorrow" ? "TOMORROW" : "NEXT 7 DAYS"}
+              </Text>
+              {renderItems(focusedItems)}
             </View>
           )}
 
           {!scheduleLoading &&
-            scheduleItems.length === 0 &&
+            focusedItems.length === 0 &&
             bookingError === "" &&
             classError === "" && (
               <View
@@ -982,7 +988,25 @@ export default function HomeScreen() {
           {coachProfileError !== "" && <Text style={{ color: colors.accentText }}>Could not load coach profile for class earnings: {coachProfileError}</Text>}
           {classError !== "" && <Text style={{ color: colors.accentText }}>Could not load class earnings: {classError}</Text>}
           {((!coachProfileLoaded && !coachProfileError) || (!classes && !classError)) && <Text style={{ color: colors.secondaryText }}>Loading class earnings…</Text>}
-          <EarningsReport students={students} bookings={bookings ?? []} classes={coachProfileLoaded ? (classes ?? []).filter(row => belongsToCoach(row.fields.coach, coachName)) : []} currency={currency} />
+          <EarningsReport
+            students={students}
+            bookings={bookings ?? []}
+            classes={classes ?? []}
+            currency={currency}
+            onOpenSession={id => router.push({ pathname: "/bookings", params: { id } })}
+            onOpenClass={id => router.push({ pathname: "/classes", params: { id } })}
+            onMarkPaid={async (type, id) => {
+              const row = (type === "class" ? classes : bookings)?.find(entry => entry.id === id);
+              if (!row) throw new Error("Payment record not found.");
+              if (type === "class") {
+                await save("classes", { ...row.fields, coachPaymentStatus: "Paid" }, id);
+              } else {
+                await save("bookings", { ...row.fields, paymentStatus: "Paid" }, id);
+              }
+              await load();
+              refreshDailySummaries();
+            }}
+          />
         </View>
 
         {recent.length > 0 && (
@@ -1105,6 +1129,8 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 5,
   },
+  scheduleTabs: { flexDirection: "row", gap: 8, marginTop: 12, marginBottom: 12 },
+  scheduleTab: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   completedCard: { opacity: 0.7 },
   scheduleHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   scheduleText: { flex: 1, gap: 5 },

@@ -1,6 +1,6 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, Share, Text, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
 import { Button, Card, Field, Label, Page, Title } from '../components/CoachUI';
@@ -68,6 +68,19 @@ export default function Bookings() {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
+  const hasUnsavedChanges = Boolean(editing) ||
+    Boolean(fields.client?.trim() || fields.rate?.trim() || fields.notes?.trim()) ||
+    repeatWeekly;
+  usePreventRemove(hasUnsavedChanges, ({ repeat }) => {
+    Alert.alert(
+      'Discard booking changes?',
+      'Your unsaved booking details will be lost.',
+      [
+        { text: 'Keep editing', style: 'cancel' },
+        { text: 'Discard', style: 'destructive', onPress: repeat },
+      ]
+    );
+  });
 
   const refresh = useCallback(async () => {
     setBookingsLoaded(false);
@@ -530,7 +543,10 @@ export default function Bookings() {
   };
 
   return (
-    <Page scrollRef={pageRef}>
+    <Page
+      scrollRef={pageRef}
+      footer={<Button title={editing ? 'Update booking' : 'Book session'} disabled={busy} onPress={submit} />}
+    >
       <Title>PT session bookings</Title>
 
       <Button
@@ -722,11 +738,6 @@ export default function Bookings() {
         {statusMessage !== '' && (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.success }}>{statusMessage}</Text>
         )}
-        <Button
-          title={editing ? 'Update booking' : 'Book session'}
-          disabled={busy}
-          onPress={submit}
-        />
         {editing && (
           <Button title="Cancel" secondary disabled={busy} onPress={resetForm} />
         )}

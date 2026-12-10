@@ -47,7 +47,7 @@ it('opens the tapped PT or class session in its own editor', async () => {
   expect(router.push).toHaveBeenLastCalledWith({ pathname: '/classes', params: { id: 'class-1' } });
 });
 
-it('shows only this coach’s class pay in the home earnings report', async () => {
+it('shows all class pay now that the current user is the only coach', async () => {
   jest.mocked(list).mockImplementation(async (kind) => {
     if (kind === 'settings') return [{ id: 'timer-defaults', createdAt: '', fields: { coachName: 'Taylor' } }];
     if (kind === 'classes') return [
@@ -59,8 +59,8 @@ it('shows only this coach’s class pay in the home earnings report', async () =
 
   await render(<HomeScreen />);
   expect((await screen.findAllByText('£40.00')).length).toBeGreaterThan(0);
-  expect(screen.queryByText('£999.00')).toBeNull();
-  expect(screen.queryByText('Other class')).toBeNull();
+  expect(screen.getAllByText('£999.00').length).toBeGreaterThan(0);
+  expect(screen.getByText('Other class')).toBeTruthy();
 });
 
 it('shows earnings when the only financial records are past PT sessions', async () => {
