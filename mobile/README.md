@@ -29,6 +29,16 @@ You can start developing by editing the files inside the **src/app** directory. 
 
 The class planner marks combinations with a `Combo:` prefix so they stand out from drills. Older unmarked combinations are highlighted when they match a saved combination.
 
+Class plans can record a fixed coach fee or an hourly rate calculated from the class start and end times. Set the payment status to Paid when received; unpaid scheduled classes are included in outstanding earnings. Class templates retain the pay method and rate, not payment status.
+
+## Round timer
+
+The timer continues while navigating within the app. Tap the active timer on the home screen to return to it. In landscape, an active timer hides the app navigation; use Back to leave it.
+
+In Settings, choose and preview separate sounds for round starts, rest starts, the round warning, the rest countdown and session completion. Timer volume is adjustable up to the phone's media-volume setting; save preferences to apply changes.
+
+On Android, the running timer uses an ongoing lock-screen notification. Allow notifications and enable lock-screen notification visibility in device settings. This feature requires a rebuilt Android development or production app; it is not available in Expo Go. Sound and vibration cues depend on the app's JavaScript running and may not play while the app is backgrounded or the phone is locked. The timer is not restored after the app is force-stopped. Lock-screen display is not currently supported on iOS.
+
 ## Get a fresh project
 
 When you're ready, run:

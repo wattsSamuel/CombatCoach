@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 
 import HomeScreen from '../../app/index';
 import { toDateKey } from '../../utils/dates';
+import { list } from '../../repositories/records';
 
 const mockToday = toDateKey(new Date());
 
@@ -19,9 +20,6 @@ jest.mock('react-native-safe-area-context', () => {
 });
 jest.mock('../../contexts/ThemeContext', () => ({
   useAppTheme: () => ({ colors: jest.requireActual('../../constants/colours').palettes.dark }),
-}));
-jest.mock('../../contexts/CoachViewContext', () => ({
-  useCoachView: () => ({ coachViewMode: true }),
 }));
 jest.mock('../../repositories/records', () => ({
   list: jest.fn(async (kind: string) => {
@@ -47,4 +45,19 @@ it('opens the tapped PT or class session in its own editor', async () => {
 
   await fireEvent.press(await screen.findByLabelText('Class: Boxing, 10:00'));
   expect(router.push).toHaveBeenLastCalledWith({ pathname: '/classes', params: { id: 'class-1' } });
+});
+
+it('shows only this coach’s class pay in the home earnings report', async () => {
+  jest.mocked(list).mockImplementation(async (kind) => {
+    if (kind === 'settings') return [{ id: 'timer-defaults', createdAt: '', fields: { coachName: 'Taylor' } }];
+    if (kind === 'classes') return [
+      { id: 'mine', createdAt: '', fields: { name: 'My class', date: mockToday, startTime: '09:00', coach: 'Taylor', coachPayRate: '40' } },
+      { id: 'other', createdAt: '', fields: { name: 'Other class', date: mockToday, startTime: '10:00', coach: 'Another coach', coachPayRate: '999' } },
+    ];
+    return [];
+  });
+  await render(<HomeScreen />);
+  expect((await screen.findAllByText('£40.00')).length).toBeGreaterThan(0);
+  expect(screen.queryByText('£999.00')).toBeNull();
+  expect(screen.queryByText('Other class')).toBeNull();
 });

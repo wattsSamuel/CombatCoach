@@ -3,14 +3,17 @@ import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { Label, Card } from "../CoachUI";
 import { formatCurrency, getCurrencyCode } from "../../utils/currency";
+import { classPay } from "../../utils/classPay";
 
 export function EarningsReport({
   students,
   bookings = [],
+  classes = [],
   currency = "GBP",
 }: {
   students: Entry[];
   bookings?: Entry[];
+  classes?: Entry[];
   currency?: string;
 }) {
   const { colors } = useAppTheme();
@@ -23,12 +26,13 @@ export function EarningsReport({
     let paidCount = 0;
     let unpaidCount = 0;
     let outstandingSessionCount = 0;
+    const invalidClasses: string[] = [];
     const breakdown: { 
       name: string; 
       amount: number; 
       status: string; 
       date?: string;
-      type: "student" | "session";
+      type: "student" | "session" | "class";
     }[] = [];
 
     // Process student payment records
@@ -77,6 +81,29 @@ export function EarningsReport({
       }
     });
 
+    classes.forEach((entry) => {
+      const pay = classPay(entry.fields);
+      if (pay.kind === "unset") return;
+      if (pay.kind === "invalid") {
+        invalidClasses.push(entry.fields.name || "Unnamed class");
+        return;
+      }
+      breakdown.push({
+        name: entry.fields.name || "Class",
+        amount: pay.amount,
+        status: pay.status,
+        date: entry.fields.date,
+        type: "class",
+      });
+      if (pay.status === "Paid") {
+        totalEarnings += pay.amount;
+        paidCount++;
+      } else {
+        totalOutstanding += pay.amount;
+        outstandingSessionCount++;
+      }
+    });
+
     totalUnpaid += totalOutstanding;
     unpaidCount += outstandingSessionCount;
 
@@ -88,6 +115,7 @@ export function EarningsReport({
       unpaidCount,
       outstandingSessionCount,
       breakdown: breakdown.sort((a, b) => (b.date || "").localeCompare(a.date || "")),
+      invalidClasses,
     };
   };
 
@@ -96,6 +124,12 @@ export function EarningsReport({
   return (
     <View style={styles.container}>
       <Label>Earnings Report</Label>
+      {classes.some(entry => entry.fields.coachPayRate?.trim()) && (
+        <Label>Class totals include scheduled classes marked unpaid, as well as paid classes.</Label>
+      )}
+      {earnings.invalidClasses.length > 0 && (
+        <Label>Could not calculate coach pay for: {earnings.invalidClasses.join(", ")}. Edit those classes to correct their pay details.</Label>
+      )}
       
       <Card>
         <View style={styles.summaryGrid}>
@@ -139,9 +173,9 @@ export function EarningsReport({
                       <Text style={[styles.breakdownName, { color: colors.text }]} numberOfLines={1}>
                         {item.name}
                       </Text>
-                      {item.type === "session" && (
+                      {item.type !== "student" && (
                         <Text style={[styles.sessionBadge, { color: colors.gold, backgroundColor: colors.gold + "20" }]}>
-                          Session
+                          {item.type === "class" ? "Class" : "Session"}
                         </Text>
                       )}
                     </View>

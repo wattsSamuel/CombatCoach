@@ -1,9 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, StatusBar, Text, View, Vibration, useWindowDimensions } from 'react-native';
-import * as Haptics from 'expo-haptics';
-import { Stack, useFocusEffect } from 'expo-router';
-import { useAudioPlayer } from 'expo-audio';
-import { useKeepAwake } from 'expo-keep-awake';
+import { useCallback, useState } from 'react';
+import { Alert, StatusBar, Text, View, useWindowDimensions } from 'react-native';
+import { router, Stack, useFocusEffect, usePathname } from 'expo-router';
 
 import {
   Button,
@@ -16,8 +13,10 @@ import {
 } from '../components/CoachUI';
 import { DurationPicker } from '../components/TimePickers';
 
-import { Entry, list, remove, save, settings } from '../repositories/records';
-import { createSchedule, locate, Phase, shouldPlayCountdownCue } from '../utils/timer';
+import { Entry, list, remove, save } from '../repositories/records';
+import { createSchedule } from '../utils/timer';
+import { useTimer } from '../contexts/TimerContext';
+import { readTimerSoundSettings } from '../utils/timerSounds';
 
 const digitSegments = [
   ['a', 'b', 'c', 'd', 'e', 'f'],
@@ -124,53 +123,21 @@ function formatMinutesAsClock(minutes: string) {
 }
 
 export default function Timer() {
-  useKeepAwake();
-
   const { width, height } = useWindowDimensions();
+  const pathname = usePathname();
   const isLandscape = width > height;
 
-  const roundPlayer = useAudioPlayer(
-    require('../assets/audio/bell.wav')
-  );
-  const restPlayer = useAudioPlayer(
-    require('../assets/audio/rest.wav')
-  );
-  const countdownPlayer = useAudioPlayer(
-    require('../assets/audio/countdown.wav')
-  );
-
-  // --------------------------------------------------
-  // State
-  // --------------------------------------------------
-
-  const [rounds, setRounds] = useState('5');
-  const [work, setWork] = useState('3');
-  const [rest, setRest] = useState('1');
+  const {
+    rounds, setRounds, work, setWork, rest, setRest, setSound, setSoundSettings, setVibrate,
+    schedule, running, position, done, logged, setLogged, error, setError,
+    start, pause, resume, reset,
+  } = useTimer();
   const [presets, setPresets] = useState<Entry[]>([]);
   const [presetName, setPresetName] = useState('');
   const [editingPresetId, setEditingPresetId] = useState<string>();
   const [presetSaving, setPresetSaving] = useState(false);
 
-  const [schedule, setSchedule] = useState<Phase[]>([]);
-  const [elapsed, setElapsed] = useState(0);
-
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState('');
-
-  const [sound, setSound] = useState(true);
-  const [vibrate, setVibrate] = useState(true);
-
-  const [logged, setLogged] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  // --------------------------------------------------
-  // Timer references
-  // --------------------------------------------------
-
-  const startAt = useRef(0);
-  const base = useRef(0);
-  const last = useRef(-1);
-  const lastCountdownCue = useRef('');
 
   // --------------------------------------------------
   // Load saved settings
@@ -188,9 +155,14 @@ export default function Timer() {
           if (active) setError(String(e));
         });
 
-      void settings()
-        .then(value => {
-          if (!active || schedule.length > 0) return;
+      void list('settings')
+        .then(rows => {
+          if (!active) return;
+          const value = (rows.find(row => row.id === 'timer-defaults') ?? rows[0])?.fields ?? {};
+          setSoundSettings(readTimerSoundSettings(value));
+          setSound(value.sound !== 'off');
+          setVibrate(value.vibration !== 'off');
+          if (schedule.length > 0) return;
 
           setRounds(value.rounds || '5');
 
@@ -204,9 +176,6 @@ export default function Timer() {
           setRest(
             String(Number(value.rest || 60) / 60)
           );
-
-          setSound(value.sound !== 'off');
-          setVibrate(value.vibration !== 'off');
         })
         .catch(e => {
           if (active) {
@@ -217,124 +186,8 @@ export default function Timer() {
       return () => {
         active = false;
       };
-    }, [schedule.length])
+    }, [schedule.length, setRounds, setWork, setRest, setSound, setSoundSettings, setVibrate, setError])
   );
-
-  // --------------------------------------------------
-  // Current timer position
-  // --------------------------------------------------
-
-  const position = locate(schedule, elapsed);
-
-  const done =
-    schedule.length > 0 && !position.phase;
-
-  // --------------------------------------------------
-  // Timer interval
-  // --------------------------------------------------
-
-  useEffect(() => {
-    if (!running) return;
-
-    const tick = () => {
-      const nextElapsed =
-        base.current +
-        Math.max(0, Date.now() - startAt.current);
-
-      setElapsed(nextElapsed);
-
-      if (
-        schedule.length > 0 &&
-        !locate(schedule, nextElapsed).phase
-      ) {
-        setRunning(false);
-      }
-    };
-
-    const interval = setInterval(tick, 100);
-
-    return () => clearInterval(interval);
-  }, [running, schedule]);
-
-  const playAudioAlert = useCallback((audioPlayer: typeof roundPlayer) => {
-    if (!sound) return;
-    void audioPlayer
-      .seekTo(0)
-      .then(() => audioPlayer.play())
-      .catch(() => {
-        setError('Audio alert unavailable.');
-      });
-  }, [sound]);
-
-  // --------------------------------------------------
-  // Sound and vibration alerts
-  // --------------------------------------------------
-
-  useEffect(() => {
-    if (!schedule.length) return;
-
-    if (position.index === last.current) return;
-
-    last.current = position.index;
-
-    playAudioAlert(position.phase?.rest ? restPlayer : roundPlayer);
-
-    if (vibrate) {
-      Vibration.vibrate(350);
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => undefined);
-    }
-  }, [
-    position.index,
-    position.phase,
-    schedule.length,
-    playAudioAlert,
-    restPlayer,
-    roundPlayer,
-    vibrate,
-  ]);
-
-  useEffect(() => {
-    if (!schedule.length || !shouldPlayCountdownCue(position.phase, position.seconds)) {
-      return;
-    }
-
-    const cueKey = `${position.index}:${position.seconds}`;
-    if (lastCountdownCue.current === cueKey) return;
-
-    lastCountdownCue.current = cueKey;
-    playAudioAlert(countdownPlayer);
-  }, [
-    position.index,
-    position.phase,
-    position.seconds,
-    schedule.length,
-    playAudioAlert,
-    countdownPlayer,
-  ]);
-
-  // --------------------------------------------------
-  // Start training
-  // --------------------------------------------------
-
-  const start = () => {
-    try {
-      const next = createSchedule(rounds, work, rest);
-
-      setSchedule(next);
-      setElapsed(0);
-
-      base.current = 0;
-      startAt.current = Date.now();
-      last.current = -1;
-      lastCountdownCue.current = '';
-
-      setLogged(false);
-      setError('');
-      setRunning(true);
-    } catch (e) {
-      setError(String(e));
-    }
-  };
 
   const savePreset = async () => {
     const name = presetName.trim();
@@ -401,46 +254,6 @@ export default function Timer() {
   };
 
   // --------------------------------------------------
-  // Pause training
-  // --------------------------------------------------
-
-  const pause = () => {
-    base.current += Math.max(
-      0,
-      Date.now() - startAt.current
-    );
-
-    setElapsed(base.current);
-    setRunning(false);
-  };
-
-  // --------------------------------------------------
-  // Resume training
-  // --------------------------------------------------
-
-  const resume = () => {
-    startAt.current = Date.now();
-    setRunning(true);
-  };
-
-  // --------------------------------------------------
-  // Reset timer
-  // --------------------------------------------------
-
-  const reset = () => {
-    setRunning(false);
-    setSchedule([]);
-    setElapsed(0);
-
-    base.current = 0;
-    last.current = -1;
-    lastCountdownCue.current = '';
-
-    setLogged(false);
-    setError('');
-  };
-
-  // --------------------------------------------------
   // Save session to history
   // --------------------------------------------------
 
@@ -489,14 +302,14 @@ export default function Timer() {
       ? 'REST'
       : `ROUND ${position.phase?.round} / ${rounds}`;
 
-  const immersiveLandscape = isLandscape && schedule.length > 0;
+  const immersiveLandscape = pathname === '/timer' && isLandscape && schedule.length > 0;
 
   // --------------------------------------------------
   // Render
   // --------------------------------------------------
 
   return (
-    <Page>
+    <Page fullScreen={immersiveLandscape}>
       <Stack.Screen options={{ headerShown: !immersiveLandscape }} />
       <StatusBar hidden={immersiveLandscape} />
       {!immersiveLandscape && <Title>Round timer</Title>}
@@ -572,9 +385,9 @@ export default function Timer() {
         <View
           style={{
             backgroundColor: timerBackground,
-            borderRadius: 20,
+            borderRadius: immersiveLandscape ? 0 : 20,
             padding: immersiveLandscape ? 12 : 24,
-            marginVertical: 12,
+            marginVertical: immersiveLandscape ? 0 : 12,
             flex: immersiveLandscape ? 1 : undefined,
             justifyContent: 'center',
           }}
@@ -599,6 +412,9 @@ export default function Timer() {
           />
 
           <View style={s.row}>
+            {immersiveLandscape && (
+              <Button title="Back" secondary onPress={() => router.back()} />
+            )}
             {!done && (
               <Button
                 title={running ? 'Pause' : 'Resume'}
@@ -644,7 +460,6 @@ export default function Timer() {
 
       {!immersiveLandscape && (
         <Label>
-          Keep this screen open during training.
           Alerts use your device volume and vibration settings.
         </Label>
       )}

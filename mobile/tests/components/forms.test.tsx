@@ -210,6 +210,51 @@ describe('Training journal form', () => {
       expect(screen.getByLabelText('Coach (optional): Taylor')).toBeTruthy();
     });
 
+    it('saves hourly coach pay and payment status for a weekly class series', async () => {
+      await render(<ClassesScreen />);
+      await waitFor(() => expect(list).toHaveBeenCalledWith('classes'));
+      await fireEvent.changeText(screen.getByLabelText('Class name *'), 'Pads');
+      await fireEvent.press(screen.getByLabelText('Start time *: Select time'));
+      await fireEvent.press(screen.getByText('Set'));
+      await fireEvent.press(screen.getByLabelText('End time *: Select time'));
+      await fireEvent.press(screen.getByLabelText('Hour 10'));
+      await fireEvent.press(screen.getByText('Set'));
+      await fireEvent.press(screen.getByLabelText('Coach pay method: Fixed per class'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Hourly rate' }));
+      await fireEvent.changeText(screen.getByLabelText('Coach hourly rate (GBP)'), '30');
+      expect(screen.getByText('Coach pay for this class: £30.00')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Coach payment status: Unpaid'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Paid' }));
+      await fireEvent.press(screen.getByText('Repeat weekly: Off'));
+      await fireEvent.changeText(screen.getByLabelText('Number of weekly classes (2–52)'), '2');
+      await fireEvent.press(screen.getByText('Save'));
+      await waitFor(() => expect(saveMany).toHaveBeenCalledWith('classes', [
+        expect.objectContaining({ fields: expect.objectContaining({ coachPayMethod: 'Hourly', coachPayRate: '30', coachPaymentStatus: 'Paid' }) }),
+        expect.objectContaining({ fields: expect.objectContaining({ coachPayMethod: 'Hourly', coachPayRate: '30', coachPaymentStatus: 'Paid' }) }),
+      ]));
+    });
+
+    it('validates and updates an existing class payment', async () => {
+      jest.mocked(list).mockImplementation(async (kind) =>
+        kind === 'classes'
+          ? [{ id: 'class-pay', createdAt: '', fields: { name: 'Boxing', date: toDateKey(new Date()), startTime: '09:00', endTime: '10:00', coachPayRate: '40' } }]
+          : []
+      );
+      await render(<ClassesScreen />);
+      await fireEvent.press(await screen.findByText('Edit'));
+      await fireEvent.changeText(screen.getByLabelText('Coach pay per class (GBP)'), '-10');
+      await fireEvent.press(screen.getByText('Update'));
+      expect(await screen.findByText(/Enter a non-negative coach pay amount/)).toBeTruthy();
+      expect(save).not.toHaveBeenCalled();
+      await fireEvent.changeText(screen.getByLabelText('Coach pay per class (GBP)'), '45.50');
+      await fireEvent.press(screen.getByLabelText('Coach payment status: Unpaid'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Paid' }));
+      await fireEvent.press(screen.getByText('Update'));
+      await waitFor(() => expect(save).toHaveBeenCalledWith(
+        'classes', expect.objectContaining({ coachPayRate: '45.50', coachPaymentStatus: 'Paid' }), 'class-pay'
+      ));
+    });
+
     it('saves a selected coach on a PT booking', async () => {
       await render(<BookingsScreen />);
       await waitFor(() => expect(list).toHaveBeenCalledWith('coaches'));

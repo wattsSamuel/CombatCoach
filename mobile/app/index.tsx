@@ -16,11 +16,10 @@ import { nextUpcomingBooking } from "../utils/bookingSchedule";
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
 import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary";
-import { addDays, coachAttention, toDateKey } from "../utils/coaching";
+import { addDays, belongsToCoach, coachAttention, toDateKey } from "../utils/coaching";
 import { backupIsDue } from "../utils/dates";
 import { shareBackup } from "../utils/exportBackup";
 import { useAppTheme } from "../contexts/ThemeContext";
-import { useCoachView } from "../contexts/CoachViewContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
 import ToolGrid from "../components/ToolGrid";
@@ -375,7 +374,6 @@ function ScheduleCard({
 
 export default function HomeScreen() {
   const { colors } = useAppTheme();
-  const { coachViewMode } = useCoachView();
   const [bookings, setBookings] = useState<Entry[]>();
   const [bookingError, setBookingError] = useState("");
   const [classes, setClasses] = useState<Entry[]>();
@@ -386,6 +384,8 @@ export default function HomeScreen() {
   const [hasPlans, setHasPlans] = useState(false);
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [coachName, setCoachName] = useState("");
+  const [coachProfileLoaded, setCoachProfileLoaded] = useState(false);
+  const [coachProfileError, setCoachProfileError] = useState("");
   const [lastBackupAt, setLastBackupAt] = useState<string>();
   const [currency, setCurrency] = useState("GBP");
   const [backupBusy, setBackupBusy] = useState(false);
@@ -456,10 +456,16 @@ export default function HomeScreen() {
           const profile =
             rows.find((row) => row.id === "timer-defaults") ?? rows[0];
           setCoachName(profile?.fields.coachName?.trim() ?? "");
+          setCoachProfileLoaded(true);
+          setCoachProfileError("");
           setLastBackupAt(profile?.fields.lastBackupAt);
           setCurrency(profile?.fields.currency ?? "GBP");
         })
-        .catch(() => undefined),
+        .catch((error) => {
+          if (!isActive()) return;
+          setCoachProfileLoaded(false);
+          setCoachProfileError(String(error));
+        }),
     ]);
   }, []);
 
@@ -482,9 +488,9 @@ export default function HomeScreen() {
     () =>
       coachAttention(classes ?? [], bookings ?? [], students, toDateKey(new Date().getTime()), {
         purchases,
-        gradings: coachViewMode ? gradings : [],
+        gradings,
       }),
-    [classes, bookings, students, purchases, gradings, coachViewMode]
+    [classes, bookings, students, purchases, gradings]
   );
 
   const hasData = (classes?.length ?? 0) + (bookings?.length ?? 0) + students.length > 0;
@@ -521,28 +527,22 @@ export default function HomeScreen() {
     return (bookings ?? [])
       .filter((booking) => {
         if (booking.fields.date !== today) return false;
-        if (coachViewMode && coachName && booking.fields.coach) {
-          return booking.fields.coach.toLowerCase() === coachName.toLowerCase();
-        }
-        return true;
+        return belongsToCoach(booking.fields.coach, coachName);
       })
       .sort((left, right) =>
         (left.fields.time ?? "").localeCompare(right.fields.time ?? "")
       );
-  }, [bookings, today, coachViewMode, coachName]);
+  }, [bookings, today, coachName]);
 
   const nextBooking = useMemo(
     () => {
       const filtered = (bookings ?? []).filter((booking) => {
         if (booking.fields.status === "Completed") return false;
-        if (coachViewMode && coachName && booking.fields.coach) {
-          return booking.fields.coach.toLowerCase() === coachName.toLowerCase();
-        }
-        return true;
+        return belongsToCoach(booking.fields.coach, coachName);
       });
       return nextUpcomingBooking(filtered, currentTime);
     },
-    [bookings, currentTime, coachViewMode, coachName]
+    [bookings, currentTime, coachName]
   );
 
   const relevantClasses = useMemo(() => {
@@ -555,15 +555,12 @@ export default function HomeScreen() {
         return classEntry.fields.status !== "Completed" && date !== today;
       })
       .filter((classEntry) => {
-        if (coachViewMode && coachName && classEntry.fields.coach) {
-          return classEntry.fields.coach.toLowerCase() === coachName.toLowerCase();
-        }
-        return true;
+        return belongsToCoach(classEntry.fields.coach, coachName);
       })
       .sort((left, right) =>
         (left.fields.date ?? "").localeCompare(right.fields.date ?? "")
       );
-  }, [classes, today, weekEnd, coachViewMode, coachName]);
+  }, [classes, today, weekEnd, coachName]);
 
   const scheduleItems = useMemo(() => {
     const items: ScheduleItem[] = [];
@@ -953,14 +950,17 @@ export default function HomeScreen() {
             )}
         </View>
 
-        {recent.length > 0 && (
+        {(recent.length > 0 || (classes ?? []).some(row => row.fields.coachPayRate?.trim() && (!coachProfileLoaded || belongsToCoach(row.fields.coach, coachName)))) && (
           <>
             <View style={styles.toolsHeader}>
               <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>FINANCES</Text>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Earnings overview</Text>
             </View>
             <View style={{ paddingHorizontal: 0 }}>
-              <EarningsReport students={students} bookings={bookings ?? []} currency={currency} />
+              {coachProfileError !== "" && <Text style={{ color: colors.accentText }}>Could not load coach profile for class earnings: {coachProfileError}</Text>}
+              {classError !== "" && <Text style={{ color: colors.accentText }}>Could not load class earnings: {classError}</Text>}
+              {((!coachProfileLoaded && !coachProfileError) || (!classes && !classError)) && <Text style={{ color: colors.secondaryText }}>Loading class earnings…</Text>}
+              <EarningsReport students={students} bookings={bookings ?? []} classes={coachProfileLoaded ? (classes ?? []).filter(row => belongsToCoach(row.fields.coach, coachName)) : []} currency={currency} />
             </View>
           </>
         )}

@@ -1,16 +1,15 @@
-import { router, Stack } from "expo-router";
+import { router, Stack, usePathname } from "expo-router";
 import { useEffect } from "react";
-import { Platform, View } from "react-native";
+import { Platform, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import BottomNav from "../components/BottomNav";
 import QuickAdd from "../components/QuickAdd";
 import * as Notifications from "expo-notifications";
 import { ThemeProvider, useAppTheme } from "../contexts/ThemeContext";
-import { CoachViewProvider, useCoachView } from "../contexts/CoachViewContext";
-import ViewSwitcher from "../components/ViewSwitcher";
 import ErrorBoundary from "../components/ErrorBoundary";
 import AppLockGate from "../components/AppLockGate";
 import { installGlobalHandlers, logError } from "../utils/errorLog";
 import { runAutoBackup } from "../utils/autoBackup";
+import { TimerProvider, useTimer } from "../contexts/TimerContext";
 
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
@@ -25,7 +24,11 @@ if (Platform.OS !== "web") {
 
 function RootStack() {
   const { colors } = useAppTheme();
-  const { coachViewMode } = useCoachView();
+  const { schedule, running, position } = useTimer();
+  const pathname = usePathname();
+  const { width, height } = useWindowDimensions();
+  const immersiveTimer = pathname === "/timer" && width > height && schedule.length > 0;
+  const seconds = position.seconds;
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -103,14 +106,24 @@ function RootStack() {
       <Stack.Screen name="search" options={{title:"Search"}} />
       <Stack.Screen name="packages" options={{title:"PT Packages"}} />
       <Stack.Screen name="plans" options={{title:"Training Plans"}} />
-      <Stack.Protected guard={coachViewMode}>
-        <Stack.Screen name="coaches" options={{title:"Coaches"}} />
-        <Stack.Screen name="gradings" options={{title:"Gradings"}} />
-      </Stack.Protected>
+      <Stack.Screen name="coaches" options={{title:"Coaches"}} />
+      <Stack.Screen name="gradings" options={{title:"Gradings"}} />
     </Stack>
-    <ViewSwitcher />
-    <BottomNav />
-    <QuickAdd />
+    {!immersiveTimer && <BottomNav />}
+    {!immersiveTimer && <QuickAdd />}
+    {pathname === "/" && running && position.phase && (
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Open active timer"
+        onPress={() => router.navigate("/timer")}
+        style={{ position: "absolute", bottom: 155, left: 20, backgroundColor: position.phase.rest ? "#991B1B" : "#166534", borderRadius: 12, padding: 14, elevation: 8 }}
+      >
+        <Text style={{ color: "#FFFFFF", fontWeight: "bold" }}>
+          {position.phase.rest ? "REST" : `ROUND ${position.phase.round}`}{"  "}
+          {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}
+        </Text>
+      </TouchableOpacity>
+    )}
     </View>
   );
 }
@@ -124,11 +137,11 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
-        <CoachViewProvider>
+        <TimerProvider>
           <AppLockGate>
             <RootStack />
           </AppLockGate>
-        </CoachViewProvider>
+        </TimerProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

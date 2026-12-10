@@ -5,11 +5,14 @@ import { useFocusEffect } from "expo-router";
 
 import { Button, Card, Field, Label, Page, Title } from "../components/CoachUI";
 import DataSafetyCards from "../components/settings/DataSafetyCards";
+import TimerSoundSettings from "../components/settings/TimerSoundSettings";
 import { ClockTimePicker, DurationPicker, OptionPicker } from "../components/TimePickers";
 import { ThemePreference, useAppTheme } from "../contexts/ThemeContext";
 import { Fields, list, save } from "../repositories/records";
 import { phases } from "../utils/timer";
 import { syncDailySummaries } from "../utils/dailySummary";
+import { readTimerSoundSettings } from "../utils/timerSounds";
+import { useTimer } from "../contexts/TimerContext";
 
 export default function Settings() {
   const [values, setValues] = useState<Fields>({
@@ -24,6 +27,7 @@ export default function Settings() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [themeBusy, setThemeBusy] = useState(false);
+  const { setSound, setSoundSettings, setVibrate } = useTimer();
   const {
     colors,
     preference,
@@ -81,9 +85,13 @@ export default function Settings() {
         work: Number(values.work),
         rest: Number(values.rest),
       });
+      const timerSounds = readTimerSoundSettings(values);
       const nextValues: Fields = { ...values, colorScheme: preference };
       let warning = "";
       await save("settings", nextValues, "timer-defaults");
+      setSoundSettings(timerSounds);
+      setSound(nextValues.sound !== "off");
+      setVibrate(nextValues.vibration !== "off");
       try {
         await syncDailySummaries();
       } catch (cause) {
@@ -235,6 +243,7 @@ export default function Settings() {
             set("vibration", values.vibration === "on" ? "off" : "on")
           }
         />
+        <TimerSoundSettings values={values} set={set} onError={setMessage} />
         <Button
           title="Save preferences"
           disabled={!ready || !themeReady || busy}

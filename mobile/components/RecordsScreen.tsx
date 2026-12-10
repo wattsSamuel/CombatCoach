@@ -22,15 +22,17 @@ import {
   saveMany,
 } from "../repositories/records";
 import { parseDateKey as parseDate, normaliseDateKey, startTimestamp, toDateKey as dateKey } from "../utils/dates";
-import { packageStudent, parseIds } from "../utils/coaching";
+import { belongsToCoach, packageStudent, parseIds } from "../utils/coaching";
 import { ClientBookingHistory, StudentAttendance, StudentPaymentInfo } from "./records/StudentSections";
 import { EarningsReport } from "./records/EarningsReport";
+import ClassPayFields, { ClassPaySummary } from "./records/ClassPayFields";
 import ClassCalendar from "./records/ClassCalendar";
 import { addId, isRosterFull, parseCapacity, promoteFromWaitlist, removeId } from "../utils/roster";
 import LinkList from "./LinkList";
 import MediaAttachments from "./MediaAttachments";
 import { parseAttachments } from "../utils/attachments";
 import { deleteAttachmentFiles } from "../utils/attachmentFiles";
+import { classPay } from "../utils/classPay";
 import { getCombos } from "../repositories/comboRepository";
 import { refreshDailySummaries } from "../utils/dailySummary";
 import {
@@ -79,6 +81,8 @@ function readRosterIds(value: string | undefined) {
 const classTemplateKeys = [
   "name",
   "coach",
+  "coachPayMethod",
+  "coachPayRate",
   "duration",
   "capacity",
   "warmup",
@@ -157,6 +161,11 @@ export default function RecordsScreen({
   const [selectedClassDate, setSelectedClassDate] = useState(today);
   const [classMonth, setClassMonth] = useState(() => monthStart(new Date()));
   const [currency, setCurrency] = useState("GBP");
+  const [profileCoachName, setProfileCoachName] = useState("");
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [classEarningsError, setClassEarningsError] = useState("");
+  const [classEarningsLoading, setClassEarningsLoading] = useState(true);
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
 
@@ -167,11 +176,16 @@ export default function RecordsScreen({
       setError("");
       
       try {
-        const settings = await list("settings").catch(() => []);
+        const settings = await list("settings");
         const profile = settings.find((row) => row.id === "timer-defaults") ?? settings[0];
         setCurrency(profile?.fields.currency ?? "GBP");
-      } catch {
+        setProfileCoachName(profile?.fields.coachName?.trim() ?? "");
+        setProfileLoaded(true);
+        setProfileError("");
+      } catch (cause) {
         setCurrency("GBP");
+        setProfileLoaded(false);
+        setProfileError(String(cause));
       }
       
       setRecordsLoaded(true);
@@ -243,7 +257,16 @@ export default function RecordsScreen({
       }
 
       if (kind === "students") {
-        setAttendanceClasses(await list("classes").catch(() => []));
+        setClassEarningsLoading(true);
+        try {
+          setAttendanceClasses(await list("classes"));
+          setClassEarningsError("");
+        } catch (cause) {
+          setAttendanceClasses([]);
+          setClassEarningsError(String(cause));
+        } finally {
+          setClassEarningsLoading(false);
+        }
       }
       if (kind !== "classes" && specs.some((field) => field.type === "student")) {
         try {
@@ -509,6 +532,11 @@ export default function RecordsScreen({
     let classEntries: { id: string; fields: Fields }[] | undefined;
 
     if (kind === "classes") {
+      const pay = classPay(fields);
+      if (pay.kind === "invalid") {
+        setError(pay.error);
+        return;
+      }
       if (fields.startTime >= fields.endTime) {
         setError("End time must be later than start time.");
         return;
@@ -1073,6 +1101,9 @@ export default function RecordsScreen({
         {specs.map((field) => (
           <View key={field.key}>
             {renderField(field)}
+            {kind === "classes" && field.key === "coach" && (
+              <ClassPayFields fields={fields} currency={currency} setField={setField} />
+            )}
             {kind === "classes" && field.key === "drills" && (
               <OptionPicker
                 label="Add a saved drill or combination"
@@ -1257,7 +1288,10 @@ export default function RecordsScreen({
       {kind === "students" && (
         <Card>
           <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>EARNINGS</Text>
-          <EarningsReport students={rows} bookings={bookingRows ?? []} currency={currency} />
+          {classEarningsError !== "" && <Label>Could not load class pay: {classEarningsError}</Label>}
+          {profileError !== "" && <Label>Could not load coach profile for class earnings: {profileError}</Label>}
+          {(classEarningsLoading || (!profileLoaded && !profileError)) && <Label>Loading class earnings…</Label>}
+          <EarningsReport students={rows} bookings={bookingRows ?? []} classes={profileLoaded ? attendanceClasses.filter(row => belongsToCoach(row.fields.coach, profileCoachName)) : []} currency={currency} />
         </Card>
       )}
 
@@ -1320,6 +1354,7 @@ export default function RecordsScreen({
             {kind === "classes" && (
               <>
                 <Label>Status: {row.fields.status || "Planned"}</Label>
+                <ClassPaySummary fields={row.fields} currency={currency} />
                 <Label>
                   Roster:{" "}
                   {rowRoster?.error
