@@ -32,9 +32,7 @@ const sources: {
   { kind: "bookings", group: "Sessions", route: "/bookings", icon: "calendar-outline", title: (e) => e.fields.client ?? "PT session", subtitle: (e) => `PT · ${e.fields.date ?? ""} ${e.fields.time ?? ""}`.trim() },
   { kind: "history", group: "Sessions", route: "/history", icon: "time-outline", title: (e) => e.fields.name ?? "Session", subtitle: (e) => `History · ${e.fields.date?.slice(0, 10) ?? ""}` },
   { kind: "drills", group: "Drills", route: "/drills", icon: "library-outline", title: (e) => e.fields.name ?? "Drill", subtitle: (e) => e.fields.category ?? "Drill" },
-  { kind: "padwork", group: "Drills", route: "/padwork", icon: "hand-left-outline", title: (e) => e.fields.name ?? "Pad work", subtitle: (e) => e.fields.focus ?? "Pad work" },
   { kind: "packages", group: "Students", route: "/packages", icon: "card-outline", title: (e) => e.fields.student ?? "Package", subtitle: (e) => `PT package · ${e.fields.sessions ?? "?"} sessions · ${e.fields.date ?? ""}` },
-  { kind: "gradings", group: "Students", route: "/gradings", icon: "medal-outline", title: (e) => e.fields.student ?? "Grading", subtitle: (e) => `Grading · ${e.fields.grade ?? ""}` },
   { kind: "plans", group: "Sessions", route: "/plans", icon: "map-outline", title: (e) => e.fields.name ?? "Plan", subtitle: (e) => `Plan · ${e.fields.student ?? "No student"}` },
 ];
 
@@ -43,6 +41,7 @@ export default function SearchScreen() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Result[]>([]);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState("All");
 
   useFocusEffect(
     useCallback(() => {
@@ -88,8 +87,13 @@ export default function SearchScreen() {
 
   const term = query.trim().toLowerCase();
   const matches = useMemo(
-    () => (term ? results.filter((item) => item.haystack.includes(term)).slice(0, 60) : []),
-    [results, term]
+    () => term
+      ? results
+          .filter((item) => filter === "All" || item.group === filter)
+          .filter((item) => item.haystack.includes(term))
+          .slice(0, 60)
+      : [],
+    [filter, results, term]
   );
   const groups = Array.from(new Set(matches.map((item) => item.group)));
 
@@ -111,6 +115,24 @@ export default function SearchScreen() {
           style={[styles.input, { color: colors.text }]}
         />
       </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+        {["All", "Students", "Sessions", "Drills", "Combinations"].map(group => (
+          <TouchableOpacity
+            key={group}
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === group }}
+            onPress={() => setFilter(group)}
+            style={[
+              styles.filter,
+              { backgroundColor: filter === group ? colors.primary : colors.secondaryButton },
+            ]}
+          >
+            <Text style={{ color: filter === group ? "#FFFFFF" : colors.text, fontWeight: "700" }}>
+              {group}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
       {error !== "" && <Text style={{ color: colors.accentText }}>{error}</Text>}
       {term !== "" && matches.length === 0 && error === "" && (
@@ -162,6 +184,8 @@ const styles = StyleSheet.create({
   content: { padding: 20, gap: 14 },
   inputRow: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14 },
   input: { flex: 1, minHeight: 48, fontSize: 16 },
+  filters: { gap: 8 },
+  filter: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: "center" },
   group: { gap: 8 },
   groupLabel: { fontSize: 11, fontWeight: "bold", letterSpacing: 1.3 },
   result: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, borderWidth: 1, padding: 12, minHeight: 56 },

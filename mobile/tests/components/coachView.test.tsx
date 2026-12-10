@@ -29,15 +29,17 @@ it('hides coach management and gradings from the tool grid', async () => {
   expect(screen.getByLabelText('Open PT Packages')).toBeTruthy();
 });
 
-it('includes grading search results', async () => {
+it('searches visible records and filters hidden tool routes', async () => {
   jest.mocked(list).mockImplementation(async (kind) =>
-    kind === 'gradings'
-      ? [{ id: 'g1', createdAt: '', fields: { student: 'Alex', grade: 'Gold' } }]
+    kind === 'students'
+      ? [{ id: 's1', createdAt: '', fields: { name: 'Gold Alex' } }]
       : []
   );
   await render(<SearchScreen />);
 
-  await waitFor(() => expect(list).toHaveBeenCalledWith('gradings'));
+  await waitFor(() => expect(list).toHaveBeenCalledWith('students'));
   await fireEvent.changeText(screen.getByLabelText('Search students, combinations, drills and sessions'), 'gold');
-  expect(await screen.findByText('Grading · Gold')).toBeTruthy();
+  expect(await screen.findByText('Gold Alex')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Sessions' })).toBeTruthy();
+  expect(list).not.toHaveBeenCalledWith('gradings');
 });

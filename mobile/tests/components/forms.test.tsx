@@ -25,6 +25,7 @@ jest.mock('expo-router', () => {
     router: { navigate: (route: string) => mockNavigate(route), push: jest.fn() },
     usePathname: () => '/drills',
     useLocalSearchParams: () => ({}),
+    usePreventRemove: jest.fn(),
     useFocusEffect: (callback: () => void) => useEffect(callback, [callback]),
   };
 });

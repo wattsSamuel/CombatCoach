@@ -45,7 +45,7 @@ it('opens a saved combination in the build tab', async () => {
   await render(<ComboBuilder />);
 
   await fireEvent.press(await screen.findByRole('tab', { name: 'Saved (1)' }));
-  await fireEvent.press(screen.getByText('Edit / reuse'));
+  await fireEvent.press(screen.getByLabelText('Reuse Simple two'));
 
   expect(screen.getByRole('tab', { name: 'Build' })).toHaveProp('accessibilityState', { selected: true });
   expect(screen.getByLabelText('Name')).toHaveProp('value', 'Simple two');
@@ -58,4 +58,15 @@ it('generates a usable random combination from active filters', async () => {
   await fireEvent.press(await screen.findByRole('button', { name: 'Generate random combo' }));
 
   expect(screen.getByText(/[4-6] steps ·/)).toBeTruthy();
+});
+
+it('updates the selected discipline and its technique list', async () => {
+  await render(<ComboBuilder />);
+
+  const boxing = await screen.findByRole('button', { name: 'Boxing' });
+  await fireEvent.press(boxing);
+
+  expect(boxing).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
+  expect(screen.queryByLabelText('Add Lead Low Kick to combination')).toBeNull();
+  expect(screen.getByLabelText('Add Jab to combination')).toBeTruthy();
 });

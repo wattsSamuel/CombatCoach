@@ -1,6 +1,6 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, Text, View, StyleSheet } from "react-native";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from "expo-router";
 
 import { Button, Card, Field, Label, Page, Title, s } from "./CoachUI";
 import { useAppTheme } from "../contexts/ThemeContext";
@@ -21,7 +21,7 @@ import {
   saveMany,
 } from "../repositories/records";
 import { parseDateKey as parseDate, normaliseDateKey, startTimestamp, toDateKey as dateKey } from "../utils/dates";
-import { belongsToCoach, packageStudent, parseIds } from "../utils/coaching";
+import { packageStudent, parseIds } from "../utils/coaching";
 import { ClientBookingHistory, StudentAttendance, StudentPaymentInfo } from "./records/StudentSections";
 import { EarningsReport } from "./records/EarningsReport";
 import ClassPayFields, { ClassPaySummary } from "./records/ClassPayFields";
@@ -131,8 +131,9 @@ export default function RecordsScreen({
           ? { date: today, ...(kind === "progress" ? { rating: "3" } : {}), ...(kind === "packages" ? { paid: "Paid" } : {}) }
           : {};
   const [rows, setRows] = useState<Entry[]>([]);
-  const { id: recordIdParam } = useLocalSearchParams<{ id?: string }>();
+  const { id: recordIdParam, comboId: comboIdParam } = useLocalSearchParams<{ id?: string; comboId?: string }>();
   const recordId = typeof recordIdParam === "string" ? recordIdParam : "";
+  const comboId = typeof comboIdParam === "string" ? comboIdParam : "";
   const [recordsLoaded, setRecordsLoaded] = useState(false);
   const [fields, setFields] = useState<Fields>(initialFields);
   const [editing, setEditing] = useState<string>();
@@ -164,8 +165,24 @@ export default function RecordsScreen({
   const [profileError, setProfileError] = useState("");
   const [classEarningsError, setClassEarningsError] = useState("");
   const [classEarningsLoading, setClassEarningsLoading] = useState(true);
+  const [recentlyDeleted, setRecentlyDeleted] = useState<Entry>();
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
+  const hasUnsavedChanges = Boolean(editing) ||
+    specs.some((spec) =>
+      spec.key !== "date" &&
+      Boolean(fields[spec.key]?.trim())
+    );
+  usePreventRemove(hasUnsavedChanges, ({ repeat }) => {
+    Alert.alert(
+      "Discard record changes?",
+      "Your unsaved changes will be lost.",
+      [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Discard", style: "destructive", onPress: repeat },
+      ]
+    );
+  });
 
   const refresh = useCallback(async () => {
     setRecordsLoaded(false);
@@ -900,9 +917,27 @@ export default function RecordsScreen({
     if (row) setTimeout(() => edit(row), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordId, recordsLoaded, rows]);
+  const openedComboId = useRef("");
+  useEffect(() => {
+    if (kind !== "classes" || !comboId || openedComboId.current === comboId) return;
+    openedComboId.current = comboId;
+    void getCombos().then(combos => {
+      const combo = combos.find(row => row.id === comboId);
+      if (!combo) {
+        setError("The selected combination could not be found.");
+        return;
+      }
+      setFields(current => ({
+        ...current,
+        drills: `${current.drills ? `${current.drills}\n` : ""}- Combo: ${combo.name}: ${combo.techniques.join(" - ")}`,
+      }));
+      setStatusMessage(`Added "${combo.name}" to the class plan.`);
+      requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
+    }).catch(cause => setError(String(cause)));
+  }, [comboId, kind]);
 
   const confirmDelete = (row: Entry) => {
-    Alert.alert("Delete record?", "This cannot be undone.", [
+    Alert.alert("Delete record?", "You can undo this while this screen stays open.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -910,6 +945,7 @@ export default function RecordsScreen({
         onPress: () =>
           void perform(async () => {
             await remove(kind, row.id);
+            setRecentlyDeleted(row);
             const mediaKeys = specs.filter((field) => field.type === "media").map((field) => field.key);
             await deleteAttachmentFiles(mediaKeys.flatMap((key) => parseAttachments(row.fields[key])));
             if (kind === "classes") {
@@ -921,12 +957,28 @@ export default function RecordsScreen({
                   message: `Class deleted, but its reminder could not be canceled: ${String(cause)}`,
                   warning: true,
                 };
+
               }
             }
             if (editing === row.id) reset();
           }),
       },
     ]);
+  };
+
+  const undoDelete = async () => {
+    if (!recentlyDeleted) return;
+    setBusy(true);
+    try {
+      await save(kind, { ...recentlyDeleted.fields }, recentlyDeleted.id);
+      setRecentlyDeleted(undefined);
+      await refresh();
+      setStatusMessage("Record restored.");
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const renderField = (field: Spec) => {
@@ -996,7 +1048,10 @@ export default function RecordsScreen({
   };
 
   return (
-    <Page scrollRef={pageRef}>
+    <Page
+      scrollRef={pageRef}
+      footer={<Button title={editing ? "Update" : "Save"} onPress={submit} disabled={busy} />}
+    >
       <Title>{title}</Title>
 
       {kind === "classes" && (
@@ -1135,7 +1190,7 @@ export default function RecordsScreen({
             )}
           </View>
         ))}
-        {kind === "classes" && advancedOpen && (
+        {kind === "classes" && (
           <ClassPayFields fields={fields} currency={currency} setField={setField} />
         )}
         {kind === "classes" && (
@@ -1260,11 +1315,6 @@ export default function RecordsScreen({
             <Label>Local reminders require notification permission.</Label>
           </View>
         )}
-        <Button
-          title={editing ? "Update" : "Save"}
-          onPress={submit}
-          disabled={busy}
-        />
         {editing && (
           <Button title="Cancel" secondary onPress={reset} />
         )}
@@ -1289,6 +1339,12 @@ export default function RecordsScreen({
         value={search}
         onChange={setSearch}
       />
+      {recentlyDeleted && (
+        <Card>
+          <Label>Deleted {recentlyDeleted.fields.name ?? "record"}.</Label>
+          <Button title="Undo delete" secondary disabled={busy} onPress={() => void undoDelete()} />
+        </Card>
+      )}
 
       {kind === "classes" && visibleRows.length === 0 && (
         <Label>
@@ -1309,7 +1365,35 @@ export default function RecordsScreen({
           {classEarningsError !== "" && <Label>Could not load class pay: {classEarningsError}</Label>}
           {profileError !== "" && <Label>Could not load coach profile for class earnings: {profileError}</Label>}
           {(classEarningsLoading || (!profileLoaded && !profileError)) && <Label>Loading class earnings…</Label>}
-          <EarningsReport students={rows} bookings={bookingRows ?? []} classes={profileLoaded ? attendanceClasses.filter(row => belongsToCoach(row.fields.coach, profileCoachName)) : []} currency={currency} />
+          <EarningsReport
+            students={rows}
+            bookings={bookingRows ?? []}
+            classes={attendanceClasses}
+            currency={currency}
+            onOpenSession={id => router.push({ pathname: "/bookings", params: { id } })}
+            onOpenClass={id => router.push({ pathname: "/classes", params: { id } })}
+            onMarkPaid={async (type, id) => {
+              if (type === "class") {
+                const row = attendanceClasses.find(entry => entry.id === id);
+                if (!row) throw new Error("Class not found.");
+                await save("classes", { ...row.fields, coachPaymentStatus: "Paid" }, id);
+                setAttendanceClasses(current => current.map(entry =>
+                  entry.id === id
+                    ? { ...entry, fields: { ...entry.fields, coachPaymentStatus: "Paid" } }
+                    : entry
+                ));
+              } else {
+                const row = bookingRows?.find(entry => entry.id === id);
+                if (!row) throw new Error("Booking not found.");
+                await save("bookings", { ...row.fields, paymentStatus: "Paid" }, id);
+                setBookingRows(current => current?.map(entry =>
+                  entry.id === id
+                    ? { ...entry, fields: { ...entry.fields, paymentStatus: "Paid" } }
+                    : entry
+                ));
+              }
+            }}
+          />
         </Card>
       )}
 

@@ -80,3 +80,20 @@ it('includes past paid sessions and identifies rates that need to be restored', 
   expect(screen.getByText(/Totals exclude 1 PT session without a valid rate/)).toBeTruthy();
   expect(screen.getByText('Lee (Session)')).toBeTruthy();
 });
+
+it('makes a payment breakdown scrollable only after five entries', async () => {
+  const bookings = Array.from({ length: 6 }, (_, index) => ({
+    id: `booking-${index}`,
+    createdAt: '',
+    fields: {
+      client: `Client ${index + 1}`,
+      date: `2025-01-0${index + 1}`,
+      rate: '10',
+      paymentStatus: 'Paid',
+    },
+  }));
+
+  await render(<EarningsReport students={[]} bookings={bookings} />);
+
+  expect(screen.getByLabelText('Payment breakdown')).toHaveProp('scrollEnabled', true);
+});
