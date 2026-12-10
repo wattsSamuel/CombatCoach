@@ -77,7 +77,6 @@ type PtProps = {
   onAttendance: (attendance: 'Attended' | 'No-show') => void;
   onUndo: () => void;
   onMarkPaid: () => void;
-  onMessage?: () => void;
 };
 
 export function PtSessionCard({
@@ -90,7 +89,6 @@ export function PtSessionCard({
   onAttendance,
   onUndo,
   onMarkPaid,
-  onMessage,
 }: PtProps) {
   const { fields } = booking;
   const completed = fields.status === 'Completed';
@@ -119,7 +117,6 @@ export function PtSessionCard({
       {(!fields.paymentStatus || fields.paymentStatus === 'Unpaid') && (
         <Button title="Mark paid" secondary disabled={busy} onPress={onMarkPaid} />
       )}
-      {!completed && onMessage && <Button title="Message client" secondary disabled={busy} onPress={onMessage} />}
       <View style={s.row}>
         <Button title="Edit" secondary disabled={busy} onPress={onEdit} />
         {onDuplicate && <Button title="Duplicate" secondary disabled={busy} onPress={onDuplicate} />}

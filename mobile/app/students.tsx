@@ -24,6 +24,11 @@ const specs = [
     "multiline": false
   },
   {
+    "key": "calendarColor",
+    "label": "Calendar colour",
+    "type": "color" as const
+  },
+  {
     "key": "attendance",
     "label": "Attendance notes",
     "required": false,

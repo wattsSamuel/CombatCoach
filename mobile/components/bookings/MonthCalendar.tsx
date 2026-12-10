@@ -15,6 +15,7 @@ type Props = {
   month: Date;
   selectedDate: string;
   bookingsPerDay: Record<string, number>;
+  bookingColorsPerDay?: Record<string, string[]>;
   classesPerDay: Record<string, number>;
   onMoveMonth: (amount: number) => void;
   onToday: () => void;
@@ -25,6 +26,7 @@ export default function MonthCalendar({
   month,
   selectedDate,
   bookingsPerDay,
+  bookingColorsPerDay = {},
   classesPerDay,
   onMoveMonth,
   onToday,
@@ -89,6 +91,7 @@ export default function MonthCalendar({
             const isSelected = key === selectedDate;
             const count = bookingsPerDay[key] ?? 0;
             const classCount = classesPerDay[key] ?? 0;
+            const bookingColors = bookingColorsPerDay[key] ?? (count ? [colors.primary] : []);
             return (
               <TouchableOpacity
                 key={key}
@@ -116,14 +119,19 @@ export default function MonthCalendar({
                 </Text>
                 {(count > 0 || classCount > 0) && (
                   <View style={styles.bookingMarkers}>
-                    {count > 0 && (
+                    {bookingColors.slice(0, 3).map((color, index) => (
                       <View
+                        key={`${color}-${index}`}
                         style={[
                           styles.bookingDot,
-                          { backgroundColor: isSelected ? '#FFFFFF' : colors.primary },
+                          {
+                            backgroundColor: color,
+                            borderWidth: isSelected ? 1 : 0,
+                            borderColor: '#FFFFFF',
+                          },
                         ]}
                       />
-                    )}
+                    ))}
                     {classCount > 0 && (
                       <View style={[styles.bookingDot, { backgroundColor: colors.gold }]} />
                     )}
@@ -137,7 +145,7 @@ export default function MonthCalendar({
       <View style={styles.calendarLegend}>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: colors.primary }]} />
-          <Text style={{ color: colors.secondaryText }}>PT sessions</Text>
+          <Text style={{ color: colors.secondaryText }}>PT · client colours</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: colors.gold }]} />

@@ -1,5 +1,5 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, ScrollView, Share, Text, View } from 'react-native';
+import { Alert, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
@@ -7,9 +7,10 @@ import { Button, Card, Field, Label, Page, Title } from '../components/CoachUI';
 import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar';
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, DatePicker, OptionPicker } from '../components/TimePickers';
+import ClassPayFields from '../components/records/ClassPayFields';
 import { useAppTheme } from '../contexts/ThemeContext';
-import { Entry, Fields, list, remove, save, saveMany, settings } from '../repositories/records';
-import { cancelBookingReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
+import { Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
+import { cancelBookingReminder, scheduleClassReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
 import { refreshDailySummaries } from '../utils/dailySummary';
 import {
   isValidDateKey as validDate,
@@ -23,12 +24,15 @@ import { markPtAttendance, markPtPaid, undoPtCompletion } from '../utils/session
 import { parsePaymentAmount } from '../utils/currency';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { buildIcs, ptReminderMessage, scheduleEvents } from '../utils/ics';
+import { buildIcs, scheduleEvents } from '../utils/ics';
 import {
   findBookingClassConflict,
   findBookingConflict,
+  findClassBookingConflict,
+  findClassConflict,
   weeklyDates,
 } from '../utils/bookingSchedule';
+import { classPay } from '../utils/classPay';
 
 function startsWithinOneHour(booking: { date: string; time: string }) {
   const startsAt = startTimestamp(booking.date, booking.time);
@@ -39,6 +43,19 @@ function startsWithinOneHour(booking: { date: string; time: string }) {
 
 function emptyFields(date: string): Fields {
   return { client: '', date, time: '09:00', duration: '60', notes: '' };
+}
+
+function emptyClassFields(date: string): Fields {
+  return {
+    name: '',
+    date,
+    startTime: '09:00',
+    endTime: '10:00',
+    classReminderEnabled: 'false',
+    classReminderMinutes: '60',
+    rosterStudentIds: '[]',
+    notes: '',
+  };
 }
 
 export default function Bookings() {
@@ -53,10 +70,12 @@ export default function Bookings() {
   const [coachName, setCoachName] = useState('');
   const [coachProfileLoaded, setCoachProfileLoaded] = useState(false);
   const [coachProfileError, setCoachProfileError] = useState('');
+  const [currency, setCurrency] = useState('GBP');
   const [classesLoaded, setClassesLoaded] = useState(false);
   const [selectedDate, setSelectedDate] = useState(today);
   const [month, setMonth] = useState(() => monthStart(new Date()));
   const [fields, setFields] = useState<Fields>(() => emptyFields(today));
+  const [bookingType, setBookingType] = useState<'PT' | 'Class'>('PT');
   const [editing, setEditing] = useState<string>();
   const [repeatWeekly, setRepeatWeekly] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -69,7 +88,7 @@ export default function Bookings() {
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
   const hasUnsavedChanges = Boolean(editing) ||
-    Boolean(fields.client?.trim() || fields.rate?.trim() || fields.notes?.trim()) ||
+    Boolean(fields.client?.trim() || fields.name?.trim() || fields.rate?.trim() || fields.notes?.trim()) ||
     repeatWeekly;
   usePreventRemove(hasUnsavedChanges, ({ repeat }) => {
     Alert.alert(
@@ -102,6 +121,7 @@ export default function Bookings() {
       const rows = await list('settings');
       const profile = rows.find(row => row.id === 'timer-defaults') ?? rows[0];
       setCoachName(profile?.fields.coachName?.trim() ?? '');
+      setCurrency(profile?.fields.currency ?? 'GBP');
       setCoachProfileError('');
       setCoachProfileLoaded(true);
     } catch (e) {
@@ -138,11 +158,26 @@ export default function Bookings() {
     if (date) counts[date] = (counts[date] ?? 0) + 1;
     return counts;
   }, {}), [classes]);
+  const bookingColorsPerDay = useMemo(() => {
+    const result: Record<string, string[]> = {};
+    bookings.forEach(booking => {
+      const date = booking.fields.date;
+      if (!date) return;
+      const student = students.find(row =>
+        row.id === booking.fields.clientId ||
+        row.fields.name?.trim().toLowerCase() === booking.fields.client?.trim().toLowerCase()
+      );
+      const color = booking.fields.calendarColor || student?.fields.calendarColor || '#3B82F6';
+      result[date] = [...new Set([...(result[date] ?? []), color])];
+    });
+    return result;
+  }, [bookings, students]);
 
   const clients = useMemo(() => students
     .map(student => ({
       id: student.id,
       name: student.fields.name?.trim() ?? '',
+      color: student.fields.calendarColor || '#3B82F6',
     }))
     .filter(client => client.name !== ''),
   [students]);
@@ -178,6 +213,22 @@ export default function Bookings() {
   [selectedBookings, selectedClasses]);
 
   const liveConflict = useMemo(() => {
+    if (bookingType === 'Class') {
+      if (!fields.date || !fields.startTime || !fields.endTime) return '';
+      const candidate = { id: editing ?? 'draft', fields };
+      try {
+        const classConflict = findClassConflict(classes, candidate, editing);
+        if (classConflict) {
+          return `Conflicts with ${classConflict.conflict.fields.name ?? 'another class'} at ${classConflict.conflict.fields.startTime ?? 'this time'}.`;
+        }
+        const bookingConflict = findClassBookingConflict(bookings, candidate);
+        return bookingConflict
+          ? `Conflicts with ${bookingConflict.conflict.fields.client ?? 'a PT session'} at ${bookingConflict.conflict.fields.time ?? 'this time'}.`
+          : '';
+      } catch {
+        return '';
+      }
+    }
     if (!fields.date || !fields.time || !fields.duration) return '';
     const duration = Number(fields.duration);
     if (!validDate(fields.date) || !isValidTime(fields.time) || !Number.isInteger(duration) || duration < 1) {
@@ -195,7 +246,7 @@ export default function Bookings() {
     return classConflict
       ? `Conflicts with ${classConflict.conflict.fields.name ?? 'a class'} at ${classConflict.conflict.fields.startTime ?? classConflict.conflict.fields.time ?? 'this time'}.`
       : '';
-  }, [bookings, classes, editing, fields]);
+  }, [bookingType, bookings, classes, editing, fields]);
 
   const chooseDate = (date: Date) => {
     const key = dateKey(date);
@@ -220,12 +271,16 @@ export default function Bookings() {
   const resetForm = () => {
     setEditing(undefined);
     setRepeatWeekly(false);
-    setFields(emptyFields(selectedDate));
+    setFields(bookingType === 'Class' ? emptyClassFields(selectedDate) : emptyFields(selectedDate));
     setError('');
     setStatusMessage('');
   };
 
   const submit = () => {
+    if (bookingType === 'Class') {
+      submitClass();
+      return;
+    }
     setStatusMessage('');
     const client = fields.client?.trim() ?? '';
     const date = fields.date?.trim() ?? '';
@@ -305,6 +360,7 @@ export default function Bookings() {
         ...(fields.paymentStatus ? { paymentStatus: fields.paymentStatus } : {}),
         coach: coachName,
         ...(fields.clientId ? { clientId: fields.clientId } : {}),
+        ...(fields.calendarColor ? { calendarColor: fields.calendarColor } : {}),
         ...(editing && fields.status ? { status: fields.status } : {}),
         ...(editing && fields.attendance ? { attendance: fields.attendance } : {}),
         ...(seriesId
@@ -426,6 +482,99 @@ export default function Bookings() {
     })();
   };
 
+  const submitClass = () => {
+    const name = fields.name?.trim() ?? '';
+    const date = fields.date?.trim() ?? '';
+    const startTime = fields.startTime?.trim() ?? '';
+    const endTime = fields.endTime?.trim() ?? '';
+    if (!name) {
+      setError('Enter a class name.');
+      return;
+    }
+    if (!validDate(date) || !isValidTime(startTime) || !isValidTime(endTime) || startTime >= endTime) {
+      setError('Enter a valid date and an end time later than the start time.');
+      return;
+    }
+    const pay = classPay(fields);
+    if (pay.kind === 'invalid') {
+      setError(pay.error);
+      return;
+    }
+    if (!classesLoaded || !bookingsLoaded) {
+      setError('Loading schedules. Try saving this class again in a moment.');
+      return;
+    }
+    let dates: string[];
+    try {
+      dates = weeklyDates(date, repeatWeekly ? 4 : 1);
+    } catch (cause) {
+      setError(String(cause));
+      return;
+    }
+    const seriesId = dates.length > 1 ? Crypto.randomUUID() : undefined;
+    const entries: { id: string; fields: Fields }[] = dates.map((occurrenceDate, index) => ({
+      id: Crypto.randomUUID(),
+      fields: {
+        ...fields,
+        name,
+        date: occurrenceDate,
+        coach: coachName,
+        startTime,
+        endTime,
+        status: 'Planned',
+        ...(seriesId ? {
+          seriesId,
+          seriesIndex: String(index + 1),
+          seriesCount: String(dates.length),
+        } : {}),
+      },
+    }));
+    try {
+      for (const entry of entries) {
+        const classConflict = findClassConflict(classes, entry);
+        if (classConflict) {
+          setError(`This class overlaps ${classConflict.conflict.fields.name ?? 'another class'} on ${entry.fields.date}.`);
+          return;
+        }
+        const bookingConflict = findClassBookingConflict(bookings, entry);
+        if (bookingConflict) {
+          setError(`This class overlaps ${bookingConflict.conflict.fields.client ?? 'a PT session'} on ${entry.fields.date}.`);
+          return;
+        }
+      }
+    } catch (cause) {
+      setError(String(cause));
+      return;
+    }
+    setBusy(true);
+    void (async () => {
+      try {
+        if (fields.classReminderEnabled === 'true') {
+          for (const entry of entries) {
+            const notificationId = await scheduleClassReminder({
+              id: entry.id,
+              name,
+              date: entry.fields.date,
+              time: startTime,
+              minutesBefore: Number(fields.classReminderMinutes ?? '60'),
+            });
+            if (notificationId) entry.fields.classNotificationId = notificationId;
+          }
+        }
+        await saveMany('classes', entries);
+        setFields(emptyClassFields(date));
+        setRepeatWeekly(false);
+        setStatusMessage(entries.length > 1 ? `Created ${entries.length} weekly classes.` : 'Class booked.');
+        setError('');
+        await refresh();
+      } catch (cause) {
+        setError(String(cause));
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
   const editBooking = (booking: Entry) => {
     setEditing(booking.id);
     setAdvancedOpen(true);
@@ -494,15 +643,6 @@ export default function Bookings() {
     ]);
   };
 
-  const messageClient = async (booking: Entry) => {
-    try {
-      const { coachName } = await settings();
-      await Share.share({ message: ptReminderMessage(booking.fields, coachName) });
-    } catch (e) {
-      setError(String(e));
-    }
-  };
-
   const undoDelete = async () => {
     if (!recentlyDeleted) return;
     setBusy(true);
@@ -545,9 +685,33 @@ export default function Bookings() {
   return (
     <Page
       scrollRef={pageRef}
-      footer={<Button title={editing ? 'Update booking' : 'Book session'} disabled={busy} onPress={submit} />}
+      footer={
+        <Button
+          title={bookingType === 'Class' ? 'Book class' : editing ? 'Update booking' : 'Book session'}
+          disabled={busy}
+          onPress={submit}
+        />
+      }
     >
-      <Title>PT session bookings</Title>
+      <Title>Training schedule</Title>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {(['PT', 'Class'] as const).map(type => (
+          <Button
+            key={type}
+            title={type === 'PT' ? 'Book PT session' : 'Book class'}
+            secondary={bookingType !== type}
+            accessibilityState={{ selected: bookingType === type }}
+            onPress={() => {
+              setBookingType(type);
+              setEditing(undefined);
+              setRepeatWeekly(false);
+              setFields(type === 'Class' ? emptyClassFields(selectedDate) : emptyFields(selectedDate));
+              setError('');
+              setStatusMessage('');
+            }}
+          />
+        ))}
+      </View>
 
       <Button
         title={showCalendar ? 'Switch to agenda view' : 'Switch to calendar view'}
@@ -559,6 +723,7 @@ export default function Bookings() {
           month={month}
           selectedDate={selectedDate}
           bookingsPerDay={bookingsPerDay}
+          bookingColorsPerDay={bookingColorsPerDay}
           classesPerDay={classesPerDay}
           onMoveMonth={moveMonth}
           onToday={() => {
@@ -612,7 +777,6 @@ export default function Bookings() {
               setFields(previous => ({ ...previous, paymentStatus: 'Paid' }));
             }
           })}
-          onMessage={() => void messageClient(item.booking)}
         />
       ) : (
         <ClassScheduleCard key={item.id} classEntry={item.classEntry} />
@@ -620,7 +784,75 @@ export default function Bookings() {
 
       <View onLayout={event => { formOffset.current = event.nativeEvent.layout.y; }}>
       <Card>
-        <Label>{editing ? 'Edit PT booking' : 'Book a PT session'}</Label>
+        <Label>{bookingType === 'Class' ? 'Book a class' : editing ? 'Edit PT booking' : 'Book a PT session'}</Label>
+        {bookingType === 'Class' ? (
+          <>
+            <Field
+              label="Class name"
+              value={fields.name ?? ''}
+              onChange={name => setFields(current => ({ ...current, name }))}
+            />
+            <DatePicker
+              label="Class date"
+              value={fields.date ?? selectedDate}
+              onChange={date => {
+                const parsed = parseDateKey(date);
+                if (parsed) {
+                  setMonth(monthStart(parsed));
+                  chooseDate(parsed);
+                }
+              }}
+            />
+            <ClockTimePicker
+              label="Class start time"
+              value={fields.startTime ?? '09:00'}
+              onChange={startTime => setFields(current => ({ ...current, startTime }))}
+            />
+            <ClockTimePicker
+              label="Class end time"
+              value={fields.endTime ?? '10:00'}
+              onChange={endTime => setFields(current => ({ ...current, endTime }))}
+            />
+            {liveConflict !== '' && (
+              <Text accessibilityRole="alert" style={{ color: colors.accentText }}>{liveConflict}</Text>
+            )}
+            <Field
+              label="Class plan / notes"
+              multiline
+              value={fields.notes ?? ''}
+              onChange={notes => setFields(current => ({ ...current, notes }))}
+            />
+            <Button
+              title={advancedOpen ? 'Hide pay and repeat options' : 'Show pay and repeat options'}
+              secondary
+              onPress={() => setAdvancedOpen(current => !current)}
+            />
+            {advancedOpen && (
+              <>
+                <ClassPayFields
+                  fields={fields}
+                  currency={currency}
+                  setField={(key, value) => setFields(current => ({ ...current, [key]: value }))}
+                />
+                <Button
+                  title={`Repeat weekly: ${repeatWeekly ? 'On' : 'Off'}`}
+                  secondary={!repeatWeekly}
+                  onPress={() => setRepeatWeekly(value => !value)}
+                />
+                {repeatWeekly && <Label>Creates four weekly classes, including this one.</Label>}
+                <Button
+                  title={fields.classReminderEnabled === 'true' ? 'Class reminder: On' : 'Class reminder: Off'}
+                  secondary={fields.classReminderEnabled !== 'true'}
+                  onPress={() => setFields(current => ({
+                    ...current,
+                    classReminderEnabled: current.classReminderEnabled === 'true' ? 'false' : 'true',
+                  }))}
+                />
+              </>
+            )}
+          </>
+        ) : (
+          <>
         {clients.length > 0 && (
           <OptionPicker
             label="Choose a current student (optional)"
@@ -636,8 +868,8 @@ export default function Bookings() {
             onChange={value => {
               const client = clients.find(item => item.id === value);
               setFields(current => client
-                ? { ...current, client: client.name, clientId: client.id }
-                : { ...current, client: '', clientId: '' });
+                ? { ...current, client: client.name, clientId: client.id, calendarColor: client.color }
+                : { ...current, client: '', clientId: '', calendarColor: '' });
             }}
           />
         )}
@@ -652,6 +884,7 @@ export default function Bookings() {
               ...current,
               client: value,
               clientId: client?.id ?? '',
+              calendarColor: client?.color ?? '',
             }));
           }}
         />
@@ -736,6 +969,14 @@ export default function Bookings() {
           <Text accessibilityRole="alert" style={{ color: colors.accentText }}>{error}</Text>
         )}
         {statusMessage !== '' && (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.success }}>{statusMessage}</Text>
+        )}
+          </>
+        )}
+        {bookingType === 'Class' && error !== '' && (
+          <Text accessibilityRole="alert" style={{ color: colors.accentText }}>{error}</Text>
+        )}
+        {bookingType === 'Class' && statusMessage !== '' && (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.success }}>{statusMessage}</Text>
         )}
         {editing && (
