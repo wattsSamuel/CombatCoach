@@ -12,6 +12,7 @@ type PtProps = {
   onDelete: () => void;
   onAttendance: (attendance: 'Attended' | 'No-show') => void;
   onUndo: () => void;
+  onMarkPaid: () => void;
   onMessage?: () => void;
 };
 
@@ -23,6 +24,7 @@ export function PtSessionCard({
   onDelete,
   onAttendance,
   onUndo,
+  onMarkPaid,
   onMessage,
 }: PtProps) {
   const { fields } = booking;
@@ -35,7 +37,7 @@ export function PtSessionCard({
       <Label>{fields.duration} minutes</Label>
       {fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.rate ? <Label>Rate: £{Number(fields.rate).toFixed(2)}</Label> : null}
-      {fields.paymentStatus ? <Label>Payment: {fields.paymentStatus}</Label> : null}
+      <Label>Payment: {fields.paymentStatus || 'Unpaid'}</Label>
       {completed ? <Label>Attendance: {fields.attendance ?? 'Attended'}</Label> : null}
       {fields.seriesId && (
         <Label>Weekly session {fields.seriesIndex} of {fields.seriesCount}</Label>
@@ -48,6 +50,9 @@ export function PtSessionCard({
         </View>
       )}
       {completed && <Button title="Undo attendance" secondary disabled={busy} onPress={onUndo} />}
+      {(!fields.paymentStatus || fields.paymentStatus === 'Unpaid') && (
+        <Button title="Mark paid" secondary disabled={busy} onPress={onMarkPaid} />
+      )}
       {!completed && onMessage && <Button title="Message client" secondary disabled={busy} onPress={onMessage} />}
       <View style={s.row}>
         <Button title="Edit" secondary disabled={busy} onPress={onEdit} />

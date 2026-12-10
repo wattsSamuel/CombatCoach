@@ -4,6 +4,7 @@ import { useAppTheme } from "../../contexts/ThemeContext";
 import { Label, Card } from "../CoachUI";
 import { formatCurrency, getCurrencyCode } from "../../utils/currency";
 import { classPay } from "../../utils/classPay";
+import { isValidDateKey } from "../../utils/dates";
 
 export function EarningsReport({
   students,
@@ -27,6 +28,7 @@ export function EarningsReport({
     let unpaidCount = 0;
     let outstandingSessionCount = 0;
     const invalidClasses: string[] = [];
+    const classMonths = new Map<string, { paidCents: number; unpaidCents: number; count: number }>();
     const breakdown: { 
       name: string; 
       amount: number; 
@@ -95,6 +97,16 @@ export function EarningsReport({
         date: entry.fields.date,
         type: "class",
       });
+      const date = entry.fields.date || "";
+      const month = isValidDateKey(date) ? date.slice(0, 7) : "";
+      const monthlyPay = classMonths.get(month) ?? { paidCents: 0, unpaidCents: 0, count: 0 };
+      if (pay.status === "Paid") {
+        monthlyPay.paidCents += Math.round(pay.amount * 100);
+      } else {
+        monthlyPay.unpaidCents += Math.round(pay.amount * 100);
+      }
+      monthlyPay.count++;
+      classMonths.set(month, monthlyPay);
       if (pay.status === "Paid") {
         totalEarnings += pay.amount;
         paidCount++;
@@ -116,6 +128,7 @@ export function EarningsReport({
       outstandingSessionCount,
       breakdown: breakdown.sort((a, b) => (b.date || "").localeCompare(a.date || "")),
       invalidClasses,
+      classMonths: [...classMonths.entries()].sort(([a], [b]) => b.localeCompare(a)),
     };
   };
 
@@ -158,6 +171,38 @@ export function EarningsReport({
           </View>
         </View>
       </Card>
+
+      {earnings.classMonths.length > 0 && (
+        <Card>
+          <Text style={[styles.breakdownTitle, { color: colors.text }]}>
+            Class earnings by month
+          </Text>
+          <Text style={[styles.monthlyNote, { color: colors.secondaryText }]}>
+            Grouped by class date, not payment date. Includes scheduled classes.
+          </Text>
+          {earnings.classMonths.map(([month, pay]) => (
+            <View key={month} style={[styles.monthlyItem, { borderColor: colors.border }]}>
+              <Text style={[styles.breakdownName, { color: colors.text }]}>
+                {month || "Date missing or invalid"} · {pay.count} {pay.count === 1 ? "class" : "classes"}
+              </Text>
+              <Text style={{ color: colors.text }}>
+                Total: {formatCurrency((pay.paidCents + pay.unpaidCents) / 100, currencyCode)}
+              </Text>
+              <Text style={{ color: colors.success }}>
+                Paid: {formatCurrency(pay.paidCents / 100, currencyCode)}
+              </Text>
+              <Text style={{ color: colors.warning }}>
+                Outstanding: {formatCurrency(pay.unpaidCents / 100, currencyCode)}
+              </Text>
+            </View>
+          ))}
+          {earnings.classMonths.some(([month]) => !month) && (
+            <Text style={[styles.monthlyNote, { color: colors.warning }]}>
+              Edit classes with missing or invalid dates to include them in a month.
+            </Text>
+          )}
+        </Card>
+      )}
 
       {earnings.breakdown.length > 0 && (
         <Card>
@@ -256,6 +301,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     marginBottom: 8,
+  },
+  monthlyNote: {
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  monthlyItem: {
+    borderTopWidth: 1,
+    paddingVertical: 8,
+    gap: 4,
   },
   breakdownList: {
     borderRadius: 8,

@@ -1,4 +1,5 @@
-import { View } from "react-native";
+import { useState } from "react";
+import { Text, View } from "react-native";
 
 import { Entry } from "../../repositories/records";
 import {
@@ -9,7 +10,8 @@ import {
   studentPtAttendance,
 } from "../../utils/coaching";
 import { toDateKey } from "../../utils/dates";
-import { Label } from "../CoachUI";
+import { useAppTheme } from "../../contexts/ThemeContext";
+import { Button, Label } from "../CoachUI";
 
 export function StudentAttendance({
   studentId,
@@ -66,12 +68,17 @@ export function ClientBookingHistory({
   client,
   bookings,
   error,
+  onMarkPaid,
 }: {
   clientId: string;
   client: string;
   bookings: Entry[] | undefined;
   error: string;
+  onMarkPaid: (id: string) => Promise<void>;
 }) {
+  const { colors } = useAppTheme();
+  const [paying, setPaying] = useState<string>();
+  const [paymentError, setPaymentError] = useState("");
   const matching =
     bookings
       ?.filter(
@@ -92,9 +99,24 @@ export function ClientBookingHistory({
     now.getMinutes()
   ).padStart(2, "0")}`;
 
+  const markPaid = async (id: string) => {
+    setPaying(id);
+    setPaymentError("");
+    try {
+      await onMarkPaid(id);
+    } catch (cause) {
+      setPaymentError(`Could not update payment: ${String(cause)}`);
+    } finally {
+      setPaying(undefined);
+    }
+  };
+
   return (
     <View style={{ gap: 4 }}>
       <Label>PT booking history</Label>
+      {paymentError !== "" && (
+        <Text accessibilityRole="alert" style={{ color: colors.accentText }}>{paymentError}</Text>
+      )}
       {error !== "" ? (
         <Label>Could not load bookings: {error}</Label>
       ) : bookings === undefined ? (
@@ -108,10 +130,21 @@ export function ClientBookingHistory({
           const upcoming =
             date > today || (date === today && time >= currentTime);
           return (
-            <Label key={booking.id}>
-              {date} · {time} · {booking.fields.duration} min ·{" "}
-              {upcoming ? "Upcoming" : "Past"}
-            </Label>
+            <View key={booking.id} style={{ gap: 4 }}>
+              <Label>
+                {date} · {time} · {booking.fields.duration} min ·{" "}
+                {upcoming ? "Upcoming" : "Past"} · Payment: {booking.fields.paymentStatus || "Unpaid"}
+              </Label>
+              {(!booking.fields.paymentStatus || booking.fields.paymentStatus === "Unpaid") && (
+                <Button
+                  title="Mark paid"
+                  accessibilityLabel={`Mark PT session paid: ${client}, ${date} ${time}`}
+                  secondary
+                  disabled={paying !== undefined}
+                  onPress={() => void markPaid(booking.id)}
+                />
+              )}
+            </View>
           );
         })
       )}

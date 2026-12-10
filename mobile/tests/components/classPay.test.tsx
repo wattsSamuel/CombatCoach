@@ -35,3 +35,32 @@ it('includes paid and unpaid classes in earnings and reports invalid class pay',
   expect(belongsToCoach('TAYLOR', 'Taylor')).toBe(true);
   expect(belongsToCoach(undefined, 'Taylor')).toBe(true);
 });
+
+it('groups class pay by class month, separating paid and outstanding amounts', async () => {
+  await render(
+    <EarningsReport
+      students={[{ id: 'student', createdAt: '', fields: { name: 'Student', ptPaymentAmount: '100', ptPaid: 'Paid' } }]}
+      bookings={[{ id: 'booking', createdAt: '', fields: { client: 'Student', rate: '50', paymentStatus: 'Unpaid' } }]}
+      classes={[
+        { id: 'a', createdAt: '', fields: { name: 'Boxing', date: '2026-03-01', coachPayRate: '40.10', coachPaymentStatus: 'Paid' } },
+        { id: 'b', createdAt: '', fields: { name: 'Pads', date: '2026-03-31', coachPayMethod: 'Hourly', coachPayRate: '20', startTime: '10:00', endTime: '11:30' } },
+        { id: 'c', createdAt: '', fields: { name: 'Sparring', date: '2026-02-28', coachPayRate: '15', coachPaymentStatus: 'Paid' } },
+        { id: 'd', createdAt: '', fields: { name: 'Undated', date: '2026-02-30', coachPayRate: '5' } },
+        { id: 'e', createdAt: '', fields: { name: 'Invalid pay', date: '2026-03-02', coachPayRate: '-1' } },
+      ]}
+    />
+  );
+
+  expect(screen.getByText('2026-03 · 2 classes')).toBeTruthy();
+  expect(screen.getByText('Total: £70.10')).toBeTruthy();
+  expect(screen.getByText('Paid: £40.10')).toBeTruthy();
+  expect(screen.getByText('Outstanding: £30.00')).toBeTruthy();
+  expect(screen.getByText('2026-02 · 1 class')).toBeTruthy();
+  expect(screen.getByText('Total: £15.00')).toBeTruthy();
+  expect(screen.getByText('Date missing or invalid · 1 class')).toBeTruthy();
+  expect(screen.getByText('Outstanding: £5.00')).toBeTruthy();
+  expect(screen.getByText(/Edit classes with missing or invalid dates/)).toBeTruthy();
+  expect(screen.getByText(/Could not calculate coach pay for: Invalid pay/)).toBeTruthy();
+  expect(screen.getByText('£155.10')).toBeTruthy();
+  expect(screen.getByText('£85.00')).toBeTruthy();
+});
