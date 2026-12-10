@@ -18,6 +18,12 @@ import { createSchedule } from '../utils/timer';
 import { useTimer } from '../contexts/TimerContext';
 import { readTimerSoundSettings } from '../utils/timerSounds';
 
+const quickPresets = [
+  { name: '3 × 3', rounds: '3', work: '3', rest: '1' },
+  { name: '5 × 3', rounds: '5', work: '3', rest: '1' },
+  { name: '10 × 2', rounds: '10', work: '2', rest: '1' },
+] as const;
+
 const digitSegments = [
   ['a', 'b', 'c', 'd', 'e', 'f'],
   ['b', 'c'],
@@ -318,6 +324,18 @@ export default function Timer() {
 
       {schedule.length === 0 ? (
         <Card>
+          <Title>Quick start</Title>
+          <View style={s.row}>
+            {quickPresets.map(preset => (
+              <Button
+                key={preset.name}
+                title={preset.name}
+                onPress={() => start(preset)}
+                accessibilityHint={`Start ${preset.rounds} rounds of ${preset.work} minutes immediately.`}
+              />
+            ))}
+          </View>
+          <Label>Tap a preset to start immediately, or configure a custom timer below.</Label>
           <Field
             label="Rounds"
             numeric

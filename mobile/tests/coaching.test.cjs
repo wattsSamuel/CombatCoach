@@ -77,6 +77,13 @@ assert.equal(
     "Most present: Alex (2)",
   ].join("\n")
 );
+assert.equal(
+  weeklySummaryText(classes, bookings, [{ id: "a", name: "Alex" }], "2025-01-12", false),
+  [
+    "Weekly coaching summary (2025-01-06 to 2025-01-12)",
+    "PT sessions completed: 2 (1 attended, 1 no-show)",
+  ].join("\n")
+);
 
 const pkg = { id: "a", name: "Alex", credits: 3, packageStart: "2025-01-02" };
 assert.deepEqual(ptPackageStatus(history, pkg), { credits: 3, used: 2, remaining: 1 });

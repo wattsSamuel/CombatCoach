@@ -13,7 +13,10 @@ const actions: { label: string; icon: keyof typeof Ionicons.glyphMap; route: Too
   { label: "New PT booking", icon: "calendar-outline", route: "/bookings" },
   { label: "New student", icon: "person-add-outline", route: "/students" },
   { label: "New drill", icon: "library-outline", route: "/drills" },
+  { label: "Build a combination", icon: "flash-outline", route: "/combos" },
+  { label: "Start a timer", icon: "stopwatch-outline", route: "/timer" },
   { label: "Plan a class", icon: "clipboard-outline", route: "/classes" },
+  { label: "Add a PT package", icon: "card-outline", route: "/packages" },
 ];
 
 export default function QuickAdd() {

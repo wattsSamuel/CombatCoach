@@ -59,18 +59,6 @@ export const secondaryTools: readonly Tool[] = [
     route: "/drills",
   },
   {
-    title: "Pad Work",
-    description: "Build structured padwork sessions",
-    icon: "hand-left-outline",
-    route: "/padwork",
-  },
-  {
-    title: "Progress Tracker",
-    description: "Monitor student development",
-    icon: "trending-up-outline",
-    route: "/progress",
-  },
-  {
     title: "Analytics",
     description: "Sessions, attendance and trends",
     icon: "stats-chart-outline",
@@ -89,33 +77,15 @@ export const secondaryTools: readonly Tool[] = [
     route: "/history",
   },
   {
-    title: "Training Journal",
-    description: "Record training notes",
-    icon: "book-outline",
-    route: "/journal",
-  },
-  {
     title: "PT Packages",
     description: "Purchases, credits and payments",
     icon: "card-outline",
     route: "/packages",
   },
   {
-    title: "Gradings",
-    description: "Grades and next grading dates",
-    icon: "medal-outline",
-    route: "/gradings",
-  },
-  {
     title: "Training Plans",
     description: "Multi-week plans with steps",
     icon: "map-outline",
     route: "/plans",
-  },
-  {
-    title: "Coaches",
-    description: "Manage your coaching team",
-    icon: "ribbon-outline",
-    route: "/coaches",
   },
 ];

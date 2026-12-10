@@ -9,10 +9,7 @@ const trainingRoutes: readonly Tool["route"][] = [
   "/timer",
   "/classes",
   "/drills",
-  "/padwork",
   "/history",
-  "/progress",
-  "/journal",
 ];
 
 const trainingTools: readonly Tool[] = [...primaryTools, ...secondaryTools].filter(

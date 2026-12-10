@@ -16,6 +16,8 @@ export function Page({ children, scrollRef, fullScreen = false }: { children: Re
     <ScrollView
       ref={scrollRef}
       keyboardShouldPersistTaps="handled"
+      scrollEnabled={!fullScreen}
+      style={fullScreen ? { flex: 1 } : undefined}
       contentContainerStyle={[s.page, { backgroundColor: colors.background }, fullScreen && { padding: 0, gap: 0 }]}
     >
       {children}
@@ -149,8 +151,8 @@ export const s = StyleSheet.create({
   card: {
     padding: 16,
     borderRadius: 12,
-    gap: 10,
     borderWidth: 1,
+    gap: 12,
   },
   button: {
     minHeight: 48,

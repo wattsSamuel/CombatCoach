@@ -73,3 +73,12 @@ it('shows earnings when the only financial records are past PT sessions', async 
   expect(await screen.findByText('Earnings overview')).toBeTruthy();
   expect(screen.getAllByText('£35.00')).toHaveLength(2);
 });
+
+it('keeps the earnings overview visible when there are no financial records yet', async () => {
+  jest.mocked(list).mockResolvedValue([]);
+
+  await render(<HomeScreen />);
+
+  expect(screen.getByText('Earnings overview')).toBeTruthy();
+  expect(await screen.findByText('No payment information recorded yet.')).toBeTruthy();
+});

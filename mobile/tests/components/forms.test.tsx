@@ -310,7 +310,10 @@ describe('Training journal form', () => {
 
     beforeEach(() => {
       jest.mocked(list).mockImplementation(async (kind) =>
-        kind === 'students' ? [student] : kind === 'coaches' ? [coach] : []
+        kind === 'students' ? [student]
+          : kind === 'coaches' ? [coach]
+          : kind === 'settings' ? [{ id: 'timer-defaults', createdAt: '', fields: { coachName: 'Taylor' } }]
+          : []
       );
       jest.mocked(save).mockClear();
       jest.mocked(saveMany).mockClear();
@@ -339,17 +342,26 @@ describe('Training journal form', () => {
       expect(await screen.findByText(/Students unavailable:.*database unavailable/)).toBeTruthy();
     });
 
-    it('shows saved coaches in the class planner dropdown', async () => {
+    it('hides coach selection and assigns new classes to the current coach', async () => {
       await render(<ClassesScreen />);
-      await waitFor(() => expect(list).toHaveBeenCalledWith('coaches'));
-      await fireEvent.press(await screen.findByLabelText('Coach (optional): No coach selected'));
-      await fireEvent.press(screen.getByText('Taylor'));
-      expect(screen.getByLabelText('Coach (optional): Taylor')).toBeTruthy();
+      expect(screen.queryByLabelText(/Coach \(optional\)/)).toBeNull();
+      await waitFor(() => expect(list).toHaveBeenCalledWith('settings'));
+      await fireEvent.changeText(screen.getByLabelText('Class name *'), 'Boxing');
+      await fireEvent.press(screen.getByLabelText('Start time *: Select time'));
+      await fireEvent.press(screen.getByText('Set'));
+      await fireEvent.press(screen.getByLabelText('End time *: Select time'));
+      await fireEvent.press(screen.getByLabelText('Hour 10'));
+      await fireEvent.press(screen.getByText('Set'));
+      await fireEvent.press(screen.getByText('Save'));
+      await waitFor(() => expect(save).toHaveBeenCalledWith(
+        'classes', expect.objectContaining({ name: 'Boxing', coach: 'Taylor' }), expect.any(String)
+      ));
     });
 
     it('saves hourly coach pay and payment status for a weekly class series', async () => {
       await render(<ClassesScreen />);
       await waitFor(() => expect(list).toHaveBeenCalledWith('classes'));
+      await fireEvent.press(screen.getByText('Show class details'));
       await fireEvent.changeText(screen.getByLabelText('Class name *'), 'Pads');
       await fireEvent.press(screen.getByLabelText('Start time *: Select time'));
       await fireEvent.press(screen.getByText('Set'));
@@ -392,11 +404,11 @@ describe('Training journal form', () => {
       ));
     });
 
-    it('saves a selected coach on a PT booking', async () => {
+    it('assigns PT bookings to the current coach without a coach picker', async () => {
       await render(<BookingsScreen />);
-      await waitFor(() => expect(list).toHaveBeenCalledWith('coaches'));
-      await fireEvent.press(await screen.findByLabelText('Coach (optional): No coach selected'));
-      await fireEvent.press(screen.getByText('Taylor'));
+      await waitFor(() => expect(list).toHaveBeenCalledWith('settings'));
+      expect(screen.queryByLabelText(/Coach \(optional\)/)).toBeNull();
+      await fireEvent.press(screen.getByText('Show payment, notes and repeat'));
       await fireEvent.changeText(screen.getByLabelText('Client name (or enter a new client)'), 'Alex');
       await fireEvent.changeText(screen.getByLabelText('Session rate (£)'), '35.50');
       await fireEvent.press(screen.getByLabelText('Payment status: Unpaid'));
@@ -407,18 +419,20 @@ describe('Training journal form', () => {
       ));
     });
 
-    it('preserves a previously assigned coach when editing a booking', async () => {
+    it('assigns an edited booking to the current coach', async () => {
       jest.mocked(list).mockImplementation(async (kind) =>
         kind === 'bookings'
           ? [{ id: 'b1', createdAt: '', fields: { client: 'Alex', coach: 'Former coach', date: toDateKey(new Date()), time: '09:00', duration: '60' } }]
-          : kind === 'students' ? [student] : kind === 'coaches' ? [coach] : []
+          : kind === 'students' ? [student]
+          : kind === 'settings' ? [{ id: 'timer-defaults', createdAt: '', fields: { coachName: 'Taylor' } }]
+          : []
       );
       await render(<BookingsScreen />);
       await fireEvent.press(await screen.findByText('Edit'));
-      expect(await screen.findByLabelText('Coach (optional): Former coach (no longer available)')).toBeTruthy();
+      expect(screen.queryByLabelText(/Coach \(optional\)/)).toBeNull();
       await fireEvent.press(screen.getByText('Update booking'));
       await waitFor(() => expect(save).toHaveBeenCalledWith(
-        'bookings', expect.objectContaining({ coach: 'Former coach' }), 'b1'
+        'bookings', expect.objectContaining({ coach: 'Taylor' }), 'b1'
       ));
     });
   });

@@ -85,10 +85,18 @@ function useTimerState() {
     playAudioAlert(countdownSound(soundSettings, position.phase));
   }, [position.index, position.phase, position.seconds, schedule.length, playAudioAlert, soundSettings]);
 
-  const start = () => {
+  const start = (preset?: { rounds?: string; work?: string; rest?: string }) => {
     if (active.current) return;
     try {
-      const next = createSchedule(rounds, work, rest);
+      const nextRounds = preset?.rounds ?? rounds;
+      const nextWork = preset?.work ?? work;
+      const nextRest = preset?.rest ?? rest;
+      const next = createSchedule(nextRounds, nextWork, nextRest);
+      if (preset) {
+        setRounds(nextRounds);
+        setWork(nextWork);
+        setRest(nextRest);
+      }
       active.current = true;
       setSchedule(next);
       setElapsed(0);

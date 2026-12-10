@@ -1,6 +1,6 @@
 import { router, Stack, usePathname } from "expo-router";
-import { useEffect } from "react";
-import { Platform, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Animated, PanResponder, Platform, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import BottomNav from "../components/BottomNav";
 import QuickAdd from "../components/QuickAdd";
 import * as Notifications from "expo-notifications";
@@ -20,6 +20,83 @@ if (Platform.OS !== "web") {
       shouldSetBadge: false,
     }),
   });
+}
+
+function DraggableTimerOverlay({
+  width,
+  height,
+  round,
+  rest,
+  seconds,
+}: {
+  width: number;
+  height: number;
+  round: number;
+  rest: boolean;
+  seconds: number;
+}) {
+  const [drag] = useState(() => {
+    const size = { width: Math.min(190, width - 24), height: 52 };
+    let point = { x: 20, y: Math.max(12, height - 210) };
+    let dragOrigin = point;
+    const position = new Animated.ValueXY(point);
+    const clamp = (x: number, y: number) => ({
+      x: Math.max(12, Math.min(x, width - size.width - 12)),
+      y: Math.max(12, Math.min(y, height - size.height - 12)),
+    });
+    const panResponder = PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
+      onPanResponderGrant: () => {
+        dragOrigin = point;
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, gesture) => {
+        point = clamp(dragOrigin.x + gesture.dx, dragOrigin.y + gesture.dy);
+        position.setValue(point);
+      },
+      onPanResponderRelease: () => {
+        position.setValue(point);
+      },
+      onPanResponderTerminate: () => {
+        position.setValue(point);
+      },
+    });
+    return { size, position, panResponder };
+  });
+
+  return (
+    <Animated.View
+      {...drag.panResponder.panHandlers}
+      style={{
+        position: "absolute",
+        width: drag.size.width,
+        height: drag.size.height,
+        elevation: 8,
+        zIndex: 1000,
+        transform: drag.position.getTranslateTransform(),
+      }}
+    >
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Open active timer"
+        accessibilityHint="Tap to open, or drag to move."
+        onPress={() => router.navigate("/timer")}
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          backgroundColor: rest ? "#991B1B" : "#166534",
+          borderRadius: 12,
+        }}
+      >
+        <Text style={{ color: "#FFFFFF", fontWeight: "bold" }}>
+          {rest ? "REST" : `ROUND ${round}`}{"  "}
+          {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}
+        </Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
 }
 
 function RootStack() {
@@ -112,17 +189,14 @@ function RootStack() {
     {!immersiveTimer && <BottomNav />}
     {!immersiveTimer && <QuickAdd />}
     {pathname === "/" && running && position.phase && (
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel="Open active timer"
-        onPress={() => router.navigate("/timer")}
-        style={{ position: "absolute", bottom: 155, left: 20, backgroundColor: position.phase.rest ? "#991B1B" : "#166534", borderRadius: 12, padding: 14, elevation: 8 }}
-      >
-        <Text style={{ color: "#FFFFFF", fontWeight: "bold" }}>
-          {position.phase.rest ? "REST" : `ROUND ${position.phase.round}`}{"  "}
-          {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}
-        </Text>
-      </TouchableOpacity>
+      <DraggableTimerOverlay
+        key={`${width}x${height}`}
+        width={width}
+        height={height}
+        round={position.phase.round}
+        rest={position.phase.rest}
+        seconds={seconds}
+      />
     )}
     </View>
   );

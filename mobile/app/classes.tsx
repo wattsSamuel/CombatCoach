@@ -29,12 +29,6 @@ const specs: Spec[] = [
     type: "time",
   },
   {
-    key: "coach",
-    label: "Coach",
-    required: false,
-    multiline: false,
-  },
-  {
     key: "attendance",
     label: "Attendance notes / guests",
     required: false,
