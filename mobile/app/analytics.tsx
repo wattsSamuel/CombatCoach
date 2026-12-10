@@ -7,23 +7,18 @@ import { useAppTheme } from "../contexts/ThemeContext";
 import { Entry, list } from "../repositories/records";
 import {
   addDays,
-  attendanceRatePerWeek,
-  classAttendanceTotals,
   coachAttention,
   monthlyIncome,
   ptAttendanceCounts,
   sessionsPerWeek,
   toDateKey,
-  topAttendees,
   weeklySummaryText,
 } from "../utils/coaching";
 
 type Data = {
-  classes: Entry[];
   bookings: Entry[];
   students: Entry[];
   purchases: Entry[];
-  gradings: Entry[];
 };
 
 function daysAgo(today: string, days: number) {
@@ -38,10 +33,10 @@ export default function AnalyticsScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void Promise.all([list("classes"), list("bookings"), list("students"), list("packages"), list("gradings")])
-        .then(([classes, bookings, students, purchases, gradings]) => {
+      void Promise.all([list("bookings"), list("students"), list("packages")])
+        .then(([bookings, students, purchases]) => {
           if (active) {
-            setData({ classes, bookings, students, purchases, gradings });
+            setData({ bookings, students, purchases });
             setError("");
           }
         })
@@ -63,33 +58,22 @@ export default function AnalyticsScreen() {
   const monthStart = daysAgo(today, 29);
   const inMonth = (date?: string) => Boolean(date) && date! >= monthStart && date! <= today;
 
-  const completedClasses = data.classes.filter(
-    (row) => row.fields.status === "Completed" && inMonth(row.fields.date)
-  );
   const completedPt = data.bookings.filter(
     (row) => row.fields.status === "Completed" && inMonth(row.fields.date)
   );
-  const attendanceRate = classAttendanceTotals(completedClasses).rate;
   const ptAttendance = ptAttendanceCounts(completedPt);
   const activeStudents = data.students.filter((row) => row.fields.status !== "Inactive").length;
 
-  const weekCounts = sessionsPerWeek([...completedClasses, ...completedPt], today, 4);
+  const weekCounts = sessionsPerWeek(completedPt, today, 4);
   const weeks = weekCounts.map((count, index) => {
     const weeksBack = weekCounts.length - 1 - index;
     return { label: weeksBack === 0 ? "This wk" : `${weeksBack}w ago`, count };
   });
   const maxWeek = Math.max(1, ...weeks.map((week) => week.count));
 
-  const topStudents = topAttendees(completedClasses, 3).map(({ id, count }) => ({
-    name: data.students.find((student) => student.id === id)?.fields.name ?? "Unknown student",
-    count,
-  }));
-
   const stats: { icon: keyof typeof Ionicons.glyphMap; value: string; label: string }[] = [
-    { icon: "checkmark-done-outline", value: String(completedClasses.length + completedPt.length), label: "Sessions completed (30 days)" },
-    { icon: "people-outline", value: String(completedClasses.length), label: "Group classes" },
-    { icon: "person-outline", value: String(completedPt.length), label: "PT sessions" },
-    { icon: "pulse-outline", value: attendanceRate === undefined ? "–" : `${attendanceRate}%`, label: "Class attendance rate" },
+    { icon: "checkmark-done-outline", value: String(completedPt.length), label: "PT sessions completed (30 days)" },
+    { icon: "person-outline", value: String(ptAttendance.attended), label: "PT attended" },
     { icon: "close-circle-outline", value: String(ptAttendance.noShow), label: "PT no-shows" },
     { icon: "ribbon-outline", value: String(activeStudents), label: "Active students" },
   ];
@@ -100,14 +84,12 @@ export default function AnalyticsScreen() {
     name: student.fields.name,
     inactive: student.fields.status === "Inactive",
   }));
-  const followUps = coachAttention(data.classes, data.bookings, data.students, today, {
+  const followUps = coachAttention([], data.bookings, data.students, today, {
     purchases: data.purchases,
-    gradings: data.gradings,
   });
   const income = monthlyIncome(data.purchases, today, 6);
   const maxIncome = Math.max(1, ...income.map((month) => month.total));
-  const rateWeeks = attendanceRatePerWeek(data.classes, today, 4);
-  const weeklyText = weeklySummaryText(data.classes, data.bookings, studentRefs, today);
+  const weeklyText = weeklySummaryText([], data.bookings, studentRefs, today, false);
 
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
@@ -127,7 +109,7 @@ export default function AnalyticsScreen() {
       </View>
 
       <View style={[styles.panel, card]}>
-        <Text style={[styles.panelTitle, { color: colors.text }]}>Sessions per week</Text>
+        <Text style={[styles.panelTitle, { color: colors.text }]}>PT sessions per week</Text>
         <View style={styles.bars}>
           {weeks.map((week) => (
             <View key={week.label} style={styles.barColumn}>
@@ -145,37 +127,6 @@ export default function AnalyticsScreen() {
               <Text style={[styles.label, { color: colors.secondaryText }]}>{week.label}</Text>
             </View>
           ))}
-        </View>
-      </View>
-
-      <View style={[styles.panel, card]}>
-        <Text style={[styles.panelTitle, { color: colors.text }]}>Class attendance rate</Text>
-        <View style={styles.bars}>
-          {rateWeeks.map((rate, index) => {
-            const weeksBack = rateWeeks.length - 1 - index;
-            const label = weeksBack === 0 ? "This wk" : `${weeksBack}w ago`;
-            return (
-              <View
-                key={label}
-                accessible
-                accessibilityLabel={`${label}: ${rate === undefined ? "no data" : `${rate} percent`}`}
-                style={styles.barColumn}
-              >
-                <Text style={[styles.label, { color: colors.text }]}>{rate === undefined ? "–" : `${rate}%`}</Text>
-                <View style={styles.barTrack}>
-                  <View
-                    style={{
-                      height: `${rate ?? 0}%`,
-                      backgroundColor: colors.primary,
-                      borderRadius: 4,
-                      minHeight: rate ? 4 : 0,
-                    }}
-                  />
-                </View>
-                <Text style={[styles.label, { color: colors.secondaryText }]}>{label}</Text>
-              </View>
-            );
-          })}
         </View>
       </View>
 
@@ -204,21 +155,6 @@ export default function AnalyticsScreen() {
             </View>
           ))}
         </View>
-      </View>
-
-      <View style={[styles.panel, card]}>
-        <Text style={[styles.panelTitle, { color: colors.text }]}>Most consistent students</Text>
-        {topStudents.length === 0 ? (
-          <Text style={[styles.label, { color: colors.secondaryText }]}>
-            Mark attendance on completed classes to see this.
-          </Text>
-        ) : (
-          topStudents.map((student, index) => (
-            <Text key={student.name + index} style={[styles.row, { color: colors.text }]}>
-              {index + 1}. {student.name} · {student.count} {student.count === 1 ? "class" : "classes"}
-            </Text>
-          ))
-        )}
       </View>
 
       {followUps.length > 0 && (

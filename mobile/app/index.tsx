@@ -4,6 +4,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  Share,
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -19,6 +20,7 @@ import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary
 import { addDays, belongsToCoach, coachAttention, toDateKey } from "../utils/coaching";
 import { backupIsDue } from "../utils/dates";
 import { shareBackup } from "../utils/exportBackup";
+import { ptReminderMessage } from "../utils/ics";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
@@ -172,6 +174,7 @@ function ScheduleCard({
   onToggleStudent,
   onComplete,
   onUndo,
+  onMessage,
 }: {
   item: ScheduleItem;
   today: string;
@@ -183,6 +186,7 @@ function ScheduleCard({
   onToggleStudent: (studentId: string) => void;
   onComplete: (attendance?: string) => void;
   onUndo: () => void;
+  onMessage: () => void;
 }) {
   const isClass = item.type === "Class";
   const timeLabel = item.time
@@ -325,6 +329,20 @@ function ScheduleCard({
           label="Edit"
           colors={colors}
           onPress={openEditor}
+        />
+        {!isClass && (
+          <ActionChip
+            icon="chatbubble-outline"
+            label="Message"
+            colors={colors}
+            onPress={onMessage}
+          />
+        )}
+        <ActionChip
+          icon="stopwatch-outline"
+          label="Timer"
+          colors={colors}
+          onPress={() => router.push("/timer")}
         />
         <ActionChip
           icon="document-text-outline"
@@ -707,6 +725,10 @@ export default function HomeScreen() {
         onToggleStudent={(studentId) => void toggleStudent(item, studentId)}
         onComplete={(attendance) => void completeItem(item, attendance)}
         onUndo={() => void undoItem(item)}
+        onMessage={() => {
+          void Share.share({ message: ptReminderMessage(item.entry.fields, coachName) })
+            .catch((error) => setActionError(String(error)));
+        }}
       />
     ));
 
@@ -950,22 +972,18 @@ export default function HomeScreen() {
             )}
         </View>
 
-        {(recent.length > 0 || (bookings?.length ?? 0) > 0 || students.some(row => row.fields.ptPaymentAmount?.trim()) || (classes ?? []).some(row => row.fields.coachPayRate?.trim() && (!coachProfileLoaded || belongsToCoach(row.fields.coach, coachName)))) && (
-          <>
-            <View style={styles.toolsHeader}>
-              <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>FINANCES</Text>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Earnings overview</Text>
-            </View>
-            <View style={{ paddingHorizontal: 0 }}>
-              {bookingError !== "" && <Text style={{ color: colors.accentText }}>Could not load PT earnings: {bookingError}</Text>}
-              {!bookings && !bookingError && <Text style={{ color: colors.secondaryText }}>Loading PT earnings…</Text>}
-              {coachProfileError !== "" && <Text style={{ color: colors.accentText }}>Could not load coach profile for class earnings: {coachProfileError}</Text>}
-              {classError !== "" && <Text style={{ color: colors.accentText }}>Could not load class earnings: {classError}</Text>}
-              {((!coachProfileLoaded && !coachProfileError) || (!classes && !classError)) && <Text style={{ color: colors.secondaryText }}>Loading class earnings…</Text>}
-              <EarningsReport students={students} bookings={bookings ?? []} classes={coachProfileLoaded ? (classes ?? []).filter(row => belongsToCoach(row.fields.coach, coachName)) : []} currency={currency} />
-            </View>
-          </>
-        )}
+        <View style={styles.toolsHeader}>
+          <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>FINANCES</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Earnings overview</Text>
+        </View>
+        <View style={{ paddingHorizontal: 0 }}>
+          {bookingError !== "" && <Text style={{ color: colors.accentText }}>Could not load PT earnings: {bookingError}</Text>}
+          {!bookings && !bookingError && <Text style={{ color: colors.secondaryText }}>Loading PT earnings…</Text>}
+          {coachProfileError !== "" && <Text style={{ color: colors.accentText }}>Could not load coach profile for class earnings: {coachProfileError}</Text>}
+          {classError !== "" && <Text style={{ color: colors.accentText }}>Could not load class earnings: {classError}</Text>}
+          {((!coachProfileLoaded && !coachProfileError) || (!classes && !classError)) && <Text style={{ color: colors.secondaryText }}>Loading class earnings…</Text>}
+          <EarningsReport students={students} bookings={bookings ?? []} classes={coachProfileLoaded ? (classes ?? []).filter(row => belongsToCoach(row.fields.coach, coachName)) : []} currency={currency} />
+        </View>
 
         {recent.length > 0 && (
           <>
@@ -1111,7 +1129,7 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 10,
     paddingHorizontal: 12,
-    minHeight: 40,
+    minHeight: 48,
   },
   chipText: { fontSize: 13, fontWeight: "bold" },
   disabled: { opacity: 0.5 },

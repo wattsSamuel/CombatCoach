@@ -7,7 +7,6 @@ import { Button, Card, Field, Label, Page, Title } from '../components/CoachUI';
 import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar';
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, DatePicker, OptionPicker } from '../components/TimePickers';
-import CoachPicker from '../components/CoachPicker';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { Entry, Fields, list, remove, save, saveMany, settings } from '../repositories/records';
 import { cancelBookingReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
@@ -51,8 +50,9 @@ export default function Bookings() {
   const [bookingsLoaded, setBookingsLoaded] = useState(false);
   const [classes, setClasses] = useState<Entry[]>([]);
   const [students, setStudents] = useState<Entry[]>([]);
-  const [coaches, setCoaches] = useState<Entry[]>([]);
-  const [coachError, setCoachError] = useState('');
+  const [coachName, setCoachName] = useState('');
+  const [coachProfileLoaded, setCoachProfileLoaded] = useState(false);
+  const [coachProfileError, setCoachProfileError] = useState('');
   const [classesLoaded, setClassesLoaded] = useState(false);
   const [selectedDate, setSelectedDate] = useState(today);
   const [month, setMonth] = useState(() => monthStart(new Date()));
@@ -63,6 +63,9 @@ export default function Bookings() {
   const [error, setError] = useState('');
   const [classError, setClassError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+  const [recentlyDeleted, setRecentlyDeleted] = useState<Entry>();
+  const [showCalendar, setShowCalendar] = useState(true);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
 
@@ -81,12 +84,16 @@ export default function Bookings() {
     } catch (e) {
       setError(String(e));
     }
+    setCoachProfileLoaded(false);
     try {
-      setCoaches(await list('coaches'));
-      setCoachError('');
+      const rows = await list('settings');
+      const profile = rows.find(row => row.id === 'timer-defaults') ?? rows[0];
+      setCoachName(profile?.fields.coachName?.trim() ?? '');
+      setCoachProfileError('');
+      setCoachProfileLoaded(true);
     } catch (e) {
-      setCoaches([]);
-      setCoachError(String(e));
+      setCoachName('');
+      setCoachProfileError(String(e));
     }
     try {
       setClasses(await list('classes'));
@@ -157,6 +164,26 @@ export default function Bookings() {
   ].sort((left, right) => left.time.localeCompare(right.time)),
   [selectedBookings, selectedClasses]);
 
+  const liveConflict = useMemo(() => {
+    if (!fields.date || !fields.time || !fields.duration) return '';
+    const duration = Number(fields.duration);
+    if (!validDate(fields.date) || !isValidTime(fields.time) || !Number.isInteger(duration) || duration < 1) {
+      return '';
+    }
+    const candidate = {
+      id: editing ?? 'draft',
+      fields: { ...fields, duration: String(duration) },
+    };
+    const bookingConflict = findBookingConflict(bookings, [candidate], editing);
+    if (bookingConflict) {
+      return `Conflicts with ${bookingConflict.conflict.fields.client ?? 'another PT session'} at ${bookingConflict.conflict.fields.time ?? 'this time'}.`;
+    }
+    const classConflict = findBookingClassConflict(classes, [candidate]);
+    return classConflict
+      ? `Conflicts with ${classConflict.conflict.fields.name ?? 'a class'} at ${classConflict.conflict.fields.startTime ?? classConflict.conflict.fields.time ?? 'this time'}.`
+      : '';
+  }, [bookings, classes, editing, fields]);
+
   const chooseDate = (date: Date) => {
     const key = dateKey(date);
     setSelectedDate(key);
@@ -225,6 +252,14 @@ export default function Bookings() {
       setError('Loading PT bookings. Try booking again in a moment.');
       return;
     }
+    if (!coachProfileLoaded && !coachProfileError) {
+      setError('Loading your coach profile. Try booking again in a moment.');
+      return;
+    }
+    if (coachProfileError) {
+      setError(`Could not load your coach profile: ${coachProfileError}`);
+      return;
+    }
     if (!classesLoaded) {
       setError('Loading the class schedule. Try booking again in a moment.');
       return;
@@ -255,7 +290,7 @@ export default function Bookings() {
         notes: fields.notes?.trim() ?? '',
         ...(fields.rate?.trim() ? { rate: fields.rate.trim() } : {}),
         ...(fields.paymentStatus ? { paymentStatus: fields.paymentStatus } : {}),
-        ...(fields.coach ? { coach: fields.coach } : {}),
+        coach: coachName,
         ...(fields.clientId ? { clientId: fields.clientId } : {}),
         ...(editing && fields.status ? { status: fields.status } : {}),
         ...(editing && fields.attendance ? { attendance: fields.attendance } : {}),
@@ -380,6 +415,7 @@ export default function Bookings() {
 
   const editBooking = (booking: Entry) => {
     setEditing(booking.id);
+    setAdvancedOpen(true);
     setFields({ ...booking.fields });
     setError('');
     setStatusMessage('');
@@ -395,6 +431,15 @@ export default function Bookings() {
     requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
   };
 
+  const duplicateBooking = (booking: Entry) => {
+    setEditing(undefined);
+    setAdvancedOpen(true);
+    setFields({ ...booking.fields, date: selectedDate });
+    setRepeatWeekly(false);
+    setStatusMessage('Booking copied. Choose a date and time, then save it.');
+    requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
+  };
+
   const openedBookingId = useRef('');
   useEffect(() => {
     if (!recordId || !bookingsLoaded || openedBookingId.current === recordId) return;
@@ -404,7 +449,7 @@ export default function Bookings() {
   }, [recordId, bookingsLoaded, bookings]);
 
   const confirmDelete = (booking: Entry) => {
-    Alert.alert('Delete booking?', 'This cannot be undone.', [
+    Alert.alert('Delete booking?', 'You can undo this while the booking screen remains open.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -424,6 +469,7 @@ export default function Bookings() {
                 setFields(emptyFields(selectedDate));
               }
               await refresh();
+              setRecentlyDeleted(booking);
               if (reminderError) {
                 setError(current => current ? `${current} ${reminderError}` : reminderError);
               }
@@ -441,6 +487,23 @@ export default function Bookings() {
       await Share.share({ message: ptReminderMessage(booking.fields, coachName) });
     } catch (e) {
       setError(String(e));
+    }
+  };
+
+  const undoDelete = async () => {
+    if (!recentlyDeleted) return;
+    setBusy(true);
+    try {
+      const restored = { ...recentlyDeleted.fields };
+      delete restored.notificationId;
+      await save('bookings', restored, recentlyDeleted.id);
+      setRecentlyDeleted(undefined);
+      setStatusMessage('Booking restored.');
+      await refresh();
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -470,21 +533,44 @@ export default function Bookings() {
     <Page scrollRef={pageRef}>
       <Title>PT session bookings</Title>
 
-      <MonthCalendar
-        month={month}
-        selectedDate={selectedDate}
-        bookingsPerDay={bookingsPerDay}
-        classesPerDay={classesPerDay}
-        onMoveMonth={moveMonth}
-        onToday={() => {
-          const date = new Date();
-          setMonth(monthStart(date));
-          chooseDate(date);
-        }}
-        onChooseDate={chooseDate}
+      <Button
+        title={showCalendar ? 'Switch to agenda view' : 'Switch to calendar view'}
+        secondary
+        onPress={() => setShowCalendar(current => !current)}
       />
+      {showCalendar && (
+        <MonthCalendar
+          month={month}
+          selectedDate={selectedDate}
+          bookingsPerDay={bookingsPerDay}
+          classesPerDay={classesPerDay}
+          onMoveMonth={moveMonth}
+          onToday={() => {
+            const date = new Date();
+            setMonth(monthStart(date));
+            chooseDate(date);
+          }}
+          onChooseDate={chooseDate}
+        />
+      )}
+      {!showCalendar && (
+        <DatePicker
+          label="Agenda date"
+          value={selectedDate}
+          onChange={date => {
+            const parsed = parseDateKey(date);
+            if (parsed) chooseDate(parsed);
+          }}
+        />
+      )}
 
       <Title>{formatDate(selectedDate, today)} schedule</Title>
+      {recentlyDeleted && (
+        <Card>
+          <Label>Deleted {recentlyDeleted.fields.client ?? 'booking'}.</Label>
+          <Button title="Undo delete" secondary disabled={busy} onPress={() => void undoDelete()} />
+        </Card>
+      )}
       <Button title="Export calendar (.ics)" secondary disabled={busy} onPress={() => void exportCalendar()} />
       {classError !== '' && (
         <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
@@ -500,6 +586,7 @@ export default function Bookings() {
           today={today}
           busy={busy}
           onEdit={() => editBooking(item.booking)}
+          onDuplicate={() => duplicateBooking(item.booking)}
           onDelete={() => confirmDelete(item.booking)}
           onAttendance={attendance => runSessionAction(() => markPtAttendance(item.booking, attendance))}
           onUndo={() => runSessionAction(() => undoPtCompletion(item.booking))}
@@ -552,12 +639,11 @@ export default function Bookings() {
             }));
           }}
         />
-        <CoachPicker
-          coaches={coaches}
-          error={coachError}
-          value={fields.coach ?? ''}
-          onChange={coach => setFields(current => ({ ...current, coach }))}
-        />
+        {coachProfileError !== '' && (
+          <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
+            Could not load your coach profile: {coachProfileError}
+          </Text>
+        )}
         <DatePicker
           label="Session date"
           value={fields.date ?? ''}
@@ -574,47 +660,61 @@ export default function Bookings() {
           value={fields.time ?? '09:00'}
           onChange={time => setFields(current => ({ ...current, time }))}
         />
+        {liveConflict !== '' && (
+          <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
+            {liveConflict}
+          </Text>
+        )}
         <Field
           label="Duration (minutes)"
           numeric
           value={fields.duration ?? ''}
           onChange={value => setFields(current => ({ ...current, duration: value }))}
         />
-        <Field
-          label="Session rate (£)"
-          decimal
-          value={fields.rate ?? ''}
-          onChange={value => setFields(current => ({ ...current, rate: value }))}
+        <Button
+          title={advancedOpen ? 'Hide payment, notes and repeat' : 'Show payment, notes and repeat'}
+          secondary
+          onPress={() => setAdvancedOpen(current => !current)}
         />
-        <OptionPicker
-          label="Payment status"
-          title="Mark payment status"
-          placeholder="Select status"
-          value={fields.paymentStatus ?? 'Unpaid'}
-          options={[
-            { label: 'Unpaid', value: 'Unpaid' },
-            { label: 'Paid', value: 'Paid' },
-          ]}
-          onChange={value => setFields(current => ({ ...current, paymentStatus: value }))}
-        />
-        <Field
-          label="Notes (optional)"
-          multiline
-          value={fields.notes ?? ''}
-          onChange={value => setFields(current => ({ ...current, notes: value }))}
-        />
-        {!editing && (
+        {advancedOpen && (
           <>
-            <Button
-              title={`Repeat weekly: ${repeatWeekly ? 'On' : 'Off'}`}
-              secondary={!repeatWeekly}
-              onPress={() => setRepeatWeekly(value => !value)}
+            <Field
+              label="Session rate (£)"
+              decimal
+              value={fields.rate ?? ''}
+              onChange={value => setFields(current => ({ ...current, rate: value }))}
             />
-            {repeatWeekly && <Label>Creates four weekly sessions, including this one.</Label>}
+            <OptionPicker
+              label="Payment status"
+              title="Mark payment status"
+              placeholder="Select status"
+              value={fields.paymentStatus ?? 'Unpaid'}
+              options={[
+                { label: 'Unpaid', value: 'Unpaid' },
+                { label: 'Paid', value: 'Paid' },
+              ]}
+              onChange={value => setFields(current => ({ ...current, paymentStatus: value }))}
+            />
+            <Field
+              label="Notes (optional)"
+              multiline
+              value={fields.notes ?? ''}
+              onChange={value => setFields(current => ({ ...current, notes: value }))}
+            />
+            {!editing && (
+              <>
+                <Button
+                  title={`Repeat weekly: ${repeatWeekly ? 'On' : 'Off'}`}
+                  secondary={!repeatWeekly}
+                  onPress={() => setRepeatWeekly(value => !value)}
+                />
+                {repeatWeekly && <Label>Creates four weekly sessions, including this one.</Label>}
+              </>
+            )}
+            {editing && fields.seriesId && (
+              <Label>This updates only this occurrence in the weekly series.</Label>
+            )}
           </>
-        )}
-        {editing && fields.seriesId && (
-          <Label>This updates only this occurrence in the weekly series.</Label>
         )}
         {error !== '' && (
           <Text accessibilityRole="alert" style={{ color: colors.accentText }}>{error}</Text>

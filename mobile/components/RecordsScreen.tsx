@@ -5,7 +5,6 @@ import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button, Card, Field, Label, Page, Title, s } from "./CoachUI";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { ClockTimePicker, DatePicker, OptionPicker } from "./TimePickers";
-import CoachPicker from "./CoachPicker";
 import * as Crypto from "expo-crypto";
 import {
   cancelBookingReminder,
@@ -81,7 +80,6 @@ function readRosterIds(value: string | undefined) {
 
 const classTemplateKeys = [
   "name",
-  "coach",
   "coachPayMethod",
   "coachPayRate",
   "duration",
@@ -144,14 +142,13 @@ export default function RecordsScreen({
   const [bookingRows, setBookingRows] = useState<Entry[]>();
   const [purchaseRows, setPurchaseRows] = useState<Entry[]>([]);
   const [bookingError, setBookingError] = useState("");
-  const [coachRows, setCoachRows] = useState<Entry[]>([]);
-  const [coachError, setCoachError] = useState("");
   const [classStudents, setClassStudents] = useState<Entry[]>([]);
   const [attendanceClasses, setAttendanceClasses] = useState<Entry[]>([]);
   const [classStudentsError, setClassStudentsError] = useState("");
   const [classTemplates, setClassTemplates] = useState<Entry[]>([]);
   const [classTemplatesError, setClassTemplatesError] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [planLibrary, setPlanLibrary] = useState<
     { value: string; label: string; line: string }[]
   >([]);
@@ -207,13 +204,6 @@ export default function RecordsScreen({
 
       if (kind === "classes") {
         try {
-          setCoachRows(await list("coaches"));
-          setCoachError("");
-        } catch (cause) {
-          setCoachRows([]);
-          setCoachError(String(cause));
-        }
-        try {
           setClassStudents(await list("students"));
           setClassStudentsError("");
         } catch (cause) {
@@ -249,8 +239,6 @@ export default function RecordsScreen({
         ]);
       } else {
         setPlanLibrary([]);
-        setCoachRows([]);
-        setCoachError("");
         setClassStudents([]);
         setClassStudentsError("");
         setClassTemplates([]);
@@ -533,6 +521,9 @@ export default function RecordsScreen({
     let classEntries: { id: string; fields: Fields }[] | undefined;
 
     if (kind === "classes") {
+      if (!editing) {
+        savedFields.coach = profileCoachName;
+      }
       const pay = classPay(fields);
       if (pay.kind === "invalid") {
         setError(pay.error);
@@ -864,6 +855,7 @@ export default function RecordsScreen({
           : row.fields;
     setFields(editFields);
     setEditing(row.id);
+    if (kind === "classes") setAdvancedOpen(true);
     setError("");
     setStatusMessage("");
     setRepeatWeekly(false);
@@ -877,6 +869,23 @@ export default function RecordsScreen({
         setClassMonth(monthStart(date));
       }
     }
+    requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
+  };
+
+  const duplicateClass = (row: Entry) => {
+    const duplicated: Fields = {
+      ...row.fields,
+      date: selectedClassDate,
+      status: "Planned",
+      startTime: row.fields.startTime ?? row.fields.time ?? "",
+      rosterStudentIds: row.fields.rosterStudentIds ?? "[]",
+    };
+    delete duplicated.classNotificationId;
+    delete duplicated.time;
+    setFields(duplicated);
+    setEditing(undefined);
+    setError("");
+    setStatusMessage("Class copied. Adjust the date and time, then save it.");
     requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
   };
 
@@ -973,11 +982,6 @@ export default function RecordsScreen({
             </Text>
           )}
         </View>
-      );
-    }
-    if (kind === "classes" && field.key === "coach") {
-      return (
-        <CoachPicker coaches={coachRows} error={coachError} value={value} onChange={onChange} />
       );
     }
     return (
@@ -1099,12 +1103,20 @@ export default function RecordsScreen({
             <Label>The template name uses the class name.</Label>
           </View>
         )}
-        {specs.map((field) => (
+        {kind === "classes" && (
+          <Button
+            title={advancedOpen ? "Hide class details" : "Show class details"}
+            secondary
+            onPress={() => setAdvancedOpen(current => !current)}
+          />
+        )}
+        {specs.filter(field =>
+          kind !== "classes" ||
+          advancedOpen ||
+          ["name", "date", "startTime", "endTime", "drills"].includes(field.key)
+        ).map((field) => (
           <View key={field.key}>
             {renderField(field)}
-            {kind === "classes" && field.key === "coach" && (
-              <ClassPayFields fields={fields} currency={currency} setField={setField} />
-            )}
             {kind === "classes" && field.key === "drills" && (
               <OptionPicker
                 label="Add a saved drill or combination"
@@ -1123,6 +1135,9 @@ export default function RecordsScreen({
             )}
           </View>
         ))}
+        {kind === "classes" && advancedOpen && (
+          <ClassPayFields fields={fields} currency={currency} setField={setField} />
+        )}
         {kind === "classes" && (
           <View style={{ gap: 8 }}>
             <View style={{ gap: 4 }}>
@@ -1417,6 +1432,14 @@ export default function RecordsScreen({
                 disabled={busy}
                 onPress={() => confirmDelete(row)}
               />
+              {kind === "classes" && (
+                <Button
+                  title="Duplicate"
+                  secondary
+                  disabled={busy}
+                  onPress={() => duplicateClass(row)}
+                />
+              )}
               {kind === "classes" && row.fields.status !== "Completed" && (
                 <Button
                   title="Complete class"

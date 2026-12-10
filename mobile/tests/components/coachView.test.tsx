@@ -22,10 +22,10 @@ jest.mock('../../repositories/comboRepository', () => ({
   getCombos: jest.fn().mockResolvedValue([]),
 }));
 
-it('always shows coach tools', async () => {
+it('hides coach management and gradings from the tool grid', async () => {
   await render(<ToolGrid tools={secondaryTools} />);
-  expect(screen.getByLabelText('Open Coaches')).toBeTruthy();
-  expect(screen.getByLabelText('Open Gradings')).toBeTruthy();
+  expect(screen.queryByLabelText('Open Coaches')).toBeNull();
+  expect(screen.queryByLabelText('Open Gradings')).toBeNull();
   expect(screen.getByLabelText('Open PT Packages')).toBeTruthy();
 });
 

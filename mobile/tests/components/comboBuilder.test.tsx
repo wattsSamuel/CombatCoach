@@ -1,0 +1,61 @@
+import { fireEvent, render, screen } from '@testing-library/react-native';
+
+import ComboBuilder from '../../app/combos';
+import { getCombos } from '../../repositories/comboRepository';
+
+jest.mock('../../contexts/ThemeContext', () => ({
+  useAppTheme: () => ({ colors: jest.requireActual('../../constants/colours').palettes.dark }),
+}));
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual('react');
+  return {
+    useFocusEffect: (callback: () => void) => useEffect(callback, [callback]),
+  };
+});
+jest.mock('../../repositories/comboRepository', () => ({
+  deleteCombo: jest.fn(),
+  getComboBuilderDraft: jest.fn().mockResolvedValue(undefined),
+  getCombos: jest.fn().mockResolvedValue([]),
+  saveComboBuilderDraft: jest.fn().mockResolvedValue(undefined),
+  saveCombo: jest.fn(),
+  updateCombo: jest.fn(),
+}));
+
+it('supports quick sequence building while keeping the current steps visible', async () => {
+  await render(<ComboBuilder />);
+
+  await fireEvent.press(await screen.findByLabelText('Add Jab to combination'));
+  expect(screen.getByText('1 step · Jab')).toBeTruthy();
+  expect(screen.getAllByLabelText('Undo last step').length).toBeGreaterThan(0);
+});
+
+it('opens a saved combination in the build tab', async () => {
+  jest.mocked(getCombos).mockResolvedValue([
+    {
+      id: 'combo-1',
+      name: 'Simple two',
+      techniques: ['Jab', 'Cross'],
+      notes: '',
+      difficulty: 'Beginner',
+      style: 'Boxing',
+      favourite: 0,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+  ]);
+  await render(<ComboBuilder />);
+
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Saved (1)' }));
+  await fireEvent.press(screen.getByText('Edit / reuse'));
+
+  expect(screen.getByRole('tab', { name: 'Build' })).toHaveProp('accessibilityState', { selected: true });
+  expect(screen.getByLabelText('Name')).toHaveProp('value', 'Simple two');
+  expect(screen.getByText('2 steps · Jab → Cross')).toBeTruthy();
+});
+
+it('generates a usable random combination from active filters', async () => {
+  await render(<ComboBuilder />);
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Generate random combo' }));
+
+  expect(screen.getByText(/[4-6] steps ·/)).toBeTruthy();
+});

@@ -23,7 +23,10 @@ function TimerScreen() {
   return (
     <View>
       <Text>{`${timer.schedule.length}:${timer.position.seconds}:${timer.running}`}</Text>
-      <TouchableOpacity onPress={timer.start}><Text>Start</Text></TouchableOpacity>
+      <TouchableOpacity onPress={() => timer.start()}><Text>Start</Text></TouchableOpacity>
+      <TouchableOpacity onPress={() => timer.start({ rounds: '3', work: '3', rest: '1' })}>
+        <Text>Quick start</Text>
+      </TouchableOpacity>
       <TouchableOpacity onPress={timer.pause}><Text>Pause</Text></TouchableOpacity>
       <TouchableOpacity onPress={timer.resume}><Text>Resume</Text></TouchableOpacity>
       <TouchableOpacity onPress={timer.reset}><Text>Reset</Text></TouchableOpacity>
@@ -105,4 +108,10 @@ it('keeps one timer across navigation and preserves pause and resume', async () 
   expect(screen.getByText('9:174:true')).toBeTruthy();
   await fireEvent.press(screen.getByText('Reset'));
   expect(screen.getByText('0:0:false')).toBeTruthy();
+});
+
+it('starts directly with a quick preset', async () => {
+  await render(<App />);
+  await fireEvent.press(screen.getByText('Quick start'));
+  expect(screen.getByText('5:180:true')).toBeTruthy();
 });

@@ -138,7 +138,8 @@ export function weeklySummaryText(
   classes: Row[],
   bookings: Row[],
   students: StudentRef[],
-  today: string
+  today: string,
+  includeClasses = true
 ) {
   const start = addDays(today, -6);
   const inWeek = (row: Row) => {
@@ -154,10 +155,12 @@ export function weeklySummaryText(
 
   return [
     `Weekly coaching summary (${start} to ${today})`,
-    `Group classes completed: ${weekClasses.length}`,
+    includeClasses ? `Group classes completed: ${weekClasses.length}` : "",
     `PT sessions completed: ${weekPt.length} (${pt.attended} attended, ${pt.noShow} no-show)`,
-    `Class attendance: ${totals.rate === undefined ? "no data" : `${totals.rate}%`}`,
-    top.length ? `Most present: ${top.join(", ")}` : "",
+    includeClasses
+      ? `Class attendance: ${totals.rate === undefined ? "no data" : `${totals.rate}%`}`
+      : "",
+    includeClasses && top.length ? `Most present: ${top.join(", ")}` : "",
   ]
     .filter(Boolean)
     .join("\n");
