@@ -1,16 +1,25 @@
 import { Entry, Fields, list, remove, save } from "../repositories/records";
 import { cancelBookingReminder, scheduleOneHourReminder } from "./bookingReminders";
+import { parsePaymentAmount } from "./currency";
 
 type Session = Pick<Entry, "id" | "fields">;
 export type PtAttendance = "Attended" | "No-show";
 
-export async function markPtPaid(id: string): Promise<Entry> {
+async function updatePtPayment(id: string, changes: Fields): Promise<Entry> {
   const booking = (await list("bookings")).find((entry) => entry.id === id);
   if (!booking) throw new Error("The PT booking could not be found.");
-  if (booking.fields.paymentStatus === "Paid") return booking;
-  const updated = { ...booking, fields: { ...booking.fields, paymentStatus: "Paid" } };
+  const updated = { ...booking, fields: { ...booking.fields, ...changes } };
   await save("bookings", updated.fields, id);
   return updated;
+}
+
+export function markPtPaid(id: string) {
+  return updatePtPayment(id, { paymentStatus: "Paid" });
+}
+
+export function setPtRate(id: string, rate: string) {
+  if (parsePaymentAmount(rate) === undefined) throw new Error("Enter a non-negative session rate.");
+  return updatePtPayment(id, { rate: rate.trim() });
 }
 
 export async function markPtAttendance(entry: Session, attendance: PtAttendance) {

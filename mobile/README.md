@@ -31,6 +31,10 @@ The class planner marks combinations with a `Combo:` prefix so they stand out fr
 
 Class plans can record a fixed coach fee or an hourly rate calculated from the class start and end times. Set the payment status to Paid when received; unpaid scheduled classes are included in outstanding earnings. Class templates retain the pay method and rate, not payment status.
 
+## PT payments
+
+PT booking rates and payment statuses are included in the earnings report. Older bookings may be missing their rates; add them from the student's PT booking history or the PT booking editor. Sessions without a valid rate appear in the breakdown but are excluded from monetary totals.
+
 ## Round timer
 
 The timer continues while navigating within the app. Tap the active timer on the home screen to return to it. In landscape, an active timer hides the app navigation; use Back to leave it.

@@ -21,6 +21,7 @@ import {
   toDateKey as dateKey,
 } from '../utils/dates';
 import { markPtAttendance, markPtPaid, undoPtCompletion } from '../utils/sessionActions';
+import { parsePaymentAmount } from '../utils/currency';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { buildIcs, ptReminderMessage, scheduleEvents } from '../utils/ics';
@@ -216,6 +217,10 @@ export default function Bookings() {
       setError('Session duration must be a positive number of minutes.');
       return;
     }
+    if (fields.rate?.trim() && parsePaymentAmount(fields.rate) === undefined) {
+      setError('Session rate must be a non-negative number.');
+      return;
+    }
     if (!bookingsLoaded) {
       setError('Loading PT bookings. Try booking again in a moment.');
       return;
@@ -248,6 +253,8 @@ export default function Bookings() {
         time,
         duration: String(duration),
         notes: fields.notes?.trim() ?? '',
+        ...(fields.rate?.trim() ? { rate: fields.rate.trim() } : {}),
+        ...(fields.paymentStatus ? { paymentStatus: fields.paymentStatus } : {}),
         ...(fields.coach ? { coach: fields.coach } : {}),
         ...(fields.clientId ? { clientId: fields.clientId } : {}),
         ...(editing && fields.status ? { status: fields.status } : {}),
@@ -575,7 +582,7 @@ export default function Bookings() {
         />
         <Field
           label="Session rate (£)"
-          numeric
+          decimal
           value={fields.rate ?? ''}
           onChange={value => setFields(current => ({ ...current, rate: value }))}
         />

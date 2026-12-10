@@ -16,6 +16,13 @@ export const currencyNames: Record<CurrencyCode, string> = {
   CAD: "Canadian Dollars",
 };
 
+export function parsePaymentAmount(value: string | undefined): number | undefined {
+  const text = value?.trim();
+  if (!text) return undefined;
+  const amount = Number(text);
+  return Number.isFinite(amount) && amount >= 0 ? amount : undefined;
+}
+
 export function formatCurrency(
   amount: number,
   currency: CurrencyCode = "GBP"

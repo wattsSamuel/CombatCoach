@@ -2,7 +2,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { Label, Card } from "../CoachUI";
-import { formatCurrency, getCurrencyCode } from "../../utils/currency";
+import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { classPay } from "../../utils/classPay";
 import { isValidDateKey } from "../../utils/dates";
 
@@ -27,11 +27,12 @@ export function EarningsReport({
     let paidCount = 0;
     let unpaidCount = 0;
     let outstandingSessionCount = 0;
+    let missingSessionRates = 0;
     const invalidClasses: string[] = [];
     const classMonths = new Map<string, { paidCents: number; unpaidCents: number; count: number }>();
     const breakdown: { 
       name: string; 
-      amount: number; 
+      amount: number | undefined;
       status: string; 
       date?: string;
       type: "student" | "session" | "class";
@@ -60,26 +61,25 @@ export function EarningsReport({
 
     // Process PT session bookings
     bookings.forEach((booking) => {
-      const rate = booking.fields.rate ? Number(booking.fields.rate) : 0;
+      const rate = parsePaymentAmount(booking.fields.rate);
       const paymentStatus = booking.fields.paymentStatus || "Unpaid";
       const clientName = booking.fields.client || "Unknown";
       const date = booking.fields.date;
 
-      if (rate > 0) {
-        breakdown.push({ 
-          name: `${clientName} (Session)`, 
-          amount: rate, 
-          status: paymentStatus, 
-          date,
-          type: "session"
-        });
-        if (paymentStatus === "Paid") {
-          totalEarnings += rate;
-          paidCount++;
-        } else {
-          totalOutstanding += rate;
-          outstandingSessionCount++;
-        }
+      breakdown.push({
+        name: `${clientName} (Session)`,
+        amount: rate,
+        status: paymentStatus,
+        date,
+        type: "session"
+      });
+      if (rate === undefined) missingSessionRates++;
+      if (paymentStatus === "Paid") {
+        if (rate !== undefined) totalEarnings += rate;
+        paidCount++;
+      } else {
+        if (rate !== undefined) totalOutstanding += rate;
+        outstandingSessionCount++;
       }
     });
 
@@ -128,6 +128,7 @@ export function EarningsReport({
       outstandingSessionCount,
       breakdown: breakdown.sort((a, b) => (b.date || "").localeCompare(a.date || "")),
       invalidClasses,
+      missingSessionRates,
       classMonths: [...classMonths.entries()].sort(([a], [b]) => b.localeCompare(a)),
     };
   };
@@ -142,6 +143,9 @@ export function EarningsReport({
       )}
       {earnings.invalidClasses.length > 0 && (
         <Label>Could not calculate coach pay for: {earnings.invalidClasses.join(", ")}. Edit those classes to correct their pay details.</Label>
+      )}
+      {earnings.missingSessionRates > 0 && (
+        <Label>Totals exclude {earnings.missingSessionRates} PT {earnings.missingSessionRates === 1 ? "session" : "sessions"} without a valid rate. Add the rate in the student&apos;s PT booking history or PT bookings.</Label>
       )}
       
       <Card>
@@ -235,7 +239,7 @@ export function EarningsReport({
                       styles.breakdownAmount,
                       { color: item.status === "Paid" ? colors.success : colors.warning }
                     ]}>
-                      {formatCurrency(item.amount, currencyCode)}
+                      {item.amount === undefined ? "Rate needed" : formatCurrency(item.amount, currencyCode)}
                     </Text>
                     <Text style={[
                       styles.breakdownStatus,

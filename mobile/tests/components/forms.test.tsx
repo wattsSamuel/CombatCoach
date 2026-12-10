@@ -272,6 +272,38 @@ describe('Training journal form', () => {
     }
   });
 
+  it('restores a missing rate for a previously paid session in student history', async () => {
+    const booking = {
+      id: 'old-pt', createdAt: '', fields: {
+        client: 'Alex', clientId: 'student-1', date: '2025-01-15', time: '09:00',
+        duration: '60', status: 'Completed', attendance: 'Attended', paymentStatus: 'Paid',
+      },
+    };
+    jest.mocked(list).mockImplementation(async (kind) =>
+      kind === 'students'
+        ? [{ id: 'student-1', createdAt: '', fields: { name: 'Alex' } }]
+        : kind === 'bookings' ? [booking] : []
+    );
+    jest.mocked(save).mockClear().mockResolvedValue('old-pt');
+
+    try {
+      await render(<StudentsScreen />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Edit PT session rate: Alex, 2025-01-15 09:00' }));
+      await fireEvent.changeText(screen.getByLabelText('Session rate for 2025-01-15 09:00'), '-5');
+      await fireEvent.press(screen.getByText('Save rate'));
+      expect(await screen.findByText(/Enter a non-negative session rate/)).toBeTruthy();
+      expect(save).not.toHaveBeenCalled();
+      await fireEvent.changeText(screen.getByLabelText('Session rate for 2025-01-15 09:00'), '35.50');
+      await fireEvent.press(screen.getByText('Save rate'));
+      await waitFor(() => expect(screen.getAllByText('£35.50')).toHaveLength(2));
+      expect(screen.queryByText('Rate needed')).toBeNull();
+      expect(save).toHaveBeenCalledWith('bookings', { ...booking.fields, rate: '35.50' }, 'old-pt');
+    } finally {
+      jest.mocked(list).mockResolvedValue([]);
+      jest.mocked(save).mockReset().mockResolvedValue('id');
+    }
+  });
+
   describe('student and coach selection', () => {
     const student = { id: 's1', createdAt: '', fields: { name: 'Alex' } };
     const coach = { id: 'c1', createdAt: '', fields: { name: 'Taylor' } };
@@ -366,9 +398,12 @@ describe('Training journal form', () => {
       await fireEvent.press(await screen.findByLabelText('Coach (optional): No coach selected'));
       await fireEvent.press(screen.getByText('Taylor'));
       await fireEvent.changeText(screen.getByLabelText('Client name (or enter a new client)'), 'Alex');
+      await fireEvent.changeText(screen.getByLabelText('Session rate (£)'), '35.50');
+      await fireEvent.press(screen.getByLabelText('Payment status: Unpaid'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Paid' }));
       await fireEvent.press(screen.getByText('Book session'));
       await waitFor(() => expect(saveMany).toHaveBeenCalledWith(
-        'bookings', [expect.objectContaining({ fields: expect.objectContaining({ client: 'Alex', coach: 'Taylor' }) })]
+        'bookings', [expect.objectContaining({ fields: expect.objectContaining({ client: 'Alex', coach: 'Taylor', rate: '35.50', paymentStatus: 'Paid' }) })]
       ));
     });
 

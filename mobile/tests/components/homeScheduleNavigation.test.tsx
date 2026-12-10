@@ -56,8 +56,20 @@ it('shows only this coach’s class pay in the home earnings report', async () =
     ];
     return [];
   });
+
   await render(<HomeScreen />);
   expect((await screen.findAllByText('£40.00')).length).toBeGreaterThan(0);
   expect(screen.queryByText('£999.00')).toBeNull();
   expect(screen.queryByText('Other class')).toBeNull();
+});
+
+it('shows earnings when the only financial records are past PT sessions', async () => {
+  jest.mocked(list).mockImplementation(async (kind) =>
+    kind === 'bookings'
+      ? [{ id: 'old-pt', createdAt: '', fields: { client: 'Alex', date: '2025-01-15', rate: '35', paymentStatus: 'Paid' } }]
+      : []
+  );
+  await render(<HomeScreen />);
+  expect(await screen.findByText('Earnings overview')).toBeTruthy();
+  expect(screen.getAllByText('£35.00')).toHaveLength(2);
 });

@@ -10,8 +10,9 @@ import {
   studentPtAttendance,
 } from "../../utils/coaching";
 import { toDateKey } from "../../utils/dates";
+import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { useAppTheme } from "../../contexts/ThemeContext";
-import { Button, Label } from "../CoachUI";
+import { Button, Field, Label } from "../CoachUI";
 
 export function StudentAttendance({
   studentId,
@@ -68,17 +69,23 @@ export function ClientBookingHistory({
   client,
   bookings,
   error,
+  currency,
   onMarkPaid,
+  onSaveRate,
 }: {
   clientId: string;
   client: string;
   bookings: Entry[] | undefined;
   error: string;
+  currency: string;
   onMarkPaid: (id: string) => Promise<void>;
+  onSaveRate: (id: string, rate: string) => Promise<void>;
 }) {
   const { colors } = useAppTheme();
   const [paying, setPaying] = useState<string>();
   const [paymentError, setPaymentError] = useState("");
+  const [editingRate, setEditingRate] = useState<string>();
+  const [rate, setRate] = useState("");
   const matching =
     bookings
       ?.filter(
@@ -111,6 +118,19 @@ export function ClientBookingHistory({
     }
   };
 
+  const saveRate = async (id: string) => {
+    setPaying(id);
+    setPaymentError("");
+    try {
+      await onSaveRate(id, rate);
+      setEditingRate(undefined);
+    } catch (cause) {
+      setPaymentError(`Could not update rate: ${String(cause)}`);
+    } finally {
+      setPaying(undefined);
+    }
+  };
+
   return (
     <View style={{ gap: 4 }}>
       <Label>PT booking history</Label>
@@ -129,12 +149,33 @@ export function ClientBookingHistory({
           const time = booking.fields.time ?? "";
           const upcoming =
             date > today || (date === today && time >= currentTime);
+          const amount = parsePaymentAmount(booking.fields.rate);
           return (
             <View key={booking.id} style={{ gap: 4 }}>
               <Label>
                 {date} · {time} · {booking.fields.duration} min ·{" "}
                 {upcoming ? "Upcoming" : "Past"} · Payment: {booking.fields.paymentStatus || "Unpaid"}
               </Label>
+              <Label>Rate: {amount === undefined ? "Not set" : formatCurrency(amount, getCurrencyCode(currency))}</Label>
+              {editingRate === booking.id ? (
+                <>
+                  <Field label={`Session rate for ${date} ${time}`} decimal value={rate} onChange={setRate} />
+                  <Button title="Save rate" secondary disabled={paying !== undefined} onPress={() => void saveRate(booking.id)} />
+                  <Button title="Cancel rate edit" secondary disabled={paying !== undefined} onPress={() => setEditingRate(undefined)} />
+                </>
+              ) : (
+                <Button
+                  title={amount === undefined ? "Add rate" : "Edit rate"}
+                  accessibilityLabel={`Edit PT session rate: ${client}, ${date} ${time}`}
+                  secondary
+                  disabled={paying !== undefined}
+                  onPress={() => {
+                    setPaymentError("");
+                    setRate(booking.fields.rate ?? "");
+                    setEditingRate(booking.id);
+                  }}
+                />
+              )}
               {(!booking.fields.paymentStatus || booking.fields.paymentStatus === "Unpaid") && (
                 <Button
                   title="Mark paid"

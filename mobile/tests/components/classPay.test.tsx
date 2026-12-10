@@ -64,3 +64,19 @@ it('groups class pay by class month, separating paid and outstanding amounts', a
   expect(screen.getByText('£155.10')).toBeTruthy();
   expect(screen.getByText('£85.00')).toBeTruthy();
 });
+
+it('includes past paid sessions and identifies rates that need to be restored', async () => {
+  await render(
+    <EarningsReport students={[]} bookings={[
+      { id: 'paid', createdAt: '', fields: { client: 'Alex', date: '2025-01-01', rate: '30', paymentStatus: 'Paid' } },
+      { id: 'missing', createdAt: '', fields: { client: 'Sam', date: '2025-01-02', paymentStatus: 'Paid' } },
+      { id: 'free', createdAt: '', fields: { client: 'Lee', date: '2025-01-03', rate: '0', paymentStatus: 'Paid' } },
+    ]} />
+  );
+  expect(screen.getByText('3 paid')).toBeTruthy();
+  expect(screen.getAllByText('£30.00')).toHaveLength(2);
+  expect(screen.getByText('Sam (Session)')).toBeTruthy();
+  expect(screen.getByText('Rate needed')).toBeTruthy();
+  expect(screen.getByText(/Totals exclude 1 PT session without a valid rate/)).toBeTruthy();
+  expect(screen.getByText('Lee (Session)')).toBeTruthy();
+});

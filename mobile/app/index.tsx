@@ -950,13 +950,15 @@ export default function HomeScreen() {
             )}
         </View>
 
-        {(recent.length > 0 || (classes ?? []).some(row => row.fields.coachPayRate?.trim() && (!coachProfileLoaded || belongsToCoach(row.fields.coach, coachName)))) && (
+        {(recent.length > 0 || (bookings?.length ?? 0) > 0 || students.some(row => row.fields.ptPaymentAmount?.trim()) || (classes ?? []).some(row => row.fields.coachPayRate?.trim() && (!coachProfileLoaded || belongsToCoach(row.fields.coach, coachName)))) && (
           <>
             <View style={styles.toolsHeader}>
               <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>FINANCES</Text>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Earnings overview</Text>
             </View>
             <View style={{ paddingHorizontal: 0 }}>
+              {bookingError !== "" && <Text style={{ color: colors.accentText }}>Could not load PT earnings: {bookingError}</Text>}
+              {!bookings && !bookingError && <Text style={{ color: colors.secondaryText }}>Loading PT earnings…</Text>}
               {coachProfileError !== "" && <Text style={{ color: colors.accentText }}>Could not load coach profile for class earnings: {coachProfileError}</Text>}
               {classError !== "" && <Text style={{ color: colors.accentText }}>Could not load class earnings: {classError}</Text>}
               {((!coachProfileLoaded && !coachProfileError) || (!classes && !classError)) && <Text style={{ color: colors.secondaryText }}>Loading class earnings…</Text>}

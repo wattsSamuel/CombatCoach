@@ -33,7 +33,7 @@ import MediaAttachments from "./MediaAttachments";
 import { parseAttachments } from "../utils/attachments";
 import { deleteAttachmentFiles } from "../utils/attachmentFiles";
 import { classPay } from "../utils/classPay";
-import { markPtPaid } from "../utils/sessionActions";
+import { markPtPaid, setPtRate } from "../utils/sessionActions";
 import { getCombos } from "../repositories/comboRepository";
 import { refreshDailySummaries } from "../utils/dailySummary";
 import {
@@ -1289,6 +1289,8 @@ export default function RecordsScreen({
       {kind === "students" && (
         <Card>
           <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>EARNINGS</Text>
+          {bookingError !== "" && <Label>Could not load PT earnings data: {bookingError}</Label>}
+          {bookingRows === undefined && bookingError === "" && <Label>Loading PT earnings…</Label>}
           {classEarningsError !== "" && <Label>Could not load class pay: {classEarningsError}</Label>}
           {profileError !== "" && <Label>Could not load coach profile for class earnings: {profileError}</Label>}
           {(classEarningsLoading || (!profileLoaded && !profileError)) && <Label>Loading class earnings…</Label>}
@@ -1390,8 +1392,13 @@ export default function RecordsScreen({
                   client={row.fields.name ?? ""}
                   bookings={bookingRows}
                   error={bookingError}
+                  currency={currency}
                   onMarkPaid={async (id) => {
                     const updated = await markPtPaid(id);
+                    setBookingRows(current => current?.map(booking => booking.id === id ? updated : booking));
+                  }}
+                  onSaveRate={async (id, rate) => {
+                    const updated = await setPtRate(id, rate);
                     setBookingRows(current => current?.map(booking => booking.id === id ? updated : booking));
                   }}
                 />
