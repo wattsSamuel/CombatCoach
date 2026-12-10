@@ -4,7 +4,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Share,
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -19,7 +18,6 @@ import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary
 import { addDays, belongsToCoach, coachAttention, toDateKey } from "../utils/coaching";
 import { backupIsDue } from "../utils/dates";
 import { shareBackup } from "../utils/exportBackup";
-import { ptReminderMessage } from "../utils/ics";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
@@ -173,7 +171,6 @@ function ScheduleCard({
   onToggleStudent,
   onComplete,
   onUndo,
-  onMessage,
 }: {
   item: ScheduleItem;
   today: string;
@@ -185,7 +182,6 @@ function ScheduleCard({
   onToggleStudent: (studentId: string) => void;
   onComplete: (attendance?: string) => void;
   onUndo: () => void;
-  onMessage: () => void;
 }) {
   const isClass = item.type === "Class";
   const timeLabel = item.time
@@ -329,14 +325,6 @@ function ScheduleCard({
           colors={colors}
           onPress={openEditor}
         />
-        {!isClass && (
-          <ActionChip
-            icon="chatbubble-outline"
-            label="Message"
-            colors={colors}
-            onPress={onMessage}
-          />
-        )}
         <ActionChip
           icon="stopwatch-outline"
           label="Timer"
@@ -711,10 +699,6 @@ export default function HomeScreen() {
         onToggleStudent={(studentId) => void toggleStudent(item, studentId)}
         onComplete={(attendance) => void completeItem(item, attendance)}
         onUndo={() => void undoItem(item)}
-        onMessage={() => {
-          void Share.share({ message: ptReminderMessage(item.entry.fields, coachName) })
-            .catch((error) => setActionError(String(error)));
-        }}
       />
     ));
 

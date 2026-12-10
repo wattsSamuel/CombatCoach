@@ -420,6 +420,25 @@ describe('Training journal form', () => {
       ));
     });
 
+    it('books a class from the training schedule', async () => {
+      await render(<BookingsScreen />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Book class' }));
+      await fireEvent.changeText(screen.getByLabelText('Class name'), 'Boxing Fundamentals');
+      const bookClassButtons = screen.getAllByRole('button', { name: 'Book class' });
+      await fireEvent.press(bookClassButtons[bookClassButtons.length - 1]);
+      await waitFor(() => expect(saveMany).toHaveBeenCalledWith(
+        'classes',
+        [expect.objectContaining({
+          fields: expect.objectContaining({
+            name: 'Boxing Fundamentals',
+            coach: 'Taylor',
+            startTime: '09:00',
+            endTime: '10:00',
+          }),
+        })],
+      ));
+    });
+
     it('assigns an edited booking to the current coach', async () => {
       jest.mocked(list).mockImplementation(async (kind) =>
         kind === 'bookings'

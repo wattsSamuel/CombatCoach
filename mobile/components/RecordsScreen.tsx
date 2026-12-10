@@ -1,5 +1,5 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, ScrollView, Text, View, StyleSheet } from "react-native";
+import { Alert, ScrollView, Text, TouchableOpacity, View, StyleSheet } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from "expo-router";
 
 import { Button, Card, Field, Label, Page, Title, s } from "./CoachUI";
@@ -96,7 +96,7 @@ export type Spec = {
   required?: boolean;
   multiline?: boolean;
   numeric?: boolean;
-  type?: "date" | "time" | "student" | "links" | "media";
+  type?: "date" | "time" | "student" | "links" | "media" | "color";
   options?: string[];
 };
 
@@ -986,6 +986,33 @@ export default function RecordsScreen({
     const value = fields[field.key] ?? "";
     const onChange = (nextValue: string) => setField(field.key, nextValue);
 
+    if (field.type === "color") {
+      const choices = ["#3B82F6", "#22C55E", "#EAB308", "#F97316", "#EF4444", "#A855F7", "#EC4899", "#14B8A6"];
+      return (
+        <View>
+          <Label>{label}</Label>
+          <View style={s.row}>
+            {choices.map(color => (
+              <TouchableOpacity
+                key={color}
+                accessibilityRole="button"
+                accessibilityLabel={`Set calendar colour ${color}`}
+                accessibilityState={{ selected: value === color }}
+                onPress={() => onChange(color)}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  backgroundColor: color,
+                  borderWidth: value === color ? 4 : 2,
+                  borderColor: value === color ? colors.text : colors.border,
+                }}
+              />
+            ))}
+          </View>
+        </View>
+      );
+    }
     if (field.type === "media") {
       return <MediaAttachments value={value} onChange={onChange} />;
     }
