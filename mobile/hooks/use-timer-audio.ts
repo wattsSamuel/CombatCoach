@@ -1,17 +1,34 @@
-import { useCallback } from 'react';
-import { useAudioPlayer } from 'expo-audio';
+import { useCallback, useEffect, useRef } from 'react';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { TimerSound } from '../utils/timerSounds';
 
 export function useTimerAudio() {
-  const bell = useAudioPlayer(require('../assets/audio/bell.wav'));
-  const rest = useAudioPlayer(require('../assets/audio/rest.wav'));
-  const countdown = useAudioPlayer(require('../assets/audio/countdown.wav'));
+  const players = useRef<Partial<Record<Exclude<TimerSound, 'none'>, AudioPlayer>>>({});
+  const initializationError = useRef<{ cause: unknown } | null>(null);
+
+  useEffect(() => {
+    try {
+      players.current.bell = createAudioPlayer(require('../assets/audio/bell.wav'));
+      players.current.rest = createAudioPlayer(require('../assets/audio/rest.wav'));
+      players.current.countdown = createAudioPlayer(require('../assets/audio/countdown.wav'));
+      initializationError.current = null;
+    } catch (error) {
+      initializationError.current = { cause: error };
+    }
+
+    return () => {
+      Object.values(players.current).forEach(player => player.release());
+      players.current = {};
+    };
+  }, []);
 
   return useCallback(async (sound: TimerSound, volume: number) => {
     if (sound === 'none') return;
-    const player = sound === 'bell' ? bell : sound === 'rest' ? rest : countdown;
+    if (initializationError.current) throw initializationError.current.cause;
+    const player = players.current[sound];
+    if (!player) throw new Error('Audio player is not initialized.');
     player.volume = volume;
     await player.seekTo(0);
     player.play();
-  }, [bell, rest, countdown]);
+  }, []);
 }
