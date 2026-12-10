@@ -20,6 +20,7 @@ const handlers = () => ({
   onDelete: jest.fn(),
   onAttendance: jest.fn(),
   onUndo: jest.fn(),
+  onMarkPaid: jest.fn(),
 });
 
 describe('PtSessionCard', () => {

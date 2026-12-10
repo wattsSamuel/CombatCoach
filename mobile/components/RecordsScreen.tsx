@@ -33,6 +33,7 @@ import MediaAttachments from "./MediaAttachments";
 import { parseAttachments } from "../utils/attachments";
 import { deleteAttachmentFiles } from "../utils/attachmentFiles";
 import { classPay } from "../utils/classPay";
+import { markPtPaid } from "../utils/sessionActions";
 import { getCombos } from "../repositories/comboRepository";
 import { refreshDailySummaries } from "../utils/dailySummary";
 import {
@@ -1389,6 +1390,10 @@ export default function RecordsScreen({
                   client={row.fields.name ?? ""}
                   bookings={bookingRows}
                   error={bookingError}
+                  onMarkPaid={async (id) => {
+                    const updated = await markPtPaid(id);
+                    setBookingRows(current => current?.map(booking => booking.id === id ? updated : booking));
+                  }}
                 />
               </>
             )}

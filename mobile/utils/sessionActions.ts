@@ -1,8 +1,17 @@
-import { Entry, Fields, remove, save } from "../repositories/records";
+import { Entry, Fields, list, remove, save } from "../repositories/records";
 import { cancelBookingReminder, scheduleOneHourReminder } from "./bookingReminders";
 
 type Session = Pick<Entry, "id" | "fields">;
 export type PtAttendance = "Attended" | "No-show";
+
+export async function markPtPaid(id: string): Promise<Entry> {
+  const booking = (await list("bookings")).find((entry) => entry.id === id);
+  if (!booking) throw new Error("The PT booking could not be found.");
+  if (booking.fields.paymentStatus === "Paid") return booking;
+  const updated = { ...booking, fields: { ...booking.fields, paymentStatus: "Paid" } };
+  await save("bookings", updated.fields, id);
+  return updated;
+}
 
 export async function markPtAttendance(entry: Session, attendance: PtAttendance) {
   const fields: Fields = { ...entry.fields, status: "Completed", attendance };

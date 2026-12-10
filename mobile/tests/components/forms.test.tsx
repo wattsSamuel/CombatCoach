@@ -8,9 +8,11 @@ import JournalScreen from '../../app/journal';
 import PackagesScreen from '../../app/packages';
 import ClassesScreen from '../../app/classes';
 import BookingsScreen from '../../app/bookings';
+import StudentsScreen from '../../app/students';
 import { list, save, saveMany } from '../../repositories/records';
 import { getCombos } from '../../repositories/comboRepository';
 import { toDateKey } from '../../utils/dates';
+import { scheduleOneHourReminder } from '../../utils/bookingReminders';
 
 const mockNavigate = jest.fn();
 
@@ -165,6 +167,109 @@ describe('Training journal form', () => {
       expect.objectContaining({ name: 'Pad session', date: toDateKey(new Date()) }),
       undefined
     );
+  });
+
+  it('marks a past completed PT session paid without changing its other details', async () => {
+    const now = new Date();
+    const date = toDateKey(new Date(now.getFullYear(), now.getMonth() - 1, 15));
+    let booking = {
+      id: 'past-pt',
+      createdAt: '',
+      fields: {
+        client: 'Former student', date, time: '09:00', duration: '60', rate: '35',
+        status: 'Completed', attendance: 'Attended', paymentStatus: 'Unpaid',
+        notes: 'Keep this note', notificationId: 'old-reminder',
+      },
+    };
+    jest.mocked(list).mockImplementation(async (kind) => {
+      if (kind === 'bookings') return [booking];
+      if (kind === 'classes') return [
+        { id: 'overlap', createdAt: '', fields: { name: 'Class', date, startTime: '09:00', endTime: '10:00' } },
+      ];
+      return [];
+    });
+
+    jest.mocked(save).mockClear().mockRejectedValueOnce(new Error('database unavailable')).mockImplementation(async (_kind, fields) => {
+      booking = { ...booking, fields: { ...booking.fields, ...fields } };
+      return booking.id;
+    });
+    jest.mocked(scheduleOneHourReminder).mockClear();
+
+    try {
+      await render(<BookingsScreen />);
+      await waitFor(() => expect(list).toHaveBeenCalledWith('bookings'));
+      await fireEvent.press(screen.getByLabelText('Previous month'));
+      await fireEvent.press(await screen.findByLabelText(`${date}, 1 PT session, 1 class`));
+      await fireEvent.press(await screen.findByText('Edit'));
+      expect(screen.getByLabelText('Payment status: Unpaid')).toBeTruthy();
+
+      await fireEvent.press(screen.getByText('Mark paid'));
+      expect(await screen.findByText(/database unavailable/)).toBeTruthy();
+      expect(screen.getByText('Payment: Unpaid')).toBeTruthy();
+
+      await fireEvent.press(screen.getByText('Mark paid'));
+      await waitFor(() => expect(screen.getByText('Payment: Paid')).toBeTruthy());
+      expect(screen.getByLabelText('Payment status: Paid')).toBeTruthy();
+      expect(screen.queryByText('Mark paid')).toBeNull();
+      expect(save).toHaveBeenLastCalledWith('bookings', {
+        client: 'Former student', date, time: '09:00', duration: '60', rate: '35',
+        status: 'Completed', attendance: 'Attended', paymentStatus: 'Paid',
+        notes: 'Keep this note', notificationId: 'old-reminder',
+      }, 'past-pt');
+      expect(scheduleOneHourReminder).not.toHaveBeenCalled();
+    } finally {
+      jest.mocked(list).mockResolvedValue([]);
+      jest.mocked(save).mockReset().mockResolvedValue('id');
+    }
+  });
+
+  it('marks a PT session paid from student history and updates the earnings report', async () => {
+    const student = { id: 'student-1', createdAt: '', fields: { name: 'Alex' } };
+    const booking = {
+      id: 'past-pt',
+      createdAt: '',
+      fields: {
+        client: 'Alex', clientId: 'student-1', date: '2025-01-15', time: '09:00',
+        duration: '60', rate: '35', status: 'Completed', attendance: 'Attended',
+        paymentStatus: 'Unpaid', notes: 'Keep this note',
+      },
+    };
+    const alreadyPaid = {
+      id: 'paid-pt',
+      createdAt: '',
+      fields: {
+        client: 'Alex', date: '2025-01-10', time: '10:00', duration: '60',
+        rate: '15', paymentStatus: 'Paid',
+      },
+    };
+    jest.mocked(list).mockImplementation(async (kind) =>
+      kind === 'students' ? [student] : kind === 'bookings' ? [booking, alreadyPaid] : []
+    );
+    jest.mocked(save).mockClear()
+      .mockRejectedValueOnce(new Error('database unavailable'))
+      .mockResolvedValueOnce('past-pt');
+    jest.mocked(scheduleOneHourReminder).mockClear();
+
+    try {
+      await render(<StudentsScreen />);
+      const markPaid = await screen.findByRole('button', { name: 'Mark PT session paid: Alex, 2025-01-15 09:00' });
+      expect(screen.getByText(/2025-01-10 · 10:00 · 60 min · Past · Payment: Paid/)).toBeTruthy();
+      expect(screen.getAllByText('£35.00')).toHaveLength(2);
+      await fireEvent.press(markPaid);
+      expect(await screen.findByText(/Could not update payment:.*database unavailable/)).toBeTruthy();
+      expect(screen.getByText(/2025-01-15 · 09:00 · 60 min · Past · Payment: Unpaid/)).toBeTruthy();
+
+      await fireEvent.press(markPaid);
+      expect(await screen.findByText(/2025-01-15 · 09:00 · 60 min · Past · Payment: Paid/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Mark PT session paid: Alex, 2025-01-15 09:00' })).toBeNull();
+      expect(screen.getByText('£50.00')).toBeTruthy();
+      expect(screen.getAllByText('£0.00').length).toBeGreaterThan(0);
+      expect(save).toHaveBeenLastCalledWith('bookings', { ...booking.fields, paymentStatus: 'Paid' }, 'past-pt');
+      expect(scheduleOneHourReminder).not.toHaveBeenCalled();
+    } finally {
+      jest.mocked(list).mockResolvedValue([]);
+      jest.mocked(save).mockReset().mockResolvedValue('id');
+    }
   });
 
   describe('student and coach selection', () => {

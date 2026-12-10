@@ -20,7 +20,7 @@ import {
   startTimestamp,
   toDateKey as dateKey,
 } from '../utils/dates';
-import { markPtAttendance, undoPtCompletion } from '../utils/sessionActions';
+import { markPtAttendance, markPtPaid, undoPtCompletion } from '../utils/sessionActions';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { buildIcs, ptReminderMessage, scheduleEvents } from '../utils/ics';
@@ -496,6 +496,12 @@ export default function Bookings() {
           onDelete={() => confirmDelete(item.booking)}
           onAttendance={attendance => runSessionAction(() => markPtAttendance(item.booking, attendance))}
           onUndo={() => runSessionAction(() => undoPtCompletion(item.booking))}
+          onMarkPaid={() => runSessionAction(async () => {
+            const updated = await markPtPaid(item.booking.id);
+            if (editing === updated.id) {
+              setFields(previous => ({ ...previous, paymentStatus: 'Paid' }));
+            }
+          })}
           onMessage={() => void messageClient(item.booking)}
         />
       ) : (
