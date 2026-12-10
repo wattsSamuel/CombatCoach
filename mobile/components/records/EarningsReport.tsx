@@ -6,6 +6,8 @@ import { Label, Card } from "../CoachUI";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { classPay } from "../../utils/classPay";
 import { isValidDateKey } from "../../utils/dates";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
 
 export function EarningsReport({
   students,
@@ -27,6 +29,7 @@ export function EarningsReport({
   const { colors } = useAppTheme();
   const currencyCode = getCurrencyCode(currency);
   const [filter, setFilter] = useState<"all" | "outstanding" | "month">("all");
+  const [period, setPeriod] = useState<"all" | "30" | "90">("all");
   const [busyId, setBusyId] = useState("");
   const monthKey = new Date().toISOString().slice(0, 7);
 
@@ -154,12 +157,48 @@ export function EarningsReport({
   const earnings = calculateEarnings();
   const visibleBreakdown = useMemo(
     () => earnings.breakdown.filter((item) => {
+      if (period !== "all" && item.date) {
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - Number(period));
+        if (new Date(`${item.date.slice(0, 10)}T12:00:00`) < cutoff) return false;
+      }
       if (filter === "outstanding") return item.status !== "Paid";
       if (filter === "month") return item.date?.startsWith(monthKey);
       return true;
     }),
-    [earnings.breakdown, filter, monthKey]
+    [earnings.breakdown, filter, monthKey, period]
   );
+  const filteredPaid = visibleBreakdown
+    .filter(item => item.status === "Paid")
+    .reduce((sum, item) => sum + (item.amount ?? 0), 0);
+  const filteredOutstanding = visibleBreakdown
+    .filter(item => item.status !== "Paid")
+    .reduce((sum, item) => sum + (item.amount ?? 0), 0);
+  const upcomingProjected = bookings
+    .filter(row => {
+      const date = row.fields.date ?? "";
+      return date > new Date().toISOString().slice(0, 10) &&
+        row.fields.paymentStatus !== "Paid";
+    })
+    .reduce((sum, row) => sum + (parsePaymentAmount(row.fields.rate) ?? 0), 0);
+  const exportCsv = async () => {
+    const quote = (value: string | number | undefined) =>
+      `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const csv = [
+      "Name,Type,Date,Amount,Currency,Status",
+      ...visibleBreakdown.map(item => [
+        quote(item.name),
+        quote(item.type),
+        quote(item.date),
+        quote(item.amount?.toFixed(2)),
+        quote(currencyCode),
+        quote(item.status),
+      ].join(",")),
+    ].join("\n");
+    const uri = `${FileSystem.cacheDirectory}combat-coach-earnings.csv`;
+    await FileSystem.writeAsStringAsync(uri, csv);
+    await Sharing.shareAsync(uri, { mimeType: "text/csv", UTI: "public.comma-separated-values-text" });
+  };
   const markPaid = async (item: (typeof earnings.breakdown)[number]) => {
     if (!onMarkPaid || item.type === "student") return;
     setBusyId(item.id);
@@ -195,10 +234,10 @@ export function EarningsReport({
               Total Earnings
             </Text>
             <Text style={[styles.summaryValue, { color: colors.success }]}>
-              {formatCurrency(earnings.totalEarnings, currencyCode)}
+              {formatCurrency(filteredPaid, currencyCode)}
             </Text>
             <Text style={[styles.summaryCount, { color: colors.secondaryText }]}>
-              {earnings.paidCount} paid
+              {visibleBreakdown.filter(item => item.status === "Paid").length} paid
             </Text>
           </View>
 
@@ -207,13 +246,21 @@ export function EarningsReport({
               Outstanding
             </Text>
             <Text style={[styles.summaryValue, { color: colors.warning }]}>
-              {formatCurrency(earnings.totalUnpaid, currencyCode)}
+              {formatCurrency(filteredOutstanding, currencyCode)}
             </Text>
             <Text style={[styles.summaryCount, { color: colors.secondaryText }]}>
-              {earnings.unpaidCount} unpaid
+              {visibleBreakdown.filter(item => item.status !== "Paid").length} unpaid
             </Text>
           </View>
         </View>
+      </Card>
+      <Card>
+        <Text style={[styles.summaryLabel, { color: colors.secondaryText }]}>
+          Projected from upcoming PT sessions
+        </Text>
+        <Text style={[styles.summaryValue, { color: colors.accentText }]}>
+          {formatCurrency(upcomingProjected, currencyCode)}
+        </Text>
       </Card>
 
       {earnings.classMonths.length > 0 && (
@@ -272,6 +319,32 @@ export function EarningsReport({
                 {value === "all" ? "All" : value === "month" ? "This month" : "Outstanding"}
               </Text>
             ))}
+          </View>
+          <View style={styles.filterRow}>
+            {(["all", "30", "90"] as const).map(value => (
+              <Text
+                key={value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: period === value }}
+                onPress={() => setPeriod(value)}
+                style={[
+                  styles.filter,
+                  {
+                    color: period === value ? "#FFFFFF" : colors.text,
+                    backgroundColor: period === value ? colors.primary : colors.secondaryButton,
+                  },
+                ]}
+              >
+                {value === "all" ? "All time" : `Last ${value} days`}
+              </Text>
+            ))}
+            <Text
+              accessibilityRole="button"
+              onPress={() => void exportCsv()}
+              style={[styles.filter, { color: colors.text, backgroundColor: colors.secondaryButton }]}
+            >
+              Export CSV
+            </Text>
           </View>
           <ScrollView
             accessibilityLabel="Payment breakdown"

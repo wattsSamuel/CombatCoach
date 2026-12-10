@@ -1,4 +1,5 @@
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -11,7 +12,7 @@ import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCallback, useMemo, useState } from "react";
-import { Entry, Fields, completeClass, list, save } from "../repositories/records";
+import { Entry, Fields, completeClass, list, remove, save } from "../repositories/records";
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
 import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary";
@@ -171,6 +172,7 @@ function ScheduleCard({
   onToggleStudent,
   onComplete,
   onUndo,
+  onDelete,
 }: {
   item: ScheduleItem;
   today: string;
@@ -182,6 +184,7 @@ function ScheduleCard({
   onToggleStudent: (studentId: string) => void;
   onComplete: (attendance?: string) => void;
   onUndo: () => void;
+  onDelete: () => void;
 }) {
   const isClass = item.type === "Class";
   const timeLabel = item.time
@@ -325,6 +328,14 @@ function ScheduleCard({
           colors={colors}
           onPress={openEditor}
         />
+        {isClass && (
+          <ActionChip
+            icon="trash-outline"
+            label="Delete class"
+            colors={colors}
+            onPress={onDelete}
+          />
+        )}
         <ActionChip
           icon="stopwatch-outline"
           label="Timer"
@@ -699,6 +710,23 @@ export default function HomeScreen() {
         onToggleStudent={(studentId) => void toggleStudent(item, studentId)}
         onComplete={(attendance) => void completeItem(item, attendance)}
         onUndo={() => void undoItem(item)}
+        onDelete={() => {
+          Alert.alert(
+            "Delete class?",
+            `Remove ${item.title} from the schedule?`,
+            [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Delete",
+                style: "destructive",
+                onPress: () => void runAction(item.id, async () => {
+                  await remove("classes", item.entry.id);
+                  await cancelBookingReminder(item.entry.fields.classNotificationId);
+                }),
+              },
+            ]
+          );
+        }}
       />
     ));
 

@@ -42,6 +42,17 @@ import {
   weeklyDates,
 } from "../utils/bookingSchedule";
 
+const calendarColors = [
+  "#3B82F6",
+  "#22C55E",
+  "#EAB308",
+  "#F97316",
+  "#EF4444",
+  "#A855F7",
+  "#EC4899",
+  "#14B8A6",
+];
+
 function monthStart(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
@@ -536,6 +547,13 @@ export default function RecordsScreen({
     }
     const savedFields = { ...fields };
     let classEntries: { id: string; fields: Fields }[] | undefined;
+
+    if (kind === "students" && !editing && !savedFields.calendarColor) {
+      const used = new Set(rows.map(row => row.fields.calendarColor).filter(Boolean));
+      savedFields.calendarColor =
+        calendarColors.find(color => !used.has(color)) ??
+        calendarColors[rows.length % calendarColors.length];
+    }
 
     if (kind === "classes") {
       if (!editing) {

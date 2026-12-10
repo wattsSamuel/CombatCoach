@@ -98,6 +98,12 @@ export function PtSessionCard({
     <SwipeableCard onEdit={onEdit} onDelete={onDelete}>
     <Card>
       <Label>PT SESSION · {fields.time} · {fields.client}</Label>
+      {fields.calendarColor && (
+        <View style={styles.clientColourRow}>
+          <View style={[styles.clientColour, { backgroundColor: fields.calendarColor }]} />
+          <Label>Client colour</Label>
+        </View>
+      )}
       <Label>{fields.duration} minutes</Label>
       {fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.rate ? <Label>Rate: £{Number(fields.rate).toFixed(2)}</Label> : null}
@@ -127,9 +133,30 @@ export function PtSessionCard({
   );
 }
 
-export function ClassScheduleCard({ classEntry }: { classEntry: Entry }) {
+export function ClassScheduleCard({
+  classEntry,
+  today,
+  busy = false,
+  onEdit,
+  onDuplicate,
+  onDelete,
+  onComplete,
+  onUndo,
+}: {
+  classEntry: Entry;
+  today?: string;
+  busy?: boolean;
+  onEdit?: () => void;
+  onDuplicate?: () => void;
+  onDelete?: () => void;
+  onComplete?: () => void;
+  onUndo?: () => void;
+}) {
   const { fields } = classEntry;
+  const completed = fields.status === 'Completed';
+  const edit = onEdit ?? (() => router.push({ pathname: '/classes', params: { id: classEntry.id } }));
   return (
+    <SwipeableCard onEdit={edit} onDelete={onDelete ?? (() => undefined)}>
     <Card>
       <Label>CLASS · {fields.name}</Label>
       <Label>
@@ -139,12 +166,17 @@ export function ClassScheduleCard({ classEntry }: { classEntry: Entry }) {
       {fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.duration ? <Label>{fields.duration} minutes</Label> : null}
       <Label>Status: {fields.status || 'Planned'}</Label>
-      <Button
-        title="Edit class"
-        secondary
-        onPress={() => router.push({ pathname: '/classes', params: { id: classEntry.id } })}
-      />
+      <View style={s.row}>
+        {!completed && onComplete && (fields.date ?? '') <= (today ?? '') && (
+          <Button title="Complete class" disabled={busy} onPress={onComplete} />
+        )}
+        {completed && onUndo && <Button title="Undo complete" secondary disabled={busy} onPress={onUndo} />}
+        <Button title="Edit class" secondary disabled={busy} onPress={edit} />
+        {onDuplicate && <Button title="Duplicate class" secondary disabled={busy} onPress={onDuplicate} />}
+        {onDelete && <Button title="Delete class" secondary disabled={busy} onPress={onDelete} />}
+      </View>
     </Card>
+    </SwipeableCard>
   );
 }
 
@@ -164,4 +196,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   swipeText: { fontSize: 14, fontWeight: '800' },
+  clientColourRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  clientColour: { width: 14, height: 14, borderRadius: 7 },
 });
