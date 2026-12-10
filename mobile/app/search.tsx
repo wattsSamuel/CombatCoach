@@ -3,8 +3,7 @@ import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 
-import { isCoachOnlyRoute, ToolRoute } from "../constants/tools";
-import { useCoachView } from "../contexts/CoachViewContext";
+import { ToolRoute } from "../constants/tools";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { getCombos } from "../repositories/comboRepository";
 import { Entry, Kind, list } from "../repositories/records";
@@ -41,7 +40,6 @@ const sources: {
 
 export default function SearchScreen() {
   const { colors } = useAppTheme();
-  const { coachViewMode } = useCoachView();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Result[]>([]);
   const [error, setError] = useState("");
@@ -90,8 +88,8 @@ export default function SearchScreen() {
 
   const term = query.trim().toLowerCase();
   const matches = useMemo(
-    () => (term ? results.filter((item) => (coachViewMode || !isCoachOnlyRoute(item.route)) && item.haystack.includes(term)).slice(0, 60) : []),
-    [results, term, coachViewMode]
+    () => (term ? results.filter((item) => item.haystack.includes(term)).slice(0, 60) : []),
+    [results, term]
   );
   const groups = Array.from(new Set(matches.map((item) => item.group)));
 

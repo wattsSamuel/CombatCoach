@@ -10,13 +10,13 @@ import {
 
 import { useAppTheme } from "../contexts/ThemeContext";
 
-export function Page({ children, scrollRef }: { children: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>> }) {
+export function Page({ children, scrollRef, fullScreen = false }: { children: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>>; fullScreen?: boolean }) {
   const { colors } = useAppTheme();
   return (
     <ScrollView
       ref={scrollRef}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[s.page, { backgroundColor: colors.background }]}
+      contentContainerStyle={[s.page, { backgroundColor: colors.background }, fullScreen && { padding: 0, gap: 0 }]}
     >
       {children}
     </ScrollView>
@@ -107,12 +107,14 @@ export function Field({
   onChange,
   multiline = false,
   numeric = false,
+  decimal = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   multiline?: boolean;
   numeric?: boolean;
+  decimal?: boolean;
 }) {
   const { colors } = useAppTheme();
   return (
@@ -124,7 +126,7 @@ export function Field({
         value={value}
         onChangeText={onChange}
         multiline={multiline}
-        keyboardType={numeric ? "number-pad" : "default"}
+        keyboardType={decimal ? "decimal-pad" : numeric ? "number-pad" : "default"}
         style={[
           s.input,
           {

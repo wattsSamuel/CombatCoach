@@ -1,0 +1,149 @@
+import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Vibration } from 'react-native';
+import * as Haptics from 'expo-haptics';
+
+import { createSchedule, locate, Phase, shouldPlayCountdownCue } from '../utils/timer';
+import { startLockScreenTimer, stopLockScreenTimer } from '../utils/lockScreenTimer';
+import { countdownSound, phaseSound, readTimerSoundSettings, TimerSound, TimerSoundSettings } from '../utils/timerSounds';
+import { useTimerAudio } from '../hooks/use-timer-audio';
+
+function useTimerState() {
+  const [rounds, setRounds] = useState('5');
+  const [work, setWork] = useState('3');
+  const [rest, setRest] = useState('1');
+  const [sound, setSound] = useState(true);
+  const [soundSettings, setSoundSettings] = useState<TimerSoundSettings>(() => readTimerSoundSettings({}));
+  const [vibrate, setVibrate] = useState(true);
+  const [schedule, setSchedule] = useState<Phase[]>([]);
+  const [elapsed, setElapsed] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [logged, setLogged] = useState(false);
+  const [error, setError] = useState('');
+  const startAt = useRef(0);
+  const base = useRef(0);
+  const last = useRef(-1);
+  const lastCountdownCue = useRef('');
+  const active = useRef(false);
+  const notificationQueue = useRef<Promise<void>>(Promise.resolve());
+  const playSound = useTimerAudio();
+  const position = locate(schedule, elapsed);
+  const done = schedule.length > 0 && !position.phase;
+
+  useEffect(() => {
+    let current = true;
+    const timerStartedAt = startAt.current;
+    const timerElapsed = base.current;
+    notificationQueue.current = notificationQueue.current
+      .then(async () => {
+        if (running && current) {
+          await startLockScreenTimer(schedule, timerStartedAt, timerElapsed);
+          if (!current) await stopLockScreenTimer();
+        } else {
+          await stopLockScreenTimer();
+        }
+      })
+      .catch((cause) => {
+        if (current) setError(`Lock-screen timer unavailable: ${String(cause)}`);
+      });
+    return () => { current = false; };
+  }, [running, schedule]);
+
+  useEffect(() => {
+    if (!running) return;
+    const tick = () => {
+      const next = base.current + Math.max(0, Date.now() - startAt.current);
+      setElapsed(next);
+      if (!locate(schedule, next).phase) setRunning(false);
+    };
+    tick();
+    const interval = setInterval(tick, 100);
+    return () => clearInterval(interval);
+  }, [running, schedule]);
+
+  const playAudioAlert = useCallback((cue: TimerSound) => {
+    if (!sound) return;
+    void playSound(cue, soundSettings.volume).catch(() => {
+      setError('Audio alert unavailable.');
+    });
+  }, [playSound, sound, soundSettings.volume]);
+
+  useEffect(() => {
+    if (!schedule.length || position.index === last.current) return;
+    last.current = position.index;
+    playAudioAlert(phaseSound(soundSettings, position.phase));
+    if (vibrate) {
+      Vibration.vibrate(350);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => undefined);
+    }
+  }, [position.index, position.phase, schedule.length, playAudioAlert, soundSettings, vibrate]);
+
+  useEffect(() => {
+    if (!schedule.length || !position.phase || !shouldPlayCountdownCue(position.phase, position.seconds)) return;
+    const cueKey = `${position.index}:${position.seconds}`;
+    if (lastCountdownCue.current === cueKey) return;
+    lastCountdownCue.current = cueKey;
+    playAudioAlert(countdownSound(soundSettings, position.phase));
+  }, [position.index, position.phase, position.seconds, schedule.length, playAudioAlert, soundSettings]);
+
+  const start = () => {
+    if (active.current) return;
+    try {
+      const next = createSchedule(rounds, work, rest);
+      active.current = true;
+      setSchedule(next);
+      setElapsed(0);
+      base.current = 0;
+      startAt.current = Date.now();
+      last.current = -1;
+      lastCountdownCue.current = '';
+      setLogged(false);
+      setError('');
+      setRunning(true);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const pause = () => {
+    base.current += Math.max(0, Date.now() - startAt.current);
+    setElapsed(base.current);
+    setRunning(false);
+  };
+
+  const resume = () => {
+    startAt.current = Date.now();
+    setRunning(true);
+  };
+
+  const reset = () => {
+    active.current = false;
+    setRunning(false);
+    setSchedule([]);
+    setElapsed(0);
+    base.current = 0;
+    last.current = -1;
+    lastCountdownCue.current = '';
+    setLogged(false);
+    setError('');
+  };
+
+  return {
+    rounds, setRounds, work, setWork, rest, setRest, sound, setSound, soundSettings, setSoundSettings, vibrate, setVibrate,
+    schedule, elapsed, running, position, done, logged, setLogged, error, setError,
+    start, pause, resume, reset,
+  };
+}
+
+type TimerState = ReturnType<typeof useTimerState>;
+const TimerContext = createContext<TimerState | null>(null);
+
+export function TimerProvider({ children }: { children: ReactNode }) {
+  const timer = useTimerState();
+  return <TimerContext.Provider value={timer}>{children}</TimerContext.Provider>;
+}
+
+export function useTimer() {
+  const timer = useContext(TimerContext);
+  if (!timer) throw new Error('useTimer must be used within TimerProvider.');
+  return timer;
+}

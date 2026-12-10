@@ -77,20 +77,6 @@ describe("Coach View Filtering Logic", () => {
       expect(filtered[0].id).toBe("b1");
     });
 
-    it("should show all today's bookings in all-data view", () => {
-      const bookings = [
-        createBooking("b1", today, "09:00", coachName),
-        createBooking("b2", today, "10:00", "Jane Doe"),
-        createBooking("b3", nextDay, "09:00", coachName),
-      ];
-
-      const filtered = bookings.filter((booking) => {
-        return booking.fields.date === today;
-      });
-
-      expect(filtered).toHaveLength(2);
-    });
-
     it("should handle case-insensitive coach name matching", () => {
       const bookings = [
         createBooking("b1", today, "09:00", "john smith"),
@@ -108,7 +94,7 @@ describe("Coach View Filtering Logic", () => {
       expect(filtered).toHaveLength(3);
     });
 
-    it("should exclude bookings with no coach when in coach view", () => {
+    it("should include unassigned bookings in coach view", () => {
       const bookings = [
         createBooking("b1", today, "09:00", coachName),
         createBooking("b2", today, "10:00", undefined),
@@ -122,8 +108,7 @@ describe("Coach View Filtering Logic", () => {
         return true;
       });
 
-      expect(filtered).toHaveLength(1);
-      expect(filtered[0].id).toBe("b1");
+      expect(filtered.map((booking) => booking.id)).toEqual(["b1", "b2", "b3"]);
     });
 
     it("should exclude completed bookings in next booking search", () => {
@@ -229,47 +214,6 @@ describe("Coach View Filtering Logic", () => {
     });
   });
 
-  describe("View Mode Toggle", () => {
-    it("should show all items in all-data view regardless of coach", () => {
-      const coachViewMode = false;
-      const bookings = [
-        createBooking("b1", today, "09:00", coachName),
-        createBooking("b2", today, "10:00", "Jane Doe"),
-        createBooking("b3", today, "11:00", "Bob Johnson"),
-      ];
-
-      const filtered = bookings.filter((booking) => {
-        if (booking.fields.date !== today) return false;
-        if (coachViewMode && coachName && booking.fields.coach) {
-          return booking.fields.coach.toLowerCase() === coachName.toLowerCase();
-        }
-        return true;
-      });
-
-      expect(filtered).toHaveLength(3);
-    });
-
-    it("should show only coach items in coach view", () => {
-      const coachViewMode = true;
-      const bookings = [
-        createBooking("b1", today, "09:00", coachName),
-        createBooking("b2", today, "10:00", "Jane Doe"),
-        createBooking("b3", today, "11:00", "Bob Johnson"),
-      ];
-
-      const filtered = bookings.filter((booking) => {
-        if (booking.fields.date !== today) return false;
-        if (coachViewMode && coachName && booking.fields.coach) {
-          return booking.fields.coach.toLowerCase() === coachName.toLowerCase();
-        }
-        return true;
-      });
-
-      expect(filtered).toHaveLength(1);
-      expect(filtered[0].id).toBe("b1");
-    });
-  });
-
   describe("Edge Cases", () => {
     it("should handle empty coach name string", () => {
       const emptyCoachName = "";
@@ -302,7 +246,7 @@ describe("Coach View Filtering Logic", () => {
         return true;
       });
 
-      expect(filtered).toHaveLength(1);
+      expect(filtered).toHaveLength(2);
     });
 
     it("should handle whitespace in coach names", () => {

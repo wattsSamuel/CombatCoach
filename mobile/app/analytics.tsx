@@ -4,7 +4,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 
 import { useAppTheme } from "../contexts/ThemeContext";
-import { useCoachView } from "../contexts/CoachViewContext";
 import { Entry, list } from "../repositories/records";
 import {
   addDays,
@@ -33,7 +32,6 @@ function daysAgo(today: string, days: number) {
 
 export default function AnalyticsScreen() {
   const { colors } = useAppTheme();
-  const { coachViewMode } = useCoachView();
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
 
@@ -104,7 +102,7 @@ export default function AnalyticsScreen() {
   }));
   const followUps = coachAttention(data.classes, data.bookings, data.students, today, {
     purchases: data.purchases,
-    gradings: coachViewMode ? data.gradings : [],
+    gradings: data.gradings,
   });
   const income = monthlyIncome(data.purchases, today, 6);
   const maxIncome = Math.max(1, ...income.map((month) => month.total));

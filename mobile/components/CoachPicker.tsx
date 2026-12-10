@@ -34,7 +34,7 @@ export default function CoachPicker({
         onChange={onChange}
       />
       {names.length === 0 && !error && (
-        <Text style={{ color: colors.secondaryText }}>Add coaches in Coach View to select one.</Text>
+        <Text style={{ color: colors.secondaryText }}>Add coaches to select one.</Text>
       )}
       {error !== "" && (
         <Text accessibilityRole="alert" style={{ color: colors.accentText }}>

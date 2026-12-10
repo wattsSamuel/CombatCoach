@@ -2,6 +2,10 @@ import { toDateKey as formatDateKey } from "./dates";
 
 export type Row = { id: string; fields: Record<string, string | undefined> };
 
+export function belongsToCoach(assignedCoach: string | undefined, coachName: string) {
+  return !coachName || !assignedCoach || assignedCoach.toLowerCase() === coachName.toLowerCase();
+}
+
 export function parseIds(value: string | undefined): string[] {
   if (!value) return [];
   try {
