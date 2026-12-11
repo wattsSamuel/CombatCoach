@@ -3,7 +3,7 @@ import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
-import { Button, Card, Field, Label, Page, Title } from '../components/CoachUI';
+import { Button, Card, FormSection, Field, Label, Page, Title } from '../components/CoachUI';
 import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar';
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, DatePicker, OptionPicker } from '../components/TimePickers';
@@ -33,6 +33,13 @@ import {
   weeklyDates,
 } from '../utils/bookingSchedule';
 import { classPay } from '../utils/classPay';
+import {
+  applyTemplate,
+  deleteTemplate,
+  getTemplates,
+  ReusableTemplate,
+  saveTemplate,
+} from '../repositories/templateRepository';
 
 function startsWithinOneHour(booking: { date: string; time: string }) {
   const startsAt = startTimestamp(booking.date, booking.time);
@@ -86,6 +93,8 @@ export default function Bookings() {
   const [recentlyDeletedKind, setRecentlyDeletedKind] = useState<'bookings' | 'classes'>('bookings');
   const [showCalendar, setShowCalendar] = useState(true);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [bookingTemplates, setBookingTemplates] = useState<ReusableTemplate[]>([]);
+  const [selectedTemplate, setSelectedTemplate] = useState('');
   const [clientColourFilter, setClientColourFilter] = useState('all');
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
@@ -138,6 +147,11 @@ export default function Bookings() {
       setClassError(String(e));
     } finally {
       setClassesLoaded(true);
+    }
+    try {
+      setBookingTemplates(await getTemplates('bookings'));
+    } catch (e) {
+      setError(String(e));
     }
   }, []);
 
@@ -956,10 +970,85 @@ export default function Bookings() {
       ))}
 
       <View onLayout={event => { formOffset.current = event.nativeEvent.layout.y; }}>
-      <Card>
-        <Label>{bookingType === 'Class' ? 'Book a class' : editing ? 'Edit PT booking' : 'Book a PT session'}</Label>
+      <Card flat>
+        <FormSection
+          title="Booking templates"
+          collapsedSummary={`${bookingTemplates.length} saved`}
+          defaultOpen={false}
+        >
+          <OptionPicker
+            label="Load a booking template"
+            title="Select a booking template"
+            placeholder="Choose a saved template"
+            value={selectedTemplate}
+            options={[
+              { label: "Choose a saved template", value: "" },
+              ...bookingTemplates.map(template => ({
+                label: template.fields.templateName,
+                value: template.id,
+              })),
+            ]}
+            onChange={templateId => {
+              setSelectedTemplate(templateId);
+              const template = bookingTemplates.find(item => item.id === templateId);
+              if (!template) return;
+              const next = applyTemplate(template);
+              setBookingType(next.templateBookingType === 'Class' ? 'Class' : 'PT');
+              delete next.templateBookingType;
+              setFields(current => ({ ...current, ...next }));
+              setEditing(undefined);
+              setStatusMessage(`Loaded "${template.fields.templateName}" template.`);
+            }}
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Button
+              title="Save current as template"
+              secondary
+              compact
+              onPress={() => {
+                const templateName =
+                  (bookingType === 'Class' ? fields.name : fields.client)?.trim() ||
+                  `${bookingType} booking`;
+                void (async () => {
+                  try {
+                    const existing = bookingTemplates.find(
+                      template => template.fields.templateName.toLowerCase() === templateName.toLowerCase()
+                    );
+                    const id = await saveTemplate(
+                      'bookings',
+                      templateName,
+                      { ...fields, templateBookingType: bookingType },
+                      existing?.id
+                    );
+                    setSelectedTemplate(id);
+                    setBookingTemplates(await getTemplates('bookings'));
+                    setStatusMessage(`${existing ? 'Updated' : 'Saved'} "${templateName}" template.`);
+                  } catch (cause) {
+                    setError(String(cause));
+                  }
+                })();
+              }}
+            />
+            <Button
+              title="Delete selected"
+              secondary
+              compact
+              disabled={!selectedTemplate}
+              onPress={() => {
+                void deleteTemplate(selectedTemplate)
+                  .then(async () => {
+                    setSelectedTemplate('');
+                    setBookingTemplates(await getTemplates('bookings'));
+                    setStatusMessage('Template deleted.');
+                  })
+                  .catch(cause => setError(String(cause)));
+              }}
+            />
+          </View>
+        </FormSection>
         {bookingType === 'Class' ? (
           <>
+            <FormSection title={editing ? 'Edit class' : 'Class details'}>
             <Field
               label="Class name"
               value={fields.name ?? ''}
@@ -995,13 +1084,8 @@ export default function Bookings() {
               value={fields.notes ?? ''}
               onChange={notes => setFields(current => ({ ...current, notes }))}
             />
-            <Button
-              title={advancedOpen ? 'Hide pay and repeat options' : 'Show pay and repeat options'}
-              secondary
-              onPress={() => setAdvancedOpen(current => !current)}
-            />
-            {advancedOpen && (
-              <>
+            </FormSection>
+            <FormSection key={`class-advanced-${editing ?? 'new'}`} title="Pay, repeat & reminders" collapsedSummary="Optional" defaultOpen={advancedOpen}>
                 <ClassPayFields
                   fields={fields}
                   currency={currency}
@@ -1021,11 +1105,11 @@ export default function Bookings() {
                     classReminderEnabled: current.classReminderEnabled === 'true' ? 'false' : 'true',
                   }))}
                 />
-              </>
-            )}
+            </FormSection>
           </>
         ) : (
           <>
+        <FormSection title={editing ? 'Edit booking' : 'Session details'}>
         {clients.length > 0 && (
           <OptionPicker
             label="Choose a current student (optional)"
@@ -1093,13 +1177,8 @@ export default function Bookings() {
           value={fields.duration ?? ''}
           onChange={value => setFields(current => ({ ...current, duration: value }))}
         />
-        <Button
-          title={advancedOpen ? 'Hide payment, notes and repeat' : 'Show payment, notes and repeat'}
-          secondary
-          onPress={() => setAdvancedOpen(current => !current)}
-        />
-        {advancedOpen && (
-          <>
+        </FormSection>
+        <FormSection key={`booking-advanced-${editing ?? 'new'}`} title="Payment, notes & repeat" collapsedSummary="Optional" defaultOpen={advancedOpen}>
             <Field
               label="Session rate (£)"
               decimal
@@ -1136,8 +1215,7 @@ export default function Bookings() {
             {editing && fields.seriesId && (
               <Label>This updates only this occurrence in the weekly series.</Label>
             )}
-          </>
-        )}
+        </FormSection>
         {error !== '' && (
           <Text accessibilityRole="alert" style={{ color: colors.accentText }}>{error}</Text>
         )}
@@ -1153,7 +1231,7 @@ export default function Bookings() {
           <Text accessibilityLiveRegion="polite" style={{ color: colors.success }}>{statusMessage}</Text>
         )}
         {editing && (
-          <Button title="Cancel" secondary disabled={busy} onPress={resetForm} />
+          <Button title="Cancel" secondary compact disabled={busy} onPress={resetForm} />
         )}
       </Card>
       </View>

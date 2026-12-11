@@ -1,8 +1,20 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, Text, TouchableOpacity, View, StyleSheet } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 
-import { Button, Card, Field, Label, Page, Title, s } from "./CoachUI";
+import {
+  Button,
+  Card,
+  ChoiceChip,
+  Field,
+  FormSection,
+  FormSummary,
+  Label,
+  Page,
+  Title,
+  s,
+} from "./CoachUI";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { ClockTimePicker, DatePicker, OptionPicker } from "./TimePickers";
 import * as Crypto from "expo-crypto";
@@ -35,6 +47,13 @@ import { classPay } from "../utils/classPay";
 import { markPtPaid, setPtRate } from "../utils/sessionActions";
 import { getCombos } from "../repositories/comboRepository";
 import { refreshDailySummaries } from "../utils/dailySummary";
+import {
+  applyTemplate,
+  deleteTemplate,
+  getTemplates,
+  ReusableTemplate,
+  saveTemplate,
+} from "../repositories/templateRepository";
 import {
   ClassScheduleRecord,
   findClassBookingConflict,
@@ -160,7 +179,8 @@ export default function RecordsScreen({
   const [classTemplates, setClassTemplates] = useState<Entry[]>([]);
   const [classTemplatesError, setClassTemplatesError] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [reusableTemplates, setReusableTemplates] = useState<ReusableTemplate[]>([]);
+  const [selectedReusableTemplate, setSelectedReusableTemplate] = useState("");
   const [planLibrary, setPlanLibrary] = useState<
     { value: string; label: string; line: string }[]
   >([]);
@@ -271,6 +291,15 @@ export default function RecordsScreen({
         setClassStudentsError("");
         setClassTemplates([]);
         setClassTemplatesError("");
+      }
+
+      if (kind !== "classes") {
+        try {
+          setReusableTemplates(await getTemplates(kind));
+        } catch (cause) {
+          setReusableTemplates([]);
+          setError(String(cause));
+        }
       }
 
       if (kind === "students") {
@@ -506,6 +535,40 @@ export default function RecordsScreen({
         },
       ]
     );
+  };
+
+  const loadReusableTemplate = (templateId: string) => {
+    setSelectedReusableTemplate(templateId);
+    const template = reusableTemplates.find(row => row.id === templateId);
+    if (!template) return;
+    try {
+      setFields(current => ({
+        ...current,
+        ...applyTemplate(template),
+      }));
+      setEditing(undefined);
+      setStatusMessage(`Loaded "${template.fields.templateName}" template.`);
+      setError("");
+    } catch (cause) {
+      setError(String(cause));
+    }
+  };
+
+  const saveCurrentAsTemplate = () => {
+    const templateName =
+      fields.name?.trim() ||
+      fields.client?.trim() ||
+      fields.student?.trim() ||
+      `${title} template`;
+    void perform(async () => {
+      const existing = reusableTemplates.find(
+        row => row.fields.templateName.toLowerCase() === templateName.toLowerCase()
+      );
+      const id = await saveTemplate(kind, templateName, fields, existing?.id);
+      setSelectedReusableTemplate(id);
+      setReusableTemplates(await getTemplates(kind));
+      return `${existing ? "Updated" : "Saved"} "${templateName}" as a template.`;
+    });
   };
 
   const perform = async (
@@ -890,7 +953,6 @@ export default function RecordsScreen({
           : row.fields;
     setFields(editFields);
     setEditing(row.id);
-    if (kind === "classes") setAdvancedOpen(true);
     setError("");
     setStatusMessage("");
     setRepeatWeekly(false);
@@ -983,7 +1045,6 @@ export default function RecordsScreen({
       },
     ]);
   };
-
   const undoDelete = async () => {
     if (!recentlyDeleted) return;
     setBusy(true);
@@ -1084,6 +1145,7 @@ export default function RecordsScreen({
     return (
       <Field
         label={label}
+        required={field.required}
         multiline={field.multiline}
         numeric={field.numeric}
         value={value}
@@ -1163,10 +1225,9 @@ export default function RecordsScreen({
       )}
 
       <View onLayout={(event) => { formOffset.current = event.nativeEvent.layout.y; }}>
-      <Card>
-        <Label>{editing ? "Edit record" : "New record"}</Label>
+      <Card flat>
         {kind === "classes" && (
-          <View style={{ gap: 8 }}>
+          <FormSection title="Template" collapsedSummary={selectedTemplateId ? "Saved class plan selected" : "Optional"} defaultOpen={false}>
             <OptionPicker
               label="Reuse a saved class plan"
               title="Select a class plan"
@@ -1184,61 +1245,105 @@ export default function RecordsScreen({
               <Button
                 title="Save as new template"
                 secondary
+                compact
                 disabled={busy}
                 onPress={saveClassTemplate}
               />
               <Button
                 title="Update selected template"
                 secondary
+                compact
                 disabled={busy || !selectedTemplateId}
                 onPress={() => saveClassTemplate(true)}
               />
               <Button
                 title="Delete selected template"
                 secondary
+                compact
                 disabled={busy || !selectedTemplateId}
                 onPress={confirmDeleteTemplate}
               />
             </View>
             <Label>The template name uses the class name.</Label>
-          </View>
+          </FormSection>
         )}
-        {kind === "classes" && (
-          <Button
-            title={advancedOpen ? "Hide class details" : "Show class details"}
-            secondary
-            onPress={() => setAdvancedOpen(current => !current)}
-          />
-        )}
-        {specs.filter(field =>
-          kind !== "classes" ||
-          advancedOpen ||
-          ["name", "date", "startTime", "endTime", "drills"].includes(field.key)
-        ).map((field) => (
-          <View key={field.key}>
-            {renderField(field)}
-            {kind === "classes" && field.key === "drills" && (
-              <OptionPicker
-                label="Add a saved drill or combination"
-                title="Add to drills and combinations"
-                placeholder={
-                  planLibrary.length > 0 ? "Choose from your library" : "No saved drills or combos yet"
-                }
-                value=""
-                options={planLibrary.map(({ value, label }) => ({
-                  label,
-                  value,
-                  ...(value.startsWith("combo:") ? { badge: "COMBO" } : {}),
-                }))}
-                onChange={addToPlan}
+        {kind !== "classes" && (
+          <FormSection
+            title="Templates"
+            collapsedSummary={
+              reusableTemplates.length > 0
+                ? `${reusableTemplates.length} saved`
+                : "Reuse this form later"
+            }
+            defaultOpen={false}
+          >
+            <OptionPicker
+              label="Load a template"
+              title={`Select a ${title.toLowerCase()} template`}
+              placeholder="Choose a saved template"
+              value={selectedReusableTemplate}
+              options={[
+                { label: "Choose a saved template", value: "" },
+                ...reusableTemplates.map(template => ({
+                  label: template.fields.templateName,
+                  value: template.id,
+                })),
+              ]}
+              onChange={loadReusableTemplate}
+            />
+            <View style={s.row}>
+              <Button title="Save current as template" secondary compact onPress={saveCurrentAsTemplate} />
+              <Button
+                title="Delete selected"
+                secondary
+                compact
+                disabled={!selectedReusableTemplate}
+                onPress={() => void perform(async () => {
+                  await deleteTemplate(selectedReusableTemplate);
+                  setSelectedReusableTemplate("");
+                  setReusableTemplates(await getTemplates(kind));
+                  return "Template deleted.";
+                })}
               />
-            )}
-          </View>
-        ))}
+            </View>
+          </FormSection>
+        )}
+        <FormSection title={editing ? "Edit details" : "Basic details"} description="Complete the essentials first.">
+          {specs.filter(field =>
+            kind !== "classes" ||
+            ["name", "date", "startTime", "endTime", "drills"].includes(field.key)
+          ).map((field) => (
+            <View key={field.key}>
+              {renderField(field)}
+              {kind === "classes" && field.key === "drills" && (
+                <OptionPicker
+                  label="Add a saved drill or combination"
+                  title="Add to drills and combinations"
+                  placeholder={
+                    planLibrary.length > 0 ? "Choose from your library" : "No saved drills or combos yet"
+                  }
+                  value=""
+                  options={planLibrary.map(({ value, label }) => ({
+                    label,
+                    value,
+                    ...(value.startsWith("combo:") ? { badge: "COMBO" } : {}),
+                  }))}
+                  onChange={addToPlan}
+                />
+              )}
+            </View>
+          ))}
+        </FormSection>
         {kind === "classes" && (
-          <ClassPayFields fields={fields} currency={currency} setField={setField} />
+          <FormSection key={`details-${editing ?? 'new'}`} title="Additional class details" collapsedSummary={`${specs.filter(field => !["name", "date", "startTime", "endTime", "drills"].includes(field.key)).length} optional fields`} defaultOpen={editing !== undefined}>
+            {specs.filter(field =>
+              !["name", "date", "startTime", "endTime", "drills"].includes(field.key)
+            ).map((field) => <View key={field.key}>{renderField(field)}</View>)}
+          </FormSection>
         )}
         {kind === "classes" && (
+        <FormSection key={`people-${editing ?? 'new'}`} title="People & delivery" collapsedSummary={`${rosterState.ids.length} on roster`} defaultOpen={editing !== undefined}>
+          <ClassPayFields fields={fields} currency={currency} setField={setField} />
           <View style={{ gap: 8 }}>
             <View style={{ gap: 4 }}>
               <Label>
@@ -1262,12 +1367,10 @@ export default function RecordsScreen({
                     const studentName = student.fields.name?.trim() || "Unnamed student";
                     const selected = rosterState.ids.includes(student.id);
                     return (
-                      <Button
+                      <ChoiceChip
                         key={student.id}
                         title={studentName}
-                        secondary={!selected}
-                        accessibilityLabel={`${selected ? "Remove" : "Add"} ${studentName} ${selected ? "from" : "to"} class roster`}
-                        accessibilityState={{ selected }}
+                        selected={selected}
                         onPress={() => toggleRosterStudent(student.id)}
                       />
                     );
@@ -1315,6 +1418,7 @@ export default function RecordsScreen({
                 <Button
                   title={`Repeat weekly: ${repeatWeekly ? "On" : "Off"}`}
                   secondary={!repeatWeekly}
+                  compact
                   accessibilityHint="Create a weekly series of classes."
                   onPress={() => setRepeatWeekly((current) => !current)}
                 />
@@ -1338,6 +1442,7 @@ export default function RecordsScreen({
                   : "Class reminder: Off"
               }
               secondary={fields.classReminderEnabled !== "true"}
+              compact
               onPress={() =>
                 setFields((current) => ({
                   ...current,
@@ -1359,9 +1464,14 @@ export default function RecordsScreen({
             )}
             <Label>Local reminders require notification permission.</Label>
           </View>
+        </FormSection>
         )}
+        <FormSummary>
+          {specs.filter(field => field.required && fields[field.key]?.trim()).length} of{' '}
+          {specs.filter(field => field.required).length} required fields complete
+        </FormSummary>
         {editing && (
-          <Button title="Cancel" secondary onPress={reset} />
+          <Button title="Cancel" secondary compact onPress={reset} />
         )}
       </Card>
       </View>
@@ -1555,20 +1665,6 @@ export default function RecordsScreen({
                 disabled={busy}
                 onPress={() => edit(row)}
               />
-              <Button
-                title="Delete"
-                secondary
-                disabled={busy}
-                onPress={() => confirmDelete(row)}
-              />
-              {kind === "classes" && (
-                <Button
-                  title="Duplicate"
-                  secondary
-                  disabled={busy}
-                  onPress={() => duplicateClass(row)}
-                />
-              )}
               {kind === "classes" && row.fields.status !== "Completed" && (
                 <Button
                   title="Complete class"
@@ -1576,6 +1672,27 @@ export default function RecordsScreen({
                   onPress={() => complete(row)}
                 />
               )}
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`More actions for ${row.fields.name ?? "record"}`}
+                disabled={busy}
+                onPress={() =>
+                  Alert.alert(
+                    row.fields.name ?? "Record actions",
+                    undefined,
+                    [
+                      ...(kind === "classes"
+                        ? [{ text: "Duplicate", onPress: () => duplicateClass(row) }]
+                        : []),
+                      { text: "Delete", style: "destructive", onPress: () => confirmDelete(row) },
+                      { text: "Cancel", style: "cancel" },
+                    ]
+                  )
+                }
+                style={[styles.overflowAction, { backgroundColor: colors.secondaryButton }]}
+              >
+                <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
+              </TouchableOpacity>
             </View>
           </Card>
         );
@@ -1611,5 +1728,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "bold",
     letterSpacing: 1.4,
+  },
+  overflowAction: {
+    width: 48,
+    minHeight: 48,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

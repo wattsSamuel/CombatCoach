@@ -101,18 +101,26 @@ function SummaryCard({
   value,
   label,
   colors,
+  onPress,
+  grid = false,
 }: {
   icon: IconName;
   value: number | string;
   label: string;
   colors: Palette;
+  onPress?: () => void;
+  grid?: boolean;
 }) {
+  const Container = onPress ? TouchableOpacity : View;
   return (
-    <View
+    <Container
       accessible
       accessibilityLabel={`${label}: ${value}`}
+      accessibilityRole={onPress ? "button" : undefined}
+      onPress={onPress}
       style={[
         styles.summaryCard,
+        grid && styles.summaryGridCard,
         { backgroundColor: colors.card, borderColor: colors.border },
       ]}
     >
@@ -121,7 +129,7 @@ function SummaryCard({
       <Text style={[styles.summaryLabel, { color: colors.secondaryText }]} numberOfLines={2}>
         {label}
       </Text>
-    </View>
+    </Container>
   );
 }
 
@@ -397,6 +405,8 @@ export default function HomeScreen() {
   const [students, setStudents] = useState<Entry[]>([]);
   const [purchases, setPurchases] = useState<Entry[]>([]);
   const [gradings, setGradings] = useState<Entry[]>([]);
+  const [plans, setPlans] = useState<Entry[]>([]);
+  const [templateCount, setTemplateCount] = useState(0);
   const [hasPlans, setHasPlans] = useState(false);
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [coachName, setCoachName] = useState("");
@@ -444,12 +454,21 @@ export default function HomeScreen() {
       list("students")
         .then((rows) => isActive() && setStudents(rows))
         .catch(() => undefined),
-      Promise.all([list("packages"), list("gradings"), list("class-templates")])
-        .then(([packages, gradingRows, templates]) => {
+      Promise.all([
+        list("packages"),
+        list("gradings"),
+        list("class-templates"),
+        list("plans"),
+        list("reusable-templates"),
+        list("timer-presets"),
+      ])
+        .then(([packages, gradingRows, templates, planRows, reusable, timerPresets]) => {
           if (!isActive()) return;
           setPurchases(packages);
           setGradings(gradingRows);
-          setHasPlans(templates.length > 0);
+          setHasPlans(templates.length > 0 || planRows.length > 0);
+          setPlans(planRows);
+          setTemplateCount(templates.length + reusable.length + timerPresets.length);
         })
         .catch(() => undefined),
       Promise.all([list("history"), list("drills"), list("padwork")])
@@ -612,6 +631,39 @@ export default function HomeScreen() {
       ? tomorrowItems
       : weekItems;
   const todayPtCount = todayItems.filter((item) => item.type === "PT").length;
+  const activePlans = plans.filter(plan =>
+    (plan.fields.status ?? "Active") === "Active"
+  );
+  const averagePlanProgress = activePlans.length === 0
+    ? 0
+    : Math.round(activePlans.reduce((sum, plan) => {
+        const steps = Math.max(1, plan.fields.steps?.split("\n").filter(Boolean).length ?? 0);
+        const completed = Math.max(0, Number(plan.fields.doneSteps) || 0);
+        return sum + Math.min(100, (completed / steps) * 100);
+      }, 0) / activePlans.length);
+  const unpaidBookings = (bookings ?? []).filter(booking =>
+    booking.fields.paymentStatus !== "Paid" &&
+    Boolean(booking.fields.rate) &&
+    Number(booking.fields.rate) > 0
+  );
+  const unpaidClasses = (classes ?? []).filter(classEntry =>
+    classEntry.fields.status === "Completed" &&
+    classEntry.fields.coachPaymentStatus !== "Paid" &&
+    Boolean(classEntry.fields.coachPayRate)
+  );
+  const pendingPayments = unpaidBookings.length + unpaidClasses.length;
+  const last30Days = toDateKey(currentTime - 30 * 24 * 60 * 60 * 1000);
+  const attendanceSessions = [
+    ...(bookings ?? []).filter(booking => booking.fields.status === "Completed" && booking.fields.date >= last30Days),
+    ...(classes ?? []).filter(classEntry => classEntry.fields.status === "Completed" && classEntry.fields.date >= last30Days),
+  ];
+  const attendedSessions = attendanceSessions.filter(item =>
+    item.fields.attendance === "Attended" ||
+    readIds(item.fields.attendedStudentIds).length > 0
+  ).length;
+  const attendanceRate = attendanceSessions.length === 0
+    ? "—"
+    : `${Math.round(attendedSessions / attendanceSessions.length * 100)}%`;
   const scheduleLoading =
     (bookings === undefined && !bookingError) ||
     (classes === undefined && !classError);
@@ -795,18 +847,56 @@ export default function HomeScreen() {
             value={todayItems.length}
             label="Sessions today"
             colors={colors}
+            onPress={() => router.push("/bookings")}
           />
           <SummaryCard
             icon="people-outline"
             value={students.filter((student) => student.fields.status !== "Inactive").length}
             label="Active students"
             colors={colors}
+            onPress={() => router.push("/students")}
           />
           <SummaryCard
             icon="person-outline"
             value={todayPtCount}
             label="PT bookings today"
             colors={colors}
+            onPress={() => router.push("/bookings")}
+          />
+        </View>
+
+        <View style={styles.insightRow}>
+          <SummaryCard
+            icon="wallet-outline"
+            value={pendingPayments}
+            label="Pending payments"
+            colors={colors}
+            grid
+            onPress={() => router.push("/students")}
+          />
+          <SummaryCard
+            icon="trending-up-outline"
+            value={attendanceRate}
+            label="30-day attendance"
+            colors={colors}
+            grid
+            onPress={() => router.push("/history")}
+          />
+          <SummaryCard
+            icon="map-outline"
+            value={activePlans.length ? `${averagePlanProgress}%` : activePlans.length}
+            label={activePlans.length ? `${activePlans.length} active plans` : "Active plans"}
+            colors={colors}
+            grid
+            onPress={() => router.push("/plans")}
+          />
+          <SummaryCard
+            icon="copy-outline"
+            value={templateCount}
+            label="Reusable templates"
+            colors={colors}
+            grid
+            onPress={() => router.push("/classes")}
           />
         </View>
 
@@ -1103,6 +1193,7 @@ const styles = StyleSheet.create({
   },
   tagline: { fontSize: 14, marginTop: 6, marginBottom: 20 },
   summaryRow: { flexDirection: "row", gap: 10, marginBottom: 28 },
+  insightRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: -18, marginBottom: 28 },
   summaryCard: {
     flex: 1,
     borderRadius: 16,
@@ -1116,6 +1207,7 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
   },
   summaryValue: { fontSize: 26, fontWeight: "900" },
+  summaryGridCard: { flexBasis: "47%", flexGrow: 1 },
   summaryLabel: { fontSize: 12, lineHeight: 16 },
   sectionHeader: {
     flexDirection: "row",

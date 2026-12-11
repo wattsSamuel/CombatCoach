@@ -155,6 +155,19 @@ export function parseBackup(contents: string): ParsedBackup {
         }
         createSchedule(fields.rounds ?? '', fields.work ?? '', fields.rest ?? '');
       }
+      if (kind === 'reusable-templates') {
+        if (!fields.templateName?.trim() || !fields.targetKind || !fields.payload) {
+          throw new Error(`Reusable template ${index + 1} is missing required data.`);
+        }
+        try {
+          const payload: unknown = JSON.parse(fields.payload);
+          if (!isObject(payload) || !Object.values(payload).every(value => typeof value === 'string')) {
+            throw new Error();
+          }
+        } catch {
+          throw new Error(`Reusable template ${index + 1} has invalid field data.`);
+        }
+      }
 
       records.push({
         kind,

@@ -23,7 +23,10 @@ import { useAppTheme } from '../contexts/ThemeContext';
 import {
     Button,
     Card,
+    ChoiceChip,
     Field,
+    FormSection,
+    FormSummary,
     Label,
     Page,
     Title,
@@ -466,73 +469,35 @@ export default function ComboBuilder() {
                                         </Text>
                                         <TouchableOpacity
                                             accessibilityRole="button"
-                                            accessibilityLabel={`Duplicate step ${index + 1}: ${technique}`}
-                                            onPress={() => duplicateStep(index)}
-                                            style={styles.stepAction}
-                                        >
-                                            <Ionicons
-                                                name="copy-outline"
-                                                size={19}
-                                                color={colors.text}
-                                            />
-                                        </TouchableOpacity>
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`Move step ${index + 1} up`}
-                                            accessibilityState={{ disabled: index === 0 }}
-                                            disabled={index === 0}
-                                            onPress={() => moveStep(index, -1)}
-                                            style={[
-                                                styles.stepAction,
-                                                { backgroundColor: colors.secondaryButton },
-                                                index === 0 && styles.disabledAction,
-                                            ]}
-                                        >
-                                            <Text style={{ color: colors.text }}>↑</Text>
-                                        </TouchableOpacity>
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`Move step ${index + 1} down`}
-                                            accessibilityState={{ disabled: index === combo.length - 1 }}
-                                            disabled={index === combo.length - 1}
-                                            onPress={() => moveStep(index, 1)}
-                                            style={[
-                                                styles.stepAction,
-                                                { backgroundColor: colors.secondaryButton },
-                                                index === combo.length - 1 && styles.disabledAction,
-                                            ]}
-                                        >
-                                            <Text style={{ color: colors.text }}>↓</Text>
-                                        </TouchableOpacity>
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`Remove step ${index + 1}: ${technique}`}
-                                            onPress={() =>
-                                                setCombo((current) =>
-                                                    current.filter((_, step) => step !== index)
-                                                )
-                                            }
-                                            style={[
-                                                styles.removeAction,
-                                                { backgroundColor: colors.secondaryButton },
-                                            ]}
-                                        >
-                                            <Ionicons
-                                                name="trash-outline"
-                                                size={20}
-                                                color={colors.text}
-                                            />
-                                        </TouchableOpacity>
-                                        <TouchableOpacity
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`Select step ${index + 1} to reorder`}
+                                            accessibilityLabel={`Actions for step ${index + 1}: ${technique}`}
                                             accessibilityState={{ selected: draggedStep === index }}
-                                            onLongPress={() => {
-                                                setDraggedStep(index);
-                                                Vibration.vibrate(30);
-                                            }}
+                                            onLongPress={() => setDraggedStep(index)}
                                             onPress={() => {
-                                                if (draggedStep !== undefined) dropStep(index);
+                                                if (draggedStep !== undefined) {
+                                                    dropStep(index);
+                                                    return;
+                                                }
+                                                Alert.alert(
+                                                    technique,
+                                                    `Step ${index + 1}`,
+                                                    [
+                                                        ...(index > 0
+                                                            ? [{ text: 'Move up', onPress: () => moveStep(index, -1) }]
+                                                            : []),
+                                                        ...(index < combo.length - 1
+                                                            ? [{ text: 'Move down', onPress: () => moveStep(index, 1) }]
+                                                            : []),
+                                                        { text: 'Duplicate', onPress: () => duplicateStep(index) },
+                                                        {
+                                                            text: 'Remove',
+                                                            style: 'destructive',
+                                                            onPress: () => setCombo((current) =>
+                                                                current.filter((_, step) => step !== index)
+                                                            ),
+                                                        },
+                                                        { text: 'Cancel', style: 'cancel' },
+                                                    ]
+                                                );
                                             }}
                                             style={[
                                                 styles.stepAction,
@@ -541,7 +506,7 @@ export default function ComboBuilder() {
                                             ]}
                                         >
                                             <Ionicons
-                                                name="reorder-three-outline"
+                                                name="ellipsis-horizontal"
                                                 size={22}
                                                 color={colors.text}
                                             />
@@ -554,12 +519,13 @@ export default function ComboBuilder() {
 
                         <View style={s.row}>
                             <Button
-                                title="Undo last step"
+                                title="Undo last"
+                                compact
                                 secondary
                                 disabled={combo.length === 0}
                                 onPress={() => setCombo((current) => current.slice(0, -1))}
                             />
-                            <Button title="Clear draft" secondary onPress={clear} />
+                            <Button title="Clear" secondary compact onPress={clear} />
                         </View>
 
                         <TouchableOpacity
@@ -586,10 +552,10 @@ export default function ComboBuilder() {
                                     <Label>Difficulty</Label>
                                     <View style={s.row}>
                                         {difficulties.map((item) => (
-                                            <Button
+                                            <ChoiceChip
                                                 key={item.value}
                                                 title={item.label}
-                                                secondary={difficulty !== item.value}
+                                                selected={difficulty === item.value}
                                                 onPress={() =>
                                                     setDifficulty(
                                                         difficulty === item.value ? '' : item.value
@@ -615,7 +581,7 @@ export default function ComboBuilder() {
                                 submit();
                             }}
                         />
-                        <Label>Your draft saves automatically on this device.</Label>
+                        <FormSummary>Draft saved automatically on this device.</FormSummary>
                     </Card>
 
                     {error !== '' && (
@@ -624,18 +590,18 @@ export default function ComboBuilder() {
                         </Text>
                     )}
 
-                    <Card>
-                        <Button title="Generate random combo" secondary onPress={generateRandomCombo} />
-                        <Label>Quick add</Label>
+                    <Card flat>
+                        <FormSection title="Quick add" description="Build faster from saved favorites and recent techniques.">
+                        <Button title="Generate random combo" secondary compact onPress={generateRandomCombo} />
                         {favoriteTechniques.length > 0 && (
                             <View>
                                 <Label>Favorite techniques</Label>
                                 <View style={s.row}>
                                     {favoriteTechniques.map((technique) => (
-                                        <Button
+                                        <ChoiceChip
                                             key={technique}
                                             title={technique}
-                                            secondary
+                                            selected={false}
                                             onPress={() => addTechnique(technique)}
                                         />
                                     ))}
@@ -647,10 +613,10 @@ export default function ComboBuilder() {
                                 <Label>Recently used</Label>
                                 <View style={s.row}>
                                     {recentQuickAdd.map((technique) => (
-                                        <Button
+                                        <ChoiceChip
                                             key={technique}
                                             title={technique}
-                                            secondary
+                                            selected={false}
                                             onPress={() => addTechnique(technique)}
                                         />
                                     ))}
@@ -663,10 +629,11 @@ export default function ComboBuilder() {
                                 techniques will also appear here.
                             </Label>
                         )}
+                        </FormSection>
                     </Card>
 
-                    <Card>
-                        <Label>Technique library</Label>
+                    <Card flat>
+                        <FormSection title="Technique library" description="Filter, favorite, and add techniques to the current sequence.">
                         {combo.length > 0 && (
                             <View
                                 style={[
@@ -701,11 +668,10 @@ export default function ComboBuilder() {
                             <Label>Discipline</Label>
                             <View style={s.row}>
                                 {combatStyles.map((item) => (
-                                    <Button
+                                    <ChoiceChip
                                         key={item}
                                         title={item}
-                                        secondary={style !== item}
-                                        accessibilityState={{ selected: style === item }}
+                                        selected={style === item}
                                         onPress={() => {
                                             setStyle(item);
                                             setSelectedCategory('All');
@@ -721,11 +687,10 @@ export default function ComboBuilder() {
                         />
                         <View style={s.row}>
                             {['All', ...Object.keys(techniques)].map((category) => (
-                                <Button
+                                <ChoiceChip
                                     key={category}
                                     title={category}
-                                    secondary={selectedCategory !== category}
-                                    accessibilityState={{ selected: selectedCategory === category }}
+                                    selected={selectedCategory === category}
                                     onPress={() => setSelectedCategory(category)}
                                 />
                             ))}
@@ -800,18 +765,8 @@ export default function ComboBuilder() {
                                 </View>
                             ))
                         )}
+                        </FormSection>
                     </Card>
-
-                    {combo.length > 0 && (
-                        <Button
-                            title={editing ? 'Update combo now' : 'Save combo now'}
-                            disabled={busy}
-                            onPress={() => {
-                                setSaveDetailsOpen(true);
-                                submit();
-                            }}
-                        />
-                    )}
 
                         </>
                     ) : (
