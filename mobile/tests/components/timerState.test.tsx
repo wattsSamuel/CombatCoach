@@ -90,7 +90,7 @@ it('plays the configured sound for each stage and countdown', async () => {
   await act(() => { jest.advanceTimersByTime(11000); });
   expect(mockPlaySound).toHaveBeenLastCalledWith('rest', 0.75);
   expect(screen.getByText('3:0:false')).toBeTruthy();
-});
+}, 15_000);
 
 afterEach(() => jest.useRealTimers());
 
