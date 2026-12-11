@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { getDatabase } from '../database/database';
-export type Kind = 'students' | 'coaches' | 'classes' | 'class-templates' | 'journal' | 'history' | 'settings' | 'bookings' | 'timer-presets' | 'timer-session' | 'drills' | 'progress' | 'padwork' | 'packages' | 'gradings' | 'plans' | 'error-log';
+export type Kind = 'students' | 'coaches' | 'classes' | 'class-templates' | 'journal' | 'history' | 'settings' | 'bookings' | 'timer-presets' | 'timer-session' | 'reusable-templates' | 'drills' | 'progress' | 'padwork' | 'packages' | 'gradings' | 'plans' | 'error-log';
 export type Fields = Record<string, string>;
 export type Entry = { id: string; createdAt: string; fields: Fields };
 export async function list(kind: Kind): Promise<Entry[]> {
