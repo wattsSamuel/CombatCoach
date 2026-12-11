@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Vibration } from 'react-native';
+import { AppState, Platform, Vibration } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 import { createSchedule, locate, Phase, shouldPlayCountdownCue } from '../utils/timer';
@@ -36,7 +36,13 @@ function useTimerState() {
     notificationQueue.current = notificationQueue.current
       .then(async () => {
         if (running && current) {
-          await startLockScreenTimer(schedule, timerStartedAt, timerElapsed);
+          await startLockScreenTimer(
+            schedule,
+            timerStartedAt,
+            timerElapsed,
+            soundSettings,
+            sound
+          );
           if (!current) await stopLockScreenTimer();
         } else {
           await stopLockScreenTimer();
@@ -46,7 +52,7 @@ function useTimerState() {
         if (current) setError(`Lock-screen timer unavailable: ${String(cause)}`);
       });
     return () => { current = false; };
-  }, [running, schedule]);
+  }, [running, schedule, sound, soundSettings]);
 
   useEffect(() => {
     if (!running) return;
@@ -55,9 +61,15 @@ function useTimerState() {
       setElapsed(next);
       if (!locate(schedule, next).phase) setRunning(false);
     };
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') tick();
+    });
     tick();
     const interval = setInterval(tick, 100);
-    return () => clearInterval(interval);
+    return () => {
+      subscription.remove();
+      clearInterval(interval);
+    };
   }, [running, schedule]);
 
   const playAudioAlert = useCallback((cue: TimerSound) => {
@@ -70,7 +82,7 @@ function useTimerState() {
   useEffect(() => {
     if (!schedule.length || position.index === last.current) return;
     last.current = position.index;
-    playAudioAlert(phaseSound(soundSettings, position.phase));
+    if (Platform.OS !== 'android') playAudioAlert(phaseSound(soundSettings, position.phase));
     if (vibrate) {
       Vibration.vibrate(350);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => undefined);
@@ -79,6 +91,7 @@ function useTimerState() {
 
   useEffect(() => {
     if (!schedule.length || !position.phase || !shouldPlayCountdownCue(position.phase, position.seconds)) return;
+    if (Platform.OS === 'android') return;
     const cueKey = `${position.index}:${position.seconds}`;
     if (lastCountdownCue.current === cueKey) return;
     lastCountdownCue.current = cueKey;
