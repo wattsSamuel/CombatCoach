@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
@@ -62,10 +62,7 @@ class RoundTimerService : Service() {
     }
     toneGenerator?.release()
     toneGenerator = ToneGenerator(
-      AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build(),
+      AudioManager.STREAM_MUSIC,
       ((soundSettings.optDouble("volume", 1.0) * 100).toInt()).coerceIn(0, 100)
     )
     updateNotification()
