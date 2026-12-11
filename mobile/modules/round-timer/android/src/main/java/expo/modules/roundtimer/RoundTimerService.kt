@@ -45,53 +45,61 @@ class RoundTimerService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent == null) {
+    try {
+      if (intent == null) {
+        stopSelf()
+        return START_NOT_STICKY
+      }
+      when (intent.action) {
+        ACTION_PAUSE -> {
+          setRunning(false)
+          return START_STICKY
+        }
+        ACTION_RESUME -> {
+          setRunning(true)
+          return START_STICKY
+        }
+      }
+
+      schedule = JSONArray(requireNotNull(intent.getStringExtra("schedule")))
+      soundSettings = JSONObject(intent.getStringExtra("soundSettings") ?: "{}")
+      soundEnabled = intent.getBooleanExtra("soundEnabled", true)
+      running = intent.getBooleanExtra("running", true)
+      startedAt = intent.getLongExtra("startedAt", 0)
+      elapsed = intent.getLongExtra("elapsed", 0)
+      if (flags and START_FLAG_REDELIVERY != 0 && preferences(this).getBoolean(KEY_ACTIVE, false)) {
+        val saved = preferences(this)
+        running = saved.getBoolean(KEY_RUNNING, running)
+        startedAt = saved.getLong(KEY_STARTED_AT, startedAt)
+        elapsed = saved.getLong(KEY_ELAPSED, elapsed)
+      }
+      lastPhaseIndex = -1
+      lastCountdownCue = ""
+      completionPlayed = false
+      persistState(true)
+
+      val manager = getSystemService(NotificationManager::class.java)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        manager.createNotificationChannel(
+          NotificationChannel(CHANNEL_ID, "Active timer", NotificationManager.IMPORTANCE_LOW)
+        )
+      }
+      startForeground(NOTIFICATION_ID, notification("Starting timer", null))
+      ensureWakeLock()
+      if (running) {
+        updateNotification()
+      } else {
+        getSystemService(NotificationManager::class.java)
+          .notify(NOTIFICATION_ID, notification("Timer paused", null))
+      }
+      return START_REDELIVER_INTENT
+    } catch (cause: Exception) {
+      Log.e(TAG, "Round timer service could not start", cause)
+      persistState(false)
+      stopForeground(STOP_FOREGROUND_REMOVE)
       stopSelf()
       return START_NOT_STICKY
     }
-    when (intent.action) {
-      ACTION_PAUSE -> {
-        setRunning(false)
-        return START_STICKY
-      }
-      ACTION_RESUME -> {
-        setRunning(true)
-        return START_STICKY
-      }
-    }
-
-    schedule = JSONArray(requireNotNull(intent.getStringExtra("schedule")))
-    soundSettings = JSONObject(intent.getStringExtra("soundSettings") ?: "{}")
-    soundEnabled = intent.getBooleanExtra("soundEnabled", true)
-    running = intent.getBooleanExtra("running", true)
-    startedAt = intent.getLongExtra("startedAt", 0)
-    elapsed = intent.getLongExtra("elapsed", 0)
-    if (flags and START_FLAG_REDELIVERY != 0 && preferences(this).getBoolean(KEY_ACTIVE, false)) {
-      val saved = preferences(this)
-      running = saved.getBoolean(KEY_RUNNING, running)
-      startedAt = saved.getLong(KEY_STARTED_AT, startedAt)
-      elapsed = saved.getLong(KEY_ELAPSED, elapsed)
-    }
-    lastPhaseIndex = -1
-    lastCountdownCue = ""
-    completionPlayed = false
-    persistState(true)
-
-    val manager = getSystemService(NotificationManager::class.java)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      manager.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "Active timer", NotificationManager.IMPORTANCE_LOW)
-      )
-    }
-    startForeground(NOTIFICATION_ID, notification("Starting timer", null))
-    ensureWakeLock()
-    if (running) {
-      updateNotification()
-    } else {
-      getSystemService(NotificationManager::class.java)
-        .notify(NOTIFICATION_ID, notification("Timer paused", null))
-    }
-    return START_REDELIVER_INTENT
   }
 
   private fun currentElapsed(): Long =
