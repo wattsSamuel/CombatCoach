@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { TimerSound } from '../utils/timerSounds';
 
 export function useTimerAudio() {
@@ -8,6 +8,13 @@ export function useTimerAudio() {
 
   useEffect(() => {
     try {
+      void setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        interruptionMode: 'duckOthers',
+      }).catch((error) => {
+        initializationError.current = { cause: error };
+      });
       players.current.bell = createAudioPlayer(require('../assets/audio/bell.wav'));
       players.current.rest = createAudioPlayer(require('../assets/audio/rest.wav'));
       players.current.countdown = createAudioPlayer(require('../assets/audio/countdown.wav'));

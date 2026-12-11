@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, StatusBar, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Linking, StatusBar, Text, View, useWindowDimensions } from 'react-native';
 import { router, Stack, useFocusEffect, usePathname } from 'expo-router';
 
 import {
@@ -471,7 +471,16 @@ export default function Timer() {
       {/* Error messages */}
 
       {error !== '' && (
-        <Label>{error}</Label>
+        <View style={{ gap: 8 }}>
+          <Label>{error}</Label>
+          {error.includes('Timer notifications are disabled') && (
+            <Button
+              title="Open notification settings"
+              secondary
+              onPress={() => void Linking.openSettings()}
+            />
+          )}
+        </View>
       )}
 
       {/* Instructions */}

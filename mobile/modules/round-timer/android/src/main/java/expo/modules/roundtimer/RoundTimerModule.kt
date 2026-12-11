@@ -14,7 +14,8 @@ class RoundTimerModule : Module() {
       startedAt: Double,
       elapsed: Double,
       soundSettings: String,
-      soundEnabled: Boolean
+      soundEnabled: Boolean,
+      running: Boolean
       ->
       val context = requireNotNull(appContext.reactContext)
       val intent = Intent(context, RoundTimerService::class.java)
@@ -23,12 +24,19 @@ class RoundTimerModule : Module() {
         .putExtra("elapsed", elapsed.toLong())
         .putExtra("soundSettings", soundSettings)
         .putExtra("soundEnabled", soundEnabled)
+        .putExtra("running", running)
       ContextCompat.startForegroundService(context, intent)
     }
 
     AsyncFunction("stop") {
       val context = requireNotNull(appContext.reactContext)
       context.stopService(Intent(context, RoundTimerService::class.java))
+      RoundTimerService.clearState(context)
+    }
+
+    AsyncFunction("getState") {
+      val context = requireNotNull(appContext.reactContext)
+      RoundTimerService.state(context)
     }
   }
 }

@@ -3,9 +3,19 @@ import { AppState, Platform, Vibration } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 import { createSchedule, locate, Phase, shouldPlayCountdownCue } from '../utils/timer';
-import { startLockScreenTimer, stopLockScreenTimer } from '../utils/lockScreenTimer';
+import {
+  getLockScreenTimerState,
+  startLockScreenTimer,
+  stopLockScreenTimer,
+} from '../utils/lockScreenTimer';
 import { countdownSound, phaseSound, readTimerSoundSettings, TimerSound, TimerSoundSettings } from '../utils/timerSounds';
 import { useTimerAudio } from '../hooks/use-timer-audio';
+import {
+  clearTimerSession,
+  loadTimerSession,
+  PersistedTimerSession,
+  saveTimerSession,
+} from '../utils/timerPersistence';
 
 function useTimerState() {
   const [rounds, setRounds] = useState('5');
@@ -19,6 +29,7 @@ function useTimerState() {
   const [running, setRunning] = useState(false);
   const [logged, setLogged] = useState(false);
   const [error, setError] = useState('');
+  const [ready, setReady] = useState(false);
   const startAt = useRef(0);
   const base = useRef(0);
   const last = useRef(-1);
@@ -31,20 +42,79 @@ function useTimerState() {
 
   useEffect(() => {
     let current = true;
+    void (async () => {
+      try {
+        const [saved, nativeState] = await Promise.all([
+          loadTimerSession(),
+          getLockScreenTimerState(),
+        ]);
+        if (!current || !saved || saved.schedule.length === 0) return;
+        const restoredElapsed = nativeState?.active
+          ? nativeState.elapsed +
+            (nativeState.running
+              ? Math.max(0, Date.now() - nativeState.startedAt)
+              : 0)
+          : saved.elapsed +
+            (saved.running ? Math.max(0, Date.now() - saved.startedAt) : 0);
+        if (!locate(saved.schedule, restoredElapsed).phase) {
+          await clearTimerSession();
+          return;
+        }
+        const restoredRunning = nativeState?.active
+          ? nativeState.running
+          : saved.running;
+        setRounds(saved.rounds);
+        setWork(saved.work);
+        setRest(saved.rest);
+        setSchedule(saved.schedule);
+        setSound(saved.sound);
+        setSoundSettings(saved.soundSettings);
+        setVibrate(saved.vibrate);
+        base.current = restoredRunning
+          ? restoredElapsed
+          : nativeState?.active
+            ? nativeState.elapsed
+            : saved.elapsed;
+        startAt.current = restoredRunning
+          ? nativeState?.active
+            ? nativeState.startedAt
+            : saved.startedAt
+          : Date.now();
+        if (restoredRunning) {
+          base.current = nativeState?.active ? nativeState.elapsed : saved.elapsed;
+        }
+        setElapsed(restoredElapsed);
+        setRunning(restoredRunning);
+        active.current = true;
+      } catch (cause) {
+        if (current) setError(`Could not restore the timer: ${String(cause)}`);
+      } finally {
+        if (current) setReady(true);
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    let current = true;
     const timerStartedAt = startAt.current;
     const timerElapsed = base.current;
     notificationQueue.current = notificationQueue.current
       .then(async () => {
-        if (running && current) {
+        if (schedule.length > 0 && !done && current) {
           await startLockScreenTimer(
             schedule,
             timerStartedAt,
             timerElapsed,
             soundSettings,
-            sound
+            sound,
+            running
           );
           if (!current) await stopLockScreenTimer();
-        } else {
+        } else if (schedule.length === 0 || done) {
           await stopLockScreenTimer();
         }
       })
@@ -52,14 +122,17 @@ function useTimerState() {
         if (current) setError(`Lock-screen timer unavailable: ${String(cause)}`);
       });
     return () => { current = false; };
-  }, [running, schedule, sound, soundSettings]);
+  }, [done, ready, running, schedule, sound, soundSettings]);
 
   useEffect(() => {
     if (!running) return;
     const tick = () => {
       const next = base.current + Math.max(0, Date.now() - startAt.current);
       setElapsed(next);
-      if (!locate(schedule, next).phase) setRunning(false);
+      if (!locate(schedule, next).phase) {
+        base.current = next;
+        setRunning(false);
+      }
     };
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') tick();
@@ -71,6 +144,68 @@ function useTimerState() {
       clearInterval(interval);
     };
   }, [running, schedule]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const persist = async () => {
+      try {
+        if (!schedule.length) {
+          await clearTimerSession();
+          return;
+        }
+        const session: PersistedTimerSession = {
+          version: 1,
+          rounds,
+          work,
+          rest,
+          schedule,
+          elapsed: base.current,
+          startedAt: startAt.current,
+          running,
+          sound,
+          soundSettings,
+          vibrate,
+        };
+        await saveTimerSession(session);
+      } catch (cause) {
+        setError(`Could not save timer state: ${String(cause)}`);
+      }
+    };
+    void persist();
+  }, [
+    ready,
+    rest,
+    rounds,
+    running,
+    schedule,
+    sound,
+    soundSettings,
+    vibrate,
+    work,
+  ]);
+
+  useEffect(() => {
+    if (!ready || !schedule.length) return;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') return;
+      void getLockScreenTimerState()
+        .then((nativeState) => {
+          if (!nativeState?.active) return;
+          const next = nativeState.elapsed +
+            (nativeState.running
+              ? Math.max(0, Date.now() - nativeState.startedAt)
+              : 0);
+          base.current = nativeState.elapsed;
+          startAt.current = nativeState.startedAt || Date.now();
+          setElapsed(next);
+          setRunning(nativeState.running && Boolean(locate(schedule, next).phase));
+        })
+        .catch((cause) => {
+          setError(`Could not synchronize the timer: ${String(cause)}`);
+        });
+    });
+    return () => subscription.remove();
+  }, [ready, schedule]);
 
   const playAudioAlert = useCallback((cue: TimerSound) => {
     if (!sound) return;
@@ -146,6 +281,9 @@ function useTimerState() {
     lastCountdownCue.current = '';
     setLogged(false);
     setError('');
+    void clearTimerSession().catch((cause) => {
+      setError(`Could not clear timer state: ${String(cause)}`);
+    });
   };
 
   return {

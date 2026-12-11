@@ -7,6 +7,7 @@ const { renderToString }: { renderToString: (node: ReactNode) => string } = requ
 
 jest.mock('expo-audio', () => ({
   createAudioPlayer: jest.fn(),
+  setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
   useAudioPlayer: () => { throw new ReferenceError('Audio is not defined'); },
 }));
 

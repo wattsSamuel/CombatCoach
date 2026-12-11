@@ -2,7 +2,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { TimerProvider, useTimer } from '../../contexts/TimerContext';
-import { startLockScreenTimer, stopLockScreenTimer } from '../../utils/lockScreenTimer';
+import {
+  getLockScreenTimerState,
+  startLockScreenTimer,
+  stopLockScreenTimer,
+} from '../../utils/lockScreenTimer';
+import { loadTimerSession } from '../../utils/timerPersistence';
 
 jest.mock('../../hooks/use-timer-audio', () => ({
   useTimerAudio: () => mockPlaySound,
@@ -14,6 +19,12 @@ jest.mock('expo-haptics', () => ({
 jest.mock('../../utils/lockScreenTimer', () => ({
   startLockScreenTimer: jest.fn().mockResolvedValue(undefined),
   stopLockScreenTimer: jest.fn().mockResolvedValue(undefined),
+  getLockScreenTimerState: jest.fn().mockResolvedValue(null),
+}));
+jest.mock('../../utils/timerPersistence', () => ({
+  loadTimerSession: jest.fn().mockResolvedValue(undefined),
+  saveTimerSession: jest.fn().mockResolvedValue(undefined),
+  clearTimerSession: jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockPlaySound = jest.fn().mockResolvedValue(undefined);
@@ -99,19 +110,81 @@ it('keeps one timer across navigation and preserves pause and resume', async () 
   expect(startLockScreenTimer).toHaveBeenCalledTimes(1);
 
   await fireEvent.press(screen.getByText('Pause'));
-  expect(stopLockScreenTimer).toHaveBeenCalled();
+  expect(startLockScreenTimer).toHaveBeenCalledTimes(2);
   await act(() => { jest.advanceTimersByTime(4000); });
   expect(screen.getByText('9:175:false')).toBeTruthy();
   await fireEvent.press(screen.getByText('Resume'));
-  expect(startLockScreenTimer).toHaveBeenCalledTimes(2);
+  expect(startLockScreenTimer).toHaveBeenCalledTimes(3);
   await act(() => { jest.advanceTimersByTime(1000); });
   expect(screen.getByText('9:174:true')).toBeTruthy();
   await fireEvent.press(screen.getByText('Reset'));
   expect(screen.getByText('0:0:false')).toBeTruthy();
+  expect(stopLockScreenTimer).toHaveBeenCalled();
 });
 
 it('starts directly with a quick preset', async () => {
   await render(<App />);
   await fireEvent.press(screen.getByText('Quick start'));
   expect(screen.getByText('5:180:true')).toBeTruthy();
+});
+
+it('restores elapsed time after the app process is recreated', async () => {
+  (loadTimerSession as jest.Mock).mockResolvedValueOnce({
+    version: 1,
+    rounds: '1',
+    work: String(10 / 60),
+    rest: '0',
+    schedule: [{ round: 1, rest: false, seconds: 10 }],
+    elapsed: 0,
+    startedAt: Date.now() - 2000,
+    running: true,
+    sound: true,
+    soundSettings: {
+      roundStartSound: 'bell',
+      restStartSound: 'rest',
+      workWarningSound: 'countdown',
+      restCountdownSound: 'countdown',
+      completeSound: 'bell',
+      volume: 1,
+    },
+    vibrate: true,
+  });
+  (getLockScreenTimerState as jest.Mock).mockResolvedValueOnce(null);
+
+  await render(<App />);
+
+  expect(await screen.findByText('1:8:true')).toBeTruthy();
+});
+
+it('restores a pause made from the native notification', async () => {
+  (loadTimerSession as jest.Mock).mockResolvedValueOnce({
+    version: 1,
+    rounds: '1',
+    work: String(10 / 60),
+    rest: '0',
+    schedule: [{ round: 1, rest: false, seconds: 10 }],
+    elapsed: 0,
+    startedAt: Date.now() - 2000,
+    running: true,
+    sound: true,
+    soundSettings: {
+      roundStartSound: 'bell',
+      restStartSound: 'rest',
+      workWarningSound: 'countdown',
+      restCountdownSound: 'countdown',
+      completeSound: 'bell',
+      volume: 1,
+    },
+    vibrate: true,
+  });
+  (getLockScreenTimerState as jest.Mock).mockResolvedValueOnce({
+    active: true,
+    running: false,
+    elapsed: 4000,
+    startedAt: Date.now(),
+  });
+
+  await render(<App />);
+
+  expect(await screen.findByText('1:6:false')).toBeTruthy();
 });

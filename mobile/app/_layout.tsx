@@ -13,12 +13,15 @@ import { TimerProvider, useTimer } from "../contexts/TimerContext";
 
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
+    handleNotification: async (notification) => {
+      const timerCue = notification.request.content.data?.timerId === "active-round-timer";
+      return {
+        shouldShowBanner: !timerCue,
+        shouldShowList: !timerCue,
+        shouldPlaySound: !timerCue,
+        shouldSetBadge: false,
+      };
+    },
   });
 }
 
@@ -111,7 +114,8 @@ function RootStack() {
     if (Platform.OS === "web") return;
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data;
-      if (typeof data?.bookingId === "string") router.push({ pathname: "/bookings", params: { id: data.bookingId } });
+      if (data?.timerId === "active-round-timer") router.push("/timer");
+      else if (typeof data?.bookingId === "string") router.push({ pathname: "/bookings", params: { id: data.bookingId } });
       else if (typeof data?.classId === "string") router.push({ pathname: "/classes", params: { id: data.classId } });
       else router.push("/");
     });
