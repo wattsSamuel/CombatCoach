@@ -5,7 +5,9 @@ import { router, Stack, useFocusEffect, usePathname } from 'expo-router';
 import {
   Button,
   Card,
+  ChoiceChip,
   Field,
+  FormSection,
   Label,
   Page,
   Title,
@@ -315,7 +317,10 @@ export default function Timer() {
   // --------------------------------------------------
 
   return (
-    <Page fullScreen={immersiveLandscape}>
+    <Page
+      fullScreen={immersiveLandscape}
+      footer={schedule.length === 0 ? <Button title="Start training" onPress={start} /> : undefined}
+    >
       <Stack.Screen options={{ headerShown: !immersiveLandscape }} />
       <StatusBar hidden={immersiveLandscape} />
       {!immersiveLandscape && <Title>Round timer</Title>}
@@ -323,19 +328,20 @@ export default function Timer() {
       {/* Timer configuration */}
 
       {schedule.length === 0 ? (
-        <Card>
-          <Title>Quick start</Title>
+        <Card flat>
+          <FormSection title="Quick start" description="Start immediately, or customize a timer below.">
           <View style={s.row}>
             {quickPresets.map(preset => (
-              <Button
+              <ChoiceChip
                 key={preset.name}
                 title={preset.name}
+                selected={false}
                 onPress={() => start(preset)}
-                accessibilityHint={`Start ${preset.rounds} rounds of ${preset.work} minutes immediately.`}
               />
             ))}
           </View>
-          <Label>Tap a preset to start immediately, or configure a custom timer below.</Label>
+          </FormSection>
+          <FormSection title="Custom timer">
           <Field
             label="Rounds"
             numeric
@@ -355,7 +361,9 @@ export default function Timer() {
             valueSeconds={Math.round(Number(rest) * 60)}
             onChange={seconds => setRest(String(seconds / 60))}
           />
+          </FormSection>
 
+          <FormSection title="Preset library" collapsedSummary={presetName || `${presets.length} saved presets`} defaultOpen={false}>
           <Field
             label="Preset name"
             value={presetName}
@@ -365,6 +373,7 @@ export default function Timer() {
           <Button
             title={presetSaving ? 'Saving preset…' : 'Save timer preset'}
             secondary
+            compact
             disabled={presetSaving}
             onPress={() => void savePreset()}
           />
@@ -381,21 +390,13 @@ export default function Timer() {
                     disabled={presetSaving}
                     onPress={() => selectPreset(preset)}
                   />
-                  <Button
-                    title={`Delete ${preset.fields.name}`}
-                    secondary
-                    disabled={presetSaving}
-                    onPress={() => deletePreset(preset)}
-                  />
+                  <Button title="Delete preset" secondary compact disabled={presetSaving} onPress={() => deletePreset(preset)} />
                 </View>
               ))}
             </View>
           )}
 
-          <Button
-            title="Start training"
-            onPress={start}
-          />
+          </FormSection>
         </Card>
       ) : (
         /* Active timer */

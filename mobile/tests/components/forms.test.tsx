@@ -9,6 +9,7 @@ import PackagesScreen from '../../app/packages';
 import ClassesScreen from '../../app/classes';
 import BookingsScreen from '../../app/bookings';
 import StudentsScreen from '../../app/students';
+import PlansScreen from '../../app/plans';
 import { list, save, saveMany } from '../../repositories/records';
 import { getCombos } from '../../repositories/comboRepository';
 import { toDateKey } from '../../utils/dates';
@@ -114,6 +115,33 @@ describe('class plan combinations', () => {
     );
     jest.mocked(getCombos).mockResolvedValue([combo]);
     jest.mocked(save).mockClear();
+  });
+
+  describe('reusable form templates', () => {
+    it('saves the current plan as a reusable template', async () => {
+      jest.mocked(list).mockResolvedValue([]);
+      jest.mocked(save).mockResolvedValue('template-1');
+      await render(<PlansScreen />);
+
+      await fireEvent.changeText(screen.getByLabelText('Plan name *'), 'Eight week fundamentals');
+      await fireEvent.press(await screen.findByLabelText('Expand Templates'));
+      await fireEvent.press(screen.getByText('Save current as template'));
+
+      await waitFor(() => expect(save).toHaveBeenCalledWith(
+        'reusable-templates',
+        expect.objectContaining({
+          templateName: 'Eight week fundamentals',
+          targetKind: 'plans',
+          payload: expect.stringContaining('Eight week fundamentals'),
+        }),
+        undefined
+      ));
+      const savedPayload = JSON.parse(
+        (jest.mocked(save).mock.calls.find(call => call[0] === 'reusable-templates')?.[1].payload) ?? '{}'
+      );
+      expect(savedPayload.status).toBeUndefined();
+      expect(savedPayload.startDate).toBeUndefined();
+    });
   });
   afterEach(() => {
     jest.mocked(list).mockResolvedValue([]);
@@ -362,7 +390,8 @@ describe('Training journal form', () => {
     it('saves hourly coach pay and payment status for a weekly class series', async () => {
       await render(<ClassesScreen />);
       await waitFor(() => expect(list).toHaveBeenCalledWith('classes'));
-      await fireEvent.press(screen.getByText('Show class details'));
+      await fireEvent.press(screen.getByLabelText('Expand Additional class details'));
+      await fireEvent.press(screen.getByLabelText('Expand People & delivery'));
       await fireEvent.changeText(screen.getByLabelText('Class name *'), 'Pads');
       await fireEvent.press(screen.getByLabelText('Start time *: Select time'));
       await fireEvent.press(screen.getByText('Set'));
@@ -409,7 +438,7 @@ describe('Training journal form', () => {
       await render(<BookingsScreen />);
       await waitFor(() => expect(list).toHaveBeenCalledWith('settings'));
       expect(screen.queryByLabelText(/Coach \(optional\)/)).toBeNull();
-      await fireEvent.press(screen.getByText('Show payment, notes and repeat'));
+      await fireEvent.press(screen.getByLabelText('Expand Payment, notes & repeat'));
       await fireEvent.changeText(screen.getByLabelText('Client name (or enter a new client)'), 'Alex');
       await fireEvent.changeText(screen.getByLabelText('Session rate (£)'), '35.50');
       await fireEvent.press(screen.getByLabelText('Payment status: Unpaid'));
