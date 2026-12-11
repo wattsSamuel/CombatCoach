@@ -25,7 +25,11 @@ class RoundTimerModule : Module() {
         .putExtra("soundSettings", soundSettings)
         .putExtra("soundEnabled", soundEnabled)
         .putExtra("running", running)
-      ContextCompat.startForegroundService(context, intent)
+      try {
+        ContextCompat.startForegroundService(context, intent)
+      } catch (cause: Exception) {
+        throw IllegalStateException("Could not start the lock-screen timer service.", cause)
+      }
     }
 
     AsyncFunction("stop") {
