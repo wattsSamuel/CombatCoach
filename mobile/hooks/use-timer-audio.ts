@@ -5,15 +5,14 @@ import { TimerSound } from '../utils/timerSounds';
 export function useTimerAudio() {
   const players = useRef<Partial<Record<Exclude<TimerSound, 'none'>, AudioPlayer>>>({});
   const initializationError = useRef<{ cause: unknown } | null>(null);
+  const audioMode = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     try {
-      void setAudioModeAsync({
+      audioMode.current = setAudioModeAsync({
         playsInSilentMode: true,
         shouldPlayInBackground: true,
         interruptionMode: 'mixWithOthers',
-      }).catch((error) => {
-        initializationError.current = { cause: error };
       });
       players.current.bell = createAudioPlayer(require('../assets/audio/bell.wav'));
       players.current.rest = createAudioPlayer(require('../assets/audio/rest.wav'));
@@ -39,6 +38,7 @@ export function useTimerAudio() {
     if (initializationError.current) throw initializationError.current.cause;
     const player = players.current[sound];
     if (!player) throw new Error('Audio player is not initialized.');
+    await audioMode.current;
     player.volume = volume;
     await player.seekTo(0);
     player.play();

@@ -181,7 +181,6 @@ export default function RecordsScreen({
   const [classTemplates, setClassTemplates] = useState<Entry[]>([]);
   const [classTemplatesError, setClassTemplatesError] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [applyClassCostToSeries, setApplyClassCostToSeries] = useState(false);
   const [reusableTemplates, setReusableTemplates] = useState<ReusableTemplate[]>([]);
   const [selectedReusableTemplate, setSelectedReusableTemplate] = useState("");

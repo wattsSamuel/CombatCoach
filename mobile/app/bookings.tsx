@@ -3,7 +3,7 @@ import { Alert, ScrollView, Share, Text, TouchableOpacity, View } from 'react-na
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
-import { Button, Card, FormSection, Field, Label, Page, Title } from '../components/CoachUI';
+import { Button, Card, FormSection, Field, Label, Page } from '../components/CoachUI';
 import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar';
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, DatePicker, OptionPicker } from '../components/TimePickers';
