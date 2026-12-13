@@ -1,11 +1,11 @@
-import { FlatList, View, Text, StyleSheet } from "react-native";
+import { ScrollView, View, Text, StyleSheet } from "react-native";
 import { useMemo, useState } from "react";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { Label, Card } from "../CoachUI";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { classPay } from "../../utils/classPay";
-import { isValidDateKey } from "../../utils/dates";
+import { compareUpcomingDate, isValidDateKey } from "../../utils/dates";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 
@@ -146,11 +146,19 @@ export function EarningsReport({
       paidCount,
       unpaidCount,
       outstandingSessionCount,
-      breakdown: breakdown.sort((a, b) => (b.date || "").localeCompare(a.date || "")),
+      breakdown: breakdown.sort((a, b) =>
+        compareUpcomingDate(a.date, undefined, b.date, undefined)
+      ),
       invalidClasses,
       classesWithoutPay,
       missingSessionRates,
-      classMonths: [...classMonths.entries()].sort(([a], [b]) => b.localeCompare(a)),
+      classMonths: [...classMonths.entries()].sort(([a], [b]) => {
+        if (!a || !b) return Number(!a) - Number(!b);
+        const aUpcoming = a >= monthKey;
+        const bUpcoming = b >= monthKey;
+        if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+        return aUpcoming ? a.localeCompare(b) : b.localeCompare(a);
+      }),
     };
   };
 
@@ -271,22 +279,33 @@ export function EarningsReport({
           <Text style={[styles.monthlyNote, { color: colors.secondaryText }]}>
             Grouped by class date, not payment date. Includes scheduled classes.
           </Text>
-          {earnings.classMonths.map(([month, pay]) => (
-            <View key={month} style={[styles.monthlyItem, { borderColor: colors.border }]}>
-              <Text style={[styles.breakdownName, { color: colors.text }]}>
-                {month || "Date missing or invalid"} · {pay.count} {pay.count === 1 ? "class" : "classes"}
-              </Text>
-              <Text style={{ color: colors.text }}>
-                Total: {formatCurrency((pay.paidCents + pay.unpaidCents) / 100, currencyCode)}
-              </Text>
-              <Text style={{ color: colors.success }}>
-                Paid: {formatCurrency(pay.paidCents / 100, currencyCode)}
-              </Text>
-              <Text style={{ color: colors.warning }}>
-                Outstanding: {formatCurrency(pay.unpaidCents / 100, currencyCode)}
-              </Text>
-            </View>
-          ))}
+          <ScrollView
+            accessibilityLabel="Class earnings by month"
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={earnings.classMonths.length > 3}
+            scrollEnabled={earnings.classMonths.length > 3}
+            style={[
+              styles.monthlyList,
+              earnings.classMonths.length > 3 && styles.scrollableMonthlyList,
+            ]}
+          >
+            {earnings.classMonths.map(([month, pay]) => (
+              <View key={month} style={[styles.monthlyItem, { borderColor: colors.border }]}>
+                <Text style={[styles.breakdownName, { color: colors.text }]}>
+                  {month || "Date missing or invalid"} · {pay.count} {pay.count === 1 ? "class" : "classes"}
+                </Text>
+                <Text style={{ color: colors.text }}>
+                  Total: {formatCurrency((pay.paidCents + pay.unpaidCents) / 100, currencyCode)}
+                </Text>
+                <Text style={{ color: colors.success }}>
+                  Paid: {formatCurrency(pay.paidCents / 100, currencyCode)}
+                </Text>
+                <Text style={{ color: colors.warning }}>
+                  Outstanding: {formatCurrency(pay.unpaidCents / 100, currencyCode)}
+                </Text>
+              </View>
+            ))}
+          </ScrollView>
           {earnings.classMonths.some(([month]) => !month) && (
             <Text style={[styles.monthlyNote, { color: colors.warning }]}>
               Edit classes with missing or invalid dates to include them in a month.
@@ -346,14 +365,9 @@ export function EarningsReport({
               Export CSV
             </Text>
           </View>
-          {/* Virtualize the payment breakdown so large histories do not render every row at once. */}
-          <FlatList
+          <ScrollView
             accessibilityLabel="Payment breakdown"
-            data={visibleBreakdown}
-            keyExtractor={(item, index) => `${item.type}-${item.id}-${index}`}
-            initialNumToRender={8}
-            maxToRenderPerBatch={10}
-            windowSize={5}
+            nestedScrollEnabled
             showsVerticalScrollIndicator={visibleBreakdown.length > 5}
             scrollEnabled={visibleBreakdown.length > 5}
             style={[
@@ -361,7 +375,8 @@ export function EarningsReport({
               { borderColor: colors.border },
               visibleBreakdown.length > 5 && styles.scrollableBreakdown,
             ]}
-            renderItem={({ item, index }) => (
+          >
+            {visibleBreakdown.map((item, index) => (
               <View key={index}>
                 <View style={styles.breakdownItem}>
                   <View style={styles.breakdownItemText}>
@@ -422,8 +437,8 @@ export function EarningsReport({
                   <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 )}
               </View>
-            )}
-          />
+            ))}
+          </ScrollView>
         </Card>
       )}
 
@@ -492,6 +507,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingVertical: 8,
     gap: 4,
+  },
+  monthlyList: {
+    borderRadius: 8,
+  },
+  scrollableMonthlyList: {
+    maxHeight: 260,
   },
   breakdownList: {
     borderRadius: 8,

@@ -1,6 +1,7 @@
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Field, Label } from '../CoachUI';
 import { OptionPicker } from '../TimePickers';
+import { useAppTheme } from '../../contexts/ThemeContext';
 import { Fields } from '../../repositories/records';
 import { classPay } from '../../utils/classPay';
 import { formatCurrency, getCurrencyCode } from '../../utils/currency';
@@ -57,13 +58,30 @@ export default function ClassPayFields({
 }
 
 export function ClassPaySummary({ fields, currency }: { fields: Fields; currency: string }) {
+  const { colors } = useAppTheme();
   const result = classPay(fields);
   if (result.kind === 'unset') return null;
   if (result.kind === 'invalid') return <Label>Coach pay unavailable: {result.error}</Label>;
   return (
-    <Label>
-      Coach pay: {formatCurrency(result.amount, getCurrencyCode(currency))} · {result.status}
-      {fields.coachPayMethod === 'Hourly' ? ` (${fields.coachPayRate} per hour)` : ''}
-    </Label>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+      <Label>
+        Coach pay: {formatCurrency(result.amount, getCurrencyCode(currency))}
+        {fields.coachPayMethod === 'Hourly' ? ` (${fields.coachPayRate} per hour)` : ''}
+      </Label>
+      <Text
+        style={{
+          color: result.status === 'Paid' ? colors.success : colors.warning,
+          backgroundColor: result.status === 'Paid' ? `${colors.success}20` : `${colors.warning}20`,
+          paddingHorizontal: 10,
+          paddingVertical: 4,
+          borderRadius: 12,
+          overflow: 'hidden',
+          fontSize: 12,
+          fontWeight: '800',
+        }}
+      >
+        {result.status}
+      </Text>
+    </View>
   );
 }

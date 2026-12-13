@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { Entry } from "../../repositories/records";
 import {
@@ -9,7 +9,7 @@ import {
   studentClassAttendance,
   studentPtAttendance,
 } from "../../utils/coaching";
-import { toDateKey } from "../../utils/dates";
+import { compareUpcomingDate, toDateKey } from "../../utils/dates";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { Button, Field, Label } from "../CoachUI";
@@ -107,8 +107,11 @@ export function ClientBookingHistory({
               client.trim().toLowerCase())
       )
       .sort((left, right) =>
-        `${right.fields.date} ${right.fields.time}`.localeCompare(
-          `${left.fields.date} ${left.fields.time}`
+        compareUpcomingDate(
+          left.fields.date,
+          left.fields.time,
+          right.fields.date,
+          right.fields.time
         )
       ) ?? [];
   const now = new Date();
@@ -207,11 +210,28 @@ export function ClientBookingHistory({
             date > today || (date === today && time >= currentTime);
           const amount = parsePaymentAmount(booking.fields.rate);
           return (
-            <View key={booking.id} style={{ gap: 4 }}>
-              <Label>
-                {date} · {time} · {booking.fields.duration} min ·{" "}
-                {upcoming ? "Upcoming" : "Past"} · Payment: {booking.fields.paymentStatus || "Unpaid"}
-              </Label>
+            <View key={booking.id} style={styles.booking}>
+              <View style={styles.bookingHeader}>
+                <Text style={[styles.bookingDate, { color: colors.text }]}>
+                  {date} · {time} · {booking.fields.duration} min
+                </Text>
+                <Text
+                  style={[
+                    styles.statusPill,
+                    {
+                      color: booking.fields.paymentStatus === "Paid" ? colors.success : colors.warning,
+                      backgroundColor: booking.fields.paymentStatus === "Paid"
+                        ? `${colors.success}20`
+                        : `${colors.warning}20`,
+                    },
+                  ]}
+                >
+                  {booking.fields.paymentStatus || "Unpaid"}
+                </Text>
+              </View>
+              <Text style={[styles.upcomingLabel, { color: upcoming ? colors.primary : colors.secondaryText }]}>
+                {upcoming ? "Upcoming" : "Past session"}
+              </Text>
               <Label>Rate: {amount === undefined ? "Not set" : formatCurrency(amount, getCurrencyCode(currency))}</Label>
               {editingRate === booking.id ? (
                 <>
@@ -277,5 +297,36 @@ export function ClientBookingHistory({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  booking: {
+    gap: 4,
+    paddingVertical: 6,
+  },
+  bookingHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  bookingDate: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "700",
+    lineHeight: 21,
+  },
+  statusPill: {
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    overflow: "hidden",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  upcomingLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+});
 
 export { StudentPaymentInfo } from "./StudentPaymentInfo";

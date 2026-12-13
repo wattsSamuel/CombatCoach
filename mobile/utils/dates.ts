@@ -27,6 +27,33 @@ export function parseDateKey(value: string) {
 
 export const isValidDateKey = (value: string) => parseDateKey(value) !== undefined;
 
+export function compareUpcomingDate(
+  leftDate: string | undefined,
+  leftTime: string | undefined,
+  rightDate: string | undefined,
+  rightTime: string | undefined,
+  today = toDateKey(new Date()),
+  currentTime = `${String(new Date().getHours()).padStart(2, "0")}:${String(new Date().getMinutes()).padStart(2, "0")}`
+) {
+  const leftValid = Boolean(leftDate && isValidDateKey(leftDate));
+  const rightValid = Boolean(rightDate && isValidDateKey(rightDate));
+  if (!leftValid || !rightValid) return Number(!leftValid) - Number(!rightValid);
+
+  const leftKey = `${leftDate}${leftTime ? `T${leftTime}` : ""}`;
+  const rightKey = `${rightDate}${rightTime ? `T${rightTime}` : ""}`;
+  const leftUpcoming = leftDate !== today || !leftTime || leftTime >= currentTime
+    ? leftDate! >= today
+    : false;
+  const rightUpcoming = rightDate !== today || !rightTime || rightTime >= currentTime
+    ? rightDate! >= today
+    : false;
+
+  if (leftUpcoming !== rightUpcoming) return leftUpcoming ? -1 : 1;
+  return leftUpcoming
+    ? leftKey.localeCompare(rightKey)
+    : rightKey.localeCompare(leftKey);
+}
+
 const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
