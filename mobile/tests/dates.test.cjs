@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const {
   backupIsDue,
+  compareUpcomingDate,
   isValidDateKey,
   isValidTime,
   normaliseDateKey,
@@ -35,6 +36,22 @@ assert.equal(backupIsDue(undefined, now), true);
 assert.equal(backupIsDue("garbage", now), true);
 assert.equal(backupIsDue(new Date(2025, 0, 15).toISOString(), now), false);
 assert.equal(backupIsDue(new Date(2025, 0, 13).toISOString(), now), true);
+
+const dated = [
+  ["2025-01-28", "18:00"],
+  ["2025-01-19", "18:00"],
+  ["2025-01-21", "10:00"],
+  ["2025-01-20", "08:00"],
+  ["2025-01-20", "14:00"],
+];
+dated.sort((left, right) => compareUpcomingDate(...left, ...right, "2025-01-20", "10:00"));
+assert.deepEqual(dated, [
+  ["2025-01-20", "14:00"],
+  ["2025-01-21", "10:00"],
+  ["2025-01-28", "18:00"],
+  ["2025-01-20", "08:00"],
+  ["2025-01-19", "18:00"],
+]);
 
 {
   const { formatDate } = require("../.test-build/dates.js");

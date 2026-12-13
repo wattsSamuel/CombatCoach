@@ -1,5 +1,5 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, ScrollView, Text, TouchableOpacity, View, StyleSheet } from "react-native";
+import { Alert, ScrollView, Text, TouchableOpacity, View, StyleSheet } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -31,7 +31,7 @@ import {
   save,
   saveMany,
 } from "../repositories/records";
-import { parseDateKey as parseDate, normaliseDateKey, startTimestamp, toDateKey as dateKey } from "../utils/dates";
+import { compareUpcomingDate, parseDateKey as parseDate, normaliseDateKey, startTimestamp, toDateKey as dateKey } from "../utils/dates";
 import { packageStudent, parseIds } from "../utils/coaching";
 import { ClientBookingHistory, StudentAttendance, StudentPaymentInfo } from "./records/StudentSections";
 import { EarningsReport } from "./records/EarningsReport";
@@ -131,6 +131,86 @@ export type Spec = {
   type?: "date" | "time" | "student" | "links" | "media" | "color";
   options?: string[];
 };
+
+function StudentProfileHeader({ student }: { student: Entry }) {
+  const { colors } = useAppTheme();
+  const name = student.fields.name?.trim() || "Unnamed student";
+  const status = student.fields.status || "Active";
+  const initials = name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(part => part[0]?.toUpperCase())
+    .join("");
+  const details = [
+    { label: "Experience", value: student.fields.level },
+    { label: "Training group", value: student.fields.group },
+    { label: "Package started", value: student.fields.ptPackageStart },
+  ].filter((item): item is { label: string; value: string } => Boolean(item.value));
+  const active = status !== "Inactive";
+
+  return (
+    <View style={styles.studentProfile}>
+      <View style={styles.studentHeader}>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            styles.studentAvatar,
+            {
+              backgroundColor: student.fields.calendarColor || colors.primary,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Text style={styles.studentInitials}>{initials || "?"}</Text>
+        </View>
+        <View style={styles.studentIdentity}>
+          <Text style={[styles.studentName, { color: colors.text }]}>{name}</Text>
+          <Text style={[styles.studentMetaLabel, { color: colors.secondaryText }]}>
+            Student profile
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.studentStatus,
+            {
+              backgroundColor: active ? `${colors.success}20` : `${colors.accentText}20`,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.studentStatusDot,
+              { backgroundColor: active ? colors.success : colors.accentText },
+            ]}
+          />
+          <Text
+            style={[
+              styles.studentStatusText,
+              { color: active ? colors.success : colors.accentText },
+            ]}
+          >
+            {status}
+          </Text>
+        </View>
+      </View>
+      {details.length > 0 && (
+        <View style={[styles.studentDetails, { borderColor: colors.border }]}>
+          {details.map(detail => (
+            <View key={detail.label} style={styles.studentDetail}>
+              <Text style={[styles.studentDetailLabel, { color: colors.secondaryText }]}>
+                {detail.label}
+              </Text>
+              <Text style={[styles.studentDetailValue, { color: colors.text }]}>
+                {detail.value}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
 
 const classReminderOptions = [
   { label: "15 minutes before", value: "15" },
@@ -407,10 +487,26 @@ export default function RecordsScreen({
   );
   const visibleRows =
     kind === "classes"
-      ? selectedRows.filter(
-          (row) => row.fields.date === selectedClassDate
-        )
-      : selectedRows;
+      ? selectedRows
+          .filter((row) => row.fields.date === selectedClassDate)
+          .sort((left, right) =>
+            compareUpcomingDate(
+              left.fields.date,
+              left.fields.startTime ?? left.fields.time,
+              right.fields.date,
+              right.fields.startTime ?? right.fields.time,
+              today
+            )
+          )
+      : [...selectedRows].sort((left, right) =>
+          compareUpcomingDate(
+            left.fields.date,
+            left.fields.time,
+            right.fields.date,
+            right.fields.time,
+            today
+          )
+        );
   const historyMinutes = useMemo(
     () =>
       rows.reduce(
@@ -1608,7 +1704,7 @@ export default function RecordsScreen({
       />
       {recentlyDeleted && (
         <Card>
-          <Label>Deleted {recentlyDeleted.fields.name ?? "record"}.</Label>
+          <Label>{`Deleted ${recentlyDeleted.fields.name ?? "record"}.`}</Label>
           <Button title="Undo delete" secondary disabled={busy} onPress={() => void undoDelete()} />
         </Card>
       )}
@@ -1664,19 +1760,7 @@ export default function RecordsScreen({
         </Card>
       )}
 
-      {/* A nested list is enabled only for large result sets to avoid competing scroll gestures for short lists. */}
-      {(
-        <FlatList
-          accessibilityLabel={`${title} records`}
-          data={visibleRows}
-          keyExtractor={row => row.id}
-          nestedScrollEnabled
-          scrollEnabled={visibleRows.length > 15}
-          initialNumToRender={visibleRows.length > 15 ? 6 : visibleRows.length}
-          maxToRenderPerBatch={8}
-          windowSize={4}
-          style={styles.virtualizedRecords}
-          renderItem={({ item: row }) => {
+      {visibleRows.map((row) => {
         const rowRoster =
           kind === "classes" ? readRosterIds(row.fields.rosterStudentIds) : undefined;
         const rowRosterNames = rowRoster?.ids.map(
@@ -1685,7 +1769,13 @@ export default function RecordsScreen({
         );
         return (
           <Card key={row.id}>
-            {specs.map((field) => {
+            {kind === "students" && <StudentProfileHeader student={row} />}
+            {specs
+              .filter(field =>
+                kind !== "students" ||
+                ["attendance", "progress", "mediaLinks", "attachments"].includes(field.key)
+              )
+              .map((field) => {
               const value =
                 kind === "classes" && field.key === "startTime"
                   ? row.fields.startTime ?? row.fields.time
@@ -1725,6 +1815,13 @@ export default function RecordsScreen({
                       );
                     })}
                   </View>
+                ) : kind === "students" && (field.key === "attendance" || field.key === "progress") ? (
+                  <View key={field.key} style={[styles.studentNote, { backgroundColor: colors.input, borderColor: colors.border }]}>
+                    <Text style={[styles.studentDetailLabel, { color: colors.secondaryText }]}>
+                      {field.label}
+                    </Text>
+                    <Text style={[styles.studentNoteText, { color: colors.text }]}>{value}</Text>
+                  </View>
                 ) : (
                   <Label key={field.key}>
                     {field.label}: {value}
@@ -1734,7 +1831,28 @@ export default function RecordsScreen({
             })}
             {kind === "classes" && (
               <>
-                <Label>Status: {row.fields.status || "Planned"}</Label>
+                <View style={s.row}>
+                  <Text style={[styles.classStatusLabel, { color: colors.secondaryText }]}>Status</Text>
+                  <Text
+                    style={[
+                      styles.statusPill,
+                      {
+                        color: row.fields.status === "Completed"
+                          ? colors.success
+                          : row.fields.status === "Cancelled"
+                            ? colors.accentText
+                            : colors.warning,
+                        backgroundColor: row.fields.status === "Completed"
+                          ? `${colors.success}20`
+                          : row.fields.status === "Cancelled"
+                            ? `${colors.accentText}20`
+                            : `${colors.warning}20`,
+                      },
+                    ]}
+                  >
+                    {row.fields.status || "Planned"}
+                  </Text>
+                </View>
                 <ClassPaySummary fields={row.fields} currency={currency} />
                 <Label>
                   Roster:{" "}
@@ -1757,6 +1875,10 @@ export default function RecordsScreen({
             )}
             {kind === "students" && (
               <>
+                <View style={[styles.studentSection, { borderTopColor: colors.border }]}>
+                  <Text style={[styles.studentSectionTitle, { color: colors.accentText }]}>
+                    ATTENDANCE
+                  </Text>
                 <StudentAttendance
                   studentId={row.id}
                   name={row.fields.name}
@@ -1764,6 +1886,7 @@ export default function RecordsScreen({
                   bookings={bookingRows ?? []}
                   student={packageStudent(row, purchaseRows)}
                 />
+                </View>
                 <StudentPaymentInfo student={row} currency={currency} />
                 <ClientBookingHistory
                   clientId={row.id}
@@ -1828,9 +1951,7 @@ export default function RecordsScreen({
             </View>
           </Card>
         );
-          }}
-        />
-      )}
+      })}
     </Page>
   );
 }
@@ -1863,15 +1984,120 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     letterSpacing: 1.4,
   },
+  studentProfile: {
+    gap: 14,
+  },
+  studentHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  studentAvatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  studentInitials: {
+    color: "#FFFFFF",
+    fontSize: 17,
+    fontWeight: "900",
+  },
+  studentIdentity: {
+    flex: 1,
+    gap: 2,
+  },
+  studentName: {
+    fontSize: 21,
+    fontWeight: "900",
+    lineHeight: 27,
+  },
+  studentMetaLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  studentStatus: {
+    minHeight: 30,
+    borderRadius: 15,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  studentStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  studentStatusText: {
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  studentDetails: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+  },
+  studentDetail: {
+    minWidth: 90,
+    flex: 1,
+    gap: 3,
+  },
+  studentDetailLabel: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  studentDetailValue: {
+    fontSize: 14,
+    fontWeight: "700",
+    lineHeight: 19,
+  },
+  studentNote: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    gap: 6,
+  },
+  studentNoteText: {
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  studentSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 14,
+    marginTop: 2,
+    gap: 4,
+  },
+  studentSectionTitle: {
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 1.2,
+  },
+  classStatusLabel: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    overflow: "hidden",
+    fontSize: 13,
+    fontWeight: "800",
+  },
   overflowAction: {
     width: 48,
     minHeight: 48,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-  },
-  virtualizedRecords: {
-    maxHeight: 620,
-    borderRadius: 12,
   },
 });

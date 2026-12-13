@@ -11,38 +11,24 @@ function SwipeableCard({
   children,
   onEdit,
   onDelete,
-  onMoveNextDay,
 }: {
   children: ReactNode;
   onEdit: () => void;
   onDelete: () => void;
-  onMoveNextDay?: () => void;
 }) {
   const { colors } = useAppTheme();
   const reducedMotion = useReducedMotion();
   const [x] = useState(() => new Animated.Value(0));
-  const [y] = useState(() => new Animated.Value(0));
   const panResponder = useMemo(() => PanResponder.create({
       onMoveShouldSetPanResponder: (_, state) =>
-        Math.abs(state.dx) > 8 || (Boolean(onMoveNextDay) && Math.abs(state.dy) > 12),
+        Math.abs(state.dx) > 8 && Math.abs(state.dx) > Math.abs(state.dy),
       onPanResponderMove: (_, state) => {
-        if (Math.abs(state.dx) > Math.abs(state.dy)) {
-          x.setValue(Math.min(0, Math.max(-148, state.dx)));
-        } else if (onMoveNextDay) {
-          y.setValue(Math.max(0, Math.min(64, state.dy)));
-        }
+        x.setValue(Math.min(0, Math.max(-148, state.dx)));
       },
       onPanResponderRelease: (_, state) => {
-        if (onMoveNextDay && state.dy > 52 && Math.abs(state.dy) > Math.abs(state.dx)) {
-          onMoveNextDay();
-          y.setValue(0);
-          x.setValue(0);
-          return;
-        }
         const target = Math.abs(state.dx) > Math.abs(state.dy) && state.dx < -56 ? -148 : 0;
         if (reducedMotion) {
           x.setValue(target);
-          y.setValue(0);
         }
         else {
           Animated.spring(x, {
@@ -50,10 +36,9 @@ function SwipeableCard({
             useNativeDriver: true,
             bounciness: 0,
           }).start();
-          Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
         }
       },
-    }), [onMoveNextDay, reducedMotion, x, y]);
+    }), [reducedMotion, x]);
   const runAction = (action: () => void) => {
     if (reducedMotion) x.setValue(0);
     else Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
@@ -82,7 +67,7 @@ function SwipeableCard({
       </View>
       <Animated.View
         {...panResponder.panHandlers}
-        style={{ transform: [{ translateX: x }, { translateY: y }] }}
+        style={{ transform: [{ translateX: x }] }}
       >
         {children}
       </Animated.View>
@@ -123,13 +108,14 @@ export function PtSessionCard({
   onShareReceipt,
   coachName,
 }: PtProps) {
+  const { colors } = useAppTheme();
   const { fields } = booking;
   const completed = fields.status === 'Completed';
   const cancelled = fields.status === 'Cancelled';
   const canMark = !completed && !cancelled && (fields.date ?? '') <= today;
 
   return (
-    <SwipeableCard onEdit={onEdit} onDelete={onDelete} onMoveNextDay={onMoveNextDay}>
+    <SwipeableCard onEdit={onEdit} onDelete={onDelete}>
     <Card>
       <Label>PT SESSION · {fields.time} · {fields.client}</Label>
       {cancelled && <Label>Status: Cancelled</Label>}
@@ -142,7 +128,22 @@ export function PtSessionCard({
       <Label>{fields.duration} minutes</Label>
       {coachName ? <Label>Coach: {coachName}</Label> : fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.rate ? <Label>Rate: £{Number(fields.rate).toFixed(2)}</Label> : null}
-      <Label>Payment: {fields.paymentStatus || 'Unpaid'}</Label>
+      <View style={styles.statusRow}>
+        <Label>Payment</Label>
+        <Text
+          style={[
+            styles.statusPill,
+            {
+              color: fields.paymentStatus === 'Paid' ? colors.success : colors.warning,
+              backgroundColor: fields.paymentStatus === 'Paid'
+                ? `${colors.success}20`
+                : `${colors.warning}20`,
+            },
+          ]}
+        >
+          {fields.paymentStatus || 'Unpaid'}
+        </Text>
+      </View>
       {(!fields.paymentStatus || fields.paymentStatus === 'Unpaid') && (fields.date ?? '') < today && (
         <Label>Payment follow-up needed</Label>
       )}
@@ -206,12 +207,13 @@ export function ClassScheduleCard({
   coachName?: string;
   onMoveNextDay?: () => void;
 }) {
+  const { colors } = useAppTheme();
   const { fields } = classEntry;
   const completed = fields.status === 'Completed';
   const cancelled = fields.status === 'Cancelled';
   const edit = onEdit ?? (() => router.push({ pathname: '/classes', params: { id: classEntry.id } }));
   return (
-    <SwipeableCard onEdit={edit} onDelete={onDelete ?? (() => undefined)} onMoveNextDay={onMoveNextDay}>
+    <SwipeableCard onEdit={edit} onDelete={onDelete ?? (() => undefined)}>
     <Card>
       <Label>CLASS · {fields.name}</Label>
       <Label>
@@ -220,7 +222,44 @@ export function ClassScheduleCard({
       </Label>
       {coachName ? <Label>Coach: {coachName}</Label> : fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.duration ? <Label>{fields.duration} minutes</Label> : null}
-      <Label>Status: {fields.status || 'Planned'}</Label>
+      <Text
+        style={[
+          styles.statusPill,
+          styles.inlineStatus,
+          {
+            color: fields.status === 'Completed'
+              ? colors.success
+              : fields.status === 'Cancelled'
+                ? colors.accentText
+                : colors.warning,
+            backgroundColor: fields.status === 'Completed'
+              ? `${colors.success}20`
+              : fields.status === 'Cancelled'
+                ? `${colors.accentText}20`
+                : `${colors.warning}20`,
+          },
+        ]}
+      >
+        Status: {fields.status || 'Planned'}
+      </Text>
+      {fields.coachPayRate && (
+        <View style={styles.statusRow}>
+          <Label>Coach payment</Label>
+          <Text
+            style={[
+              styles.statusPill,
+              {
+                color: fields.coachPaymentStatus === 'Paid' ? colors.success : colors.warning,
+                backgroundColor: fields.coachPaymentStatus === 'Paid'
+                  ? `${colors.success}20`
+                  : `${colors.warning}20`,
+              },
+            ]}
+          >
+            {fields.coachPaymentStatus || 'Unpaid'}
+          </Text>
+        </View>
+      )}
       <View style={s.row}>
         {!completed && !cancelled && onComplete && (fields.date ?? '') <= (today ?? '') && (
           <Button title="Complete class" disabled={busy} onPress={onComplete} />
@@ -256,6 +295,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   swipeText: { fontSize: 14, fontWeight: '800' },
+  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    overflow: 'hidden',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  inlineStatus: { alignSelf: 'flex-start' },
   clientColourRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   clientColour: { width: 14, height: 14, borderRadius: 7 },
 });

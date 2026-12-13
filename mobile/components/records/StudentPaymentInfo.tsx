@@ -1,7 +1,6 @@
 import { View, Text, StyleSheet } from "react-native";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
-import { Label, Card } from "../CoachUI";
 import { formatCurrency, getCurrencyCode } from "../../utils/currency";
 
 export function StudentPaymentInfo({
@@ -32,10 +31,9 @@ export function StudentPaymentInfo({
 
   return (
     <View style={styles.container}>
-      <Label>PT Payment Details</Label>
-      
-      <Card>
-        <View style={[styles.paymentGrid, { borderColor: colors.border }]}>
+      <Text style={[styles.paymentHeading, { color: colors.accentText }]}>PT PAYMENT DETAILS</Text>
+      <View style={[styles.paymentPanel, { backgroundColor: colors.input, borderColor: colors.border }]}>
+        <View style={styles.paymentGrid}>
           <View style={[styles.paymentItemBox, { borderColor: colors.border }]}>
             <Text style={[styles.paymentLabel, { color: colors.secondaryText }]}>
               Payment Status
@@ -49,11 +47,11 @@ export function StudentPaymentInfo({
             ]}>
               {paymentStatus}
             </Text>
-            {isPaymentOverdue && (
+            {isPaymentOverdue ? (
               <Text style={[styles.overdueText, { color: colors.warning }]}>
                 ⚠ Overdue
               </Text>
-            )}
+            ) : null}
           </View>
 
           <View style={[styles.paymentItemBox, { borderColor: colors.border }]}>
@@ -80,17 +78,14 @@ export function StudentPaymentInfo({
             <Text style={[styles.paymentValue, { color: colors.text }]}>
               {perSessionCost}
             </Text>
-            {ptCredits === 0 && (
+            {ptCredits === 0 ? (
               <Text style={[styles.paymentSubtext, { color: colors.secondaryText }]}>
                 No sessions set
               </Text>
-            )}
+            ) : null}
           </View>
         </View>
-      </Card>
-
-      {paymentDate && (
-        <Card>
+        {paymentDate ? (
           <View style={styles.dateContainer}>
             <Text style={[styles.dateLabel, { color: colors.secondaryText }]}>
               Payment Date
@@ -99,16 +94,13 @@ export function StudentPaymentInfo({
               {paymentDate}
             </Text>
           </View>
-        </Card>
-      )}
-
-      {paymentAmount === 0 && (
-        <Card>
+        ) : null}
+        {paymentAmount === 0 ? (
           <Text style={[styles.noPaymentText, { color: colors.secondaryText }]}>
-            No payment information recorded. Add payment amount and date to track this student&apos;s PT package payment.
+            {`No payment information recorded. Add payment amount and date to track this student's PT package payment.`}
           </Text>
-        </Card>
-      )}
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -117,6 +109,17 @@ const styles = StyleSheet.create({
   container: {
     gap: 12,
     marginTop: 16,
+  },
+  paymentHeading: {
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 1.2,
+  },
+  paymentPanel: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    gap: 12,
   },
   paymentGrid: {
     flexDirection: "row",

@@ -50,10 +50,9 @@ function DraggableStep({
   onMove: (from: number, to: number) => void;
   onStart: (index: number) => void;
 }) {
-  // Each rendered step owns its drag responder so reordering does not interfere with screen scrolling.
-  const [drag] = useState(() => {
-    const translateY = new Animated.Value(0);
-    const responder = PanResponder.create({
+  const [translateY] = useState(() => new Animated.Value(0));
+  const responder = useMemo(
+    () => PanResponder.create({
       onMoveShouldSetPanResponder: (_, gesture) =>
         enabled && Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
       onPanResponderGrant: () => onStart(index),
@@ -63,14 +62,14 @@ function DraggableStep({
         translateY.setValue(0);
       },
       onPanResponderTerminate: () => translateY.setValue(0),
-    });
-    return { translateY, responder };
-  });
+    }),
+    [enabled, index, onMove, onStart, translateY]
+  );
 
   return (
     <Animated.View
-      {...drag.responder.panHandlers}
-      style={{ transform: [{ translateY: drag.translateY }] }}
+      {...responder.panHandlers}
+      style={{ transform: [{ translateY }] }}
     >
       {children}
     </Animated.View>
@@ -526,7 +525,7 @@ export default function ComboBuilder() {
                                     <DraggableStep
                                         key={`${technique}-${index}`}
                                         index={index}
-                                        enabled={combo.length > 1}
+                                        enabled={draggedStep === index}
                                         onStart={setDraggedStep}
                                         onMove={(from, target) => {
                                             setDraggedStep(undefined);
