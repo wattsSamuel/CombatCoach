@@ -73,7 +73,8 @@ it('reports audio mode failures without playing a sound', async () => {
     release: jest.fn(),
   }));
   players.forEach(player => mockCreateAudioPlayer.mockReturnValueOnce(player as never));
-  mockSetAudioModeAsync.mockRejectedValue(new Error('Audio mode unavailable'));
+  mockSetAudioModeAsync.mockRejectedValueOnce(new Error('Audio mode unavailable'));
+
   let playSound: ReturnType<typeof useTimerAudio>;
 
   function AudioUser() {
