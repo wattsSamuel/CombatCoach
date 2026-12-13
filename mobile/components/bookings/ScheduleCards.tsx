@@ -128,22 +128,20 @@ export function PtSessionCard({
       <Label>{fields.duration} minutes</Label>
       {coachName ? <Label>Coach: {coachName}</Label> : fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.rate ? <Label>Rate: £{Number(fields.rate).toFixed(2)}</Label> : null}
-      <View style={styles.statusRow}>
-        <Label>Payment</Label>
-        <Text
-          style={[
-            styles.statusPill,
-            {
-              color: fields.paymentStatus === 'Paid' ? colors.success : colors.warning,
-              backgroundColor: fields.paymentStatus === 'Paid'
-                ? `${colors.success}20`
-                : `${colors.warning}20`,
-            },
-          ]}
-        >
-          {fields.paymentStatus || 'Unpaid'}
-        </Text>
-      </View>
+      <Text
+        style={[
+          styles.statusPill,
+          styles.inlineStatus,
+          {
+            color: fields.paymentStatus === 'Paid' ? colors.success : colors.warning,
+            backgroundColor: fields.paymentStatus === 'Paid'
+              ? `${colors.success}20`
+              : `${colors.warning}20`,
+          },
+        ]}
+      >
+        {`Payment: ${fields.paymentStatus || 'Unpaid'}`}
+      </Text>
       {(!fields.paymentStatus || fields.paymentStatus === 'Unpaid') && (fields.date ?? '') < today && (
         <Label>Payment follow-up needed</Label>
       )}
