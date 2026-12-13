@@ -3,7 +3,7 @@ import { Text } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useFocusEffect } from "expo-router";
 
-import { Button, Card, Field, Label, Page } from "../components/CoachUI";
+import { Button, Card, Field, FormSection, Label, Page } from "../components/CoachUI";
 import DataSafetyCards from "../components/settings/DataSafetyCards";
 import TimerSoundSettings from "../components/settings/TimerSoundSettings";
 import { ClockTimePicker, DurationPicker, OptionPicker } from "../components/TimePickers";
@@ -136,10 +136,10 @@ export default function Settings() {
   };
 
   return (
-    <Page>
+    <Page footer={<Button title="Save preferences" disabled={!ready || !themeReady || busy} onPress={() => void submit()} />}>
 
-      <Card>
-        <Label>Appearance</Label>
+      <Card flat>
+        <FormSection title="Appearance">
         <Button
           title={`Theme: ${preference === "system" ? "Follow device" : preference === "dark" ? "Dark" : "Light"}`}
           secondary
@@ -149,10 +149,11 @@ export default function Settings() {
         {themeError !== "" && (
           <Label>Could not load appearance preferences: {themeError}</Label>
         )}
+        </FormSection>
       </Card>
 
-      <Card>
-        <Label>Security</Label>
+      <Card flat>
+        <FormSection title="Security" description="Protect client details when the app is left unattended.">
         <Label>Require fingerprint, face or your device passcode to open the app. Client details stay private.</Label>
         <Button
           title={`App lock: ${values.appLock === "on" ? "On" : "Off"}`}
@@ -160,10 +161,11 @@ export default function Settings() {
           disabled={!ready || busy}
           onPress={() => void toggleLock()}
         />
+        </FormSection>
       </Card>
 
-      <Card>
-        <Label>Reminders</Label>
+      <Card flat>
+        <FormSection title="Reminders" collapsedSummary={values.dailyReminder === "on" ? `Daily at ${values.dailyReminderTime || "07:00"}` : "Off"} defaultOpen={values.dailyReminder === "on"}>
         <Button
           title={`Daily schedule summary: ${values.dailyReminder === "on" ? "On" : "Off"}`}
           secondary={values.dailyReminder !== "on"}
@@ -176,15 +178,11 @@ export default function Settings() {
             onChange={(value) => set("dailyReminderTime", value)}
           />
         )}
-        <Button
-          title="Save preferences"
-          disabled={!ready || !themeReady || busy}
-          onPress={() => void submit()}
-        />
+        </FormSection>
       </Card>
 
-      <Card>
-        <Label>Coaching profile</Label>
+      <Card flat>
+        <FormSection title="Coaching profile">
         <Field
           label="Your name (used as the coach for all classes and PT sessions)"
           value={values.coachName ?? ""}
@@ -204,15 +202,11 @@ export default function Settings() {
           ]}
           onChange={(value) => set("currency", value)}
         />
-        <Button
-          title="Save preferences"
-          disabled={!ready || !themeReady || busy}
-          onPress={() => void submit()}
-        />
+        </FormSection>
       </Card>
 
-      <Card>
-        <Label>Timer defaults</Label>
+      <Card flat>
+        <FormSection title="Timer defaults" collapsedSummary={`${values.rounds} rounds · ${values.work}s work · ${values.rest}s rest`} defaultOpen={false}>
         <Field
           label="Rounds"
           numeric
@@ -243,11 +237,7 @@ export default function Settings() {
           }
         />
         <TimerSoundSettings values={values} set={set} onError={setMessage} />
-        <Button
-          title="Save preferences"
-          disabled={!ready || !themeReady || busy}
-          onPress={() => void submit()}
-        />
+        </FormSection>
       </Card>
 
       <DataSafetyCards

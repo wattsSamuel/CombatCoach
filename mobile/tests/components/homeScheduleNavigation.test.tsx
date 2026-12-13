@@ -82,3 +82,38 @@ it('keeps the earnings overview visible when there are no financial records yet'
   expect(screen.getByText('Earnings overview')).toBeTruthy();
   expect(await screen.findByText('No payment information recorded yet.')).toBeTruthy();
 });
+
+it('shows actionable attendance, plan, payment and template insights', async () => {
+  jest.mocked(list).mockImplementation(async (kind) => {
+    if (kind === 'bookings') return [{
+      id: 'unpaid',
+      createdAt: '',
+      fields: {
+        client: 'Alex',
+        date: mockToday,
+        rate: '35',
+        status: 'Completed',
+        attendance: 'Attended',
+        paymentStatus: 'Unpaid',
+      },
+    }];
+    if (kind === 'plans') return [{
+      id: 'plan-1',
+      createdAt: '',
+      fields: { name: 'Fundamentals', status: 'Active', steps: '1\n2\n3\n4', doneSteps: '2' },
+    }];
+    if (kind === 'reusable-templates') return [{
+      id: 'template-1',
+      createdAt: '',
+      fields: { templateName: 'Technique plan', targetKind: 'plans', payload: '{}' },
+    }];
+    return [];
+  });
+
+  await render(<HomeScreen />);
+
+  expect(await screen.findByLabelText('Pending payments: 1')).toBeTruthy();
+  expect(screen.getByLabelText('30-day attendance: 100%')).toBeTruthy();
+  expect(screen.getByLabelText('1 active plans: 50%')).toBeTruthy();
+  expect(screen.getByLabelText('Reusable templates: 1')).toBeTruthy();
+});

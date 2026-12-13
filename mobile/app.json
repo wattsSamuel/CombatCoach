@@ -43,9 +43,23 @@
         }
       ],
       "expo-sqlite",
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true
+        }
+      ],
       "expo-secure-store",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/audio/bell.wav",
+            "./assets/audio/rest.wav",
+            "./assets/audio/countdown.wav"
+          ]
+        }
+      ],
       "expo-sharing",
       "expo-asset",
       [

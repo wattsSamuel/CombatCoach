@@ -8,6 +8,13 @@ export function useTimerAudio() {
 
   useEffect(() => {
     try {
+      void setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        interruptionMode: 'duckOthers',
+      }).catch((error) => {
+        initializationError.current = { cause: error };
+      });
       players.current.bell = createAudioPlayer(require('../assets/audio/bell.wav'));
       players.current.rest = createAudioPlayer(require('../assets/audio/rest.wav'));
       players.current.countdown = createAudioPlayer(require('../assets/audio/countdown.wav'));
