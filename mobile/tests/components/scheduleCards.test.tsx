@@ -24,6 +24,7 @@ const handlers = () => ({
   onCancel: jest.fn(),
   onRestore: jest.fn(),
   onShareReceipt: jest.fn(),
+  onMoveNextDay: jest.fn(),
 });
 
 describe('PtSessionCard', () => {
@@ -43,6 +44,20 @@ describe('PtSessionCard', () => {
 
     expect(screen.queryByText('Attended')).toBeNull();
     expect(screen.queryByText('No-show')).toBeNull();
+  });
+
+  it('offers a conflict-checked one-day move action', async () => {
+    const props = handlers();
+    await render(
+      <PtSessionCard
+        booking={booking({})}
+        today="2025-01-09"
+        busy={false}
+        {...props}
+      />
+    );
+    await fireEvent.press(screen.getByText('Move 1 day'));
+    expect(props.onMoveNextDay).toHaveBeenCalledTimes(1);
   });
 
   it('offers a receipt only for paid sessions and flags overdue payment', async () => {

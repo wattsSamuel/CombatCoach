@@ -1,0 +1,26 @@
+appId: com.srlwatts.mobile
+name: Book a PT session and complete its payment
+---
+- launchApp:
+    clearState: true
+- tapOn: "Students"
+- tapOn: "Name"
+- inputText: "E2E Client"
+- tapOn: "Save"
+- assertVisible: "E2E Client"
+- tapOn: "Schedule"
+- tapOn:
+    text: "Show payment, notes and repeat"
+- tapOn: "Choose a current student (optional): Select a student"
+- tapOn: "E2E Client"
+- tapOn: "Session rate (£)"
+- inputText: "45"
+- tapOn: "Book session"
+- assertVisible: "PT SESSION"
+- tapOn: "Edit"
+- tapOn:
+    text: "Payment status: Unpaid"
+- tapOn: "Paid"
+- tapOn: "Update booking"
+- assertVisible: "Payment: Paid"
+- assertVisible: "Share receipt"

@@ -207,6 +207,30 @@ export default function Settings() {
       </Card>
 
       <Card flat>
+        <FormSection title="Payment follow-up" description="Choose where payment reminders open and customize the message.">
+          <OptionPicker
+            label="Payment reminder channel"
+            title="Choose payment reminder channel"
+            placeholder="Choose channel"
+            value={values.paymentChannel ?? "share"}
+            options={[
+              { label: "Share sheet", value: "share" },
+              { label: "SMS", value: "sms" },
+              { label: "Email", value: "email" },
+            ]}
+            onChange={value => set("paymentChannel", value)}
+          />
+          <Field
+            label="Payment reminder message"
+            multiline
+            value={values.paymentReminderTemplate ?? "Hi {{client}}, this is a reminder for your PT session on {{date}} at {{time}}. Amount due: {{amount}}. {{coach}}"}
+            onChange={value => set("paymentReminderTemplate", value)}
+          />
+          <Label>Available placeholders: client, date, time, amount, coach.</Label>
+        </FormSection>
+      </Card>
+
+      <Card flat>
         <FormSection title="Timer defaults" collapsedSummary={`${values.rounds} rounds · ${values.work}s work · ${values.rest}s rest`} defaultOpen={false}>
         <Field
           label="Rounds"

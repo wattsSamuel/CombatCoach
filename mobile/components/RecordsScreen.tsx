@@ -1,5 +1,5 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, ScrollView, Text, TouchableOpacity, View, StyleSheet } from "react-native";
+import { Alert, FlatList, ScrollView, Text, TouchableOpacity, View, StyleSheet } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -46,6 +46,7 @@ import { classPay } from "../utils/classPay";
 import { markPtPaid, setMissingPtRates, setPtRate } from "../utils/sessionActions";
 import { hapticError, hapticSuccess, hapticWarning } from "../utils/haptics";
 import { useFeedback } from "../contexts/FeedbackContext";
+import type { PaymentChannel } from "../utils/paymentMessaging";
 import { getCombos } from "../repositories/comboRepository";
 import { refreshDailySummaries } from "../utils/dailySummary";
 import {
@@ -167,6 +168,7 @@ export default function RecordsScreen({
   const recordId = typeof recordIdParam === "string" ? recordIdParam : "";
   const comboId = typeof comboIdParam === "string" ? comboIdParam : "";
   const [recordsLoaded, setRecordsLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [fields, setFields] = useState<Fields>(initialFields);
   const [editing, setEditing] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -195,6 +197,8 @@ export default function RecordsScreen({
   const [classMonth, setClassMonth] = useState(() => monthStart(new Date()));
   const [currency, setCurrency] = useState("GBP");
   const [profileCoachName, setProfileCoachName] = useState("");
+  const [paymentChannel, setPaymentChannel] = useState<PaymentChannel>("share");
+  const [paymentTemplate, setPaymentTemplate] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [classEarningsError, setClassEarningsError] = useState("");
@@ -229,6 +233,9 @@ export default function RecordsScreen({
         const profile = settings.find((row) => row.id === "timer-defaults") ?? settings[0];
         setCurrency(profile?.fields.currency ?? "GBP");
         setProfileCoachName(profile?.fields.coachName?.trim() ?? "");
+        const channel = profile?.fields.paymentChannel;
+        setPaymentChannel(channel === "sms" || channel === "email" ? channel : "share");
+        setPaymentTemplate(profile?.fields.paymentReminderTemplate ?? "");
         setProfileLoaded(true);
         setProfileError("");
       } catch (cause) {
@@ -330,6 +337,11 @@ export default function RecordsScreen({
       setError(String(cause));
     }
   }, [kind, specs]);
+
+  const pullToRefresh = useCallback(() => {
+    setRefreshing(true);
+    void refresh().finally(() => setRefreshing(false));
+  }, [refresh]);
 
   useFocusEffect(
     useCallback(() => {
@@ -1227,7 +1239,9 @@ export default function RecordsScreen({
   return (
     <Page
       scrollRef={pageRef}
-      footer={<Button title={editing ? "Update" : "Save"} onPress={submit} disabled={busy} />}
+      refreshing={refreshing}
+      onRefresh={pullToRefresh}
+      footer={<Button title={busy ? "Saving on this device…" : editing ? "Update" : "Save"} onPress={submit} disabled={busy} accessibilityState={{ busy }} />}
     >
       {kind === "classes" && (
         <View>
@@ -1607,7 +1621,7 @@ export default function RecordsScreen({
         </Label>
       )}
       {kind !== "classes" && rows.length === 0 && (
-        <Label>No records yet.</Label>
+        <Label>{recordsLoaded ? `No ${title.toLowerCase()} records yet. Add the first one above.` : `Loading ${title.toLowerCase()}…`}</Label>
       )}
 
       {kind === "students" && (
@@ -1650,7 +1664,19 @@ export default function RecordsScreen({
         </Card>
       )}
 
-      {visibleRows.map((row) => {
+      {/* A nested list is enabled only for large result sets to avoid competing scroll gestures for short lists. */}
+      {(
+        <FlatList
+          accessibilityLabel={`${title} records`}
+          data={visibleRows}
+          keyExtractor={row => row.id}
+          nestedScrollEnabled
+          scrollEnabled={visibleRows.length > 15}
+          initialNumToRender={visibleRows.length > 15 ? 6 : visibleRows.length}
+          maxToRenderPerBatch={8}
+          windowSize={4}
+          style={styles.virtualizedRecords}
+          renderItem={({ item: row }) => {
         const rowRoster =
           kind === "classes" ? readRosterIds(row.fields.rosterStudentIds) : undefined;
         const rowRosterNames = rowRoster?.ids.map(
@@ -1745,6 +1771,9 @@ export default function RecordsScreen({
                   bookings={bookingRows}
                   error={bookingError}
                   currency={currency}
+                  coachName={profileCoachName}
+                  paymentChannel={paymentChannel}
+                  paymentTemplate={paymentTemplate}
                   onMarkPaid={async (id) => {
                     const updated = await markPtPaid(id);
                     setBookingRows(current => current?.map(booking => booking.id === id ? updated : booking));
@@ -1799,7 +1828,9 @@ export default function RecordsScreen({
             </View>
           </Card>
         );
-      })}
+          }}
+        />
+      )}
     </Page>
   );
 }
@@ -1838,5 +1869,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
+  },
+  virtualizedRecords: {
+    maxHeight: 620,
+    borderRadius: 12,
   },
 });

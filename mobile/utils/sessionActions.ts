@@ -7,6 +7,7 @@ export type PtAttendance = "Attended" | "No-show";
 export type ScheduleStatus = "Planned" | "Completed" | "Cancelled";
 
 export async function cancelScheduleEntry(kind: "bookings" | "classes", entry: Session) {
+  // Cancellation retains financial and attendance data so the record remains visible for reporting.
   const fields: Fields = { ...entry.fields, status: "Cancelled" };
   if (kind === "bookings") await cancelBookingReminder(entry.fields.notificationId).catch(() => undefined);
   else await cancelBookingReminder(entry.fields.classNotificationId).catch(() => undefined);
@@ -40,6 +41,7 @@ export function setPtRate(id: string, rate: string) {
 }
 
 export async function setMissingPtRates(ids: string[], rate: string) {
+  // Re-read records and update only sessions still missing a valid rate before the batch write.
   if (parsePaymentAmount(rate) === undefined) {
     throw new Error("Enter a non-negative session rate.");
   }
@@ -65,6 +67,7 @@ export async function setMissingPtRates(ids: string[], rate: string) {
 }
 
 export async function markPtAttendance(entry: Session, attendance: PtAttendance) {
+  // Completing a booking consumes a package credit and cancels its obsolete reminder.
   const fields: Fields = { ...entry.fields, status: "Completed", attendance };
   await cancelBookingReminder(entry.fields.notificationId).catch(() => undefined);
   delete fields.notificationId;

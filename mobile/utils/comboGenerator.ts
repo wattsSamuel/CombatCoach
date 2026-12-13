@@ -15,6 +15,7 @@ type GenerateComboOptions = {
 };
 
 const sideOf = (name: string) => {
+  // Technique names are normalized loosely because custom techniques use free-form names.
   if (/\b(lead|left|switch|jab|parry|catch)\b/i.test(name)) return 'lead';
   if (/\b(rear|right|cross|rear hook|rear uppercut)\b/i.test(name)) return 'rear';
   return 'neutral';
@@ -24,6 +25,7 @@ function weightedPick<T>(
   candidates: { value: T; weight: number }[],
   random: () => number
 ) {
+  // Select by cumulative weight rather than returning the first "valid" candidate.
   const total = candidates.reduce((sum, candidate) => sum + candidate.weight, 0);
   if (total <= 0) return candidates[0]?.value;
   let choice = Math.min(random(), 0.999999999) * total;
@@ -39,6 +41,7 @@ function transitionScore(
   to: ComboTechnique,
   sequence: ComboTechnique[]
 ) {
+  // Hand-written transition rules provide useful defaults before the user has saved combos.
   const side = sideOf(from.name);
   const nextSide = sideOf(to.name);
   let score = 1;
@@ -90,6 +93,7 @@ export function generateCombo({
   const transitions = new Map<string, number>();
   const starts = new Map<string, number>();
 
+  // Saved and favorited combos train a small Markov model for starting and transition preferences.
   for (const combo of relevantCombos) {
     const multiplier = (combo.favourite ? 3 : 1) *
       (!difficulty || combo.difficulty === difficulty ? 2 : 1);
@@ -118,6 +122,7 @@ export function generateCombo({
   if (!starter) return [];
 
   const sequence = [starter];
+  // Combine learned transition frequency with combat-flow rules for every next step.
   while (sequence.length < length) {
     const previous = sequence[sequence.length - 1];
     const candidates = techniques.length > 1
