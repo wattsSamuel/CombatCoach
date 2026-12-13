@@ -9,18 +9,38 @@ class RoundTimerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("RoundTimer")
 
-    AsyncFunction("start") { schedule: String, startedAt: Double, elapsed: Double ->
+    AsyncFunction("start") {
+      schedule: String,
+      startedAt: Double,
+      elapsed: Double,
+      soundSettings: String,
+      soundEnabled: Boolean,
+      running: Boolean
+      ->
       val context = requireNotNull(appContext.reactContext)
       val intent = Intent(context, RoundTimerService::class.java)
         .putExtra("schedule", schedule)
         .putExtra("startedAt", startedAt.toLong())
         .putExtra("elapsed", elapsed.toLong())
-      ContextCompat.startForegroundService(context, intent)
+        .putExtra("soundSettings", soundSettings)
+        .putExtra("soundEnabled", soundEnabled)
+        .putExtra("running", running)
+      try {
+        ContextCompat.startForegroundService(context, intent)
+      } catch (cause: Exception) {
+        throw IllegalStateException("Could not start the lock-screen timer service.", cause)
+      }
     }
 
     AsyncFunction("stop") {
       val context = requireNotNull(appContext.reactContext)
       context.stopService(Intent(context, RoundTimerService::class.java))
+      RoundTimerService.clearState(context)
+    }
+
+    AsyncFunction("getState") {
+      val context = requireNotNull(appContext.reactContext)
+      RoundTimerService.state(context)
     }
   }
 }

@@ -34,6 +34,7 @@ beforeEach(() => {
 
 it('saves, previews and reloads separate timer sounds and volume', async () => {
   const rendered = await render(<Settings />);
+  await fireEvent.press(await screen.findByLabelText('Expand Timer defaults'));
   await screen.findByLabelText('Round start: Boxing bell');
   await fireEvent.press(screen.getByLabelText('Round start: Boxing bell'));
   await fireEvent.press(screen.getByRole('button', { name: 'Rest tone' }));
@@ -52,6 +53,7 @@ it('saves, previews and reloads separate timer sounds and volume', async () => {
 
   await rendered.unmount();
   await render(<Settings />);
+  await fireEvent.press(await screen.findByLabelText('Expand Timer defaults'));
   expect(await screen.findByLabelText('Round start: Rest tone')).toBeTruthy();
   expect(screen.getByLabelText('Rest start: Countdown beep')).toBeTruthy();
   expect(screen.getByLabelText('Timer sound volume: 75%')).toBeTruthy();
@@ -59,6 +61,7 @@ it('saves, previews and reloads separate timer sounds and volume', async () => {
 
 it('offers alternate timer sounds for every cue', async () => {
   await render(<Settings />);
+  await fireEvent.press(await screen.findByLabelText('Expand Timer defaults'));
   await fireEvent.press(await screen.findByLabelText('Session complete: Boxing bell'));
   expect(screen.getByRole('button', { name: 'Double beep' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Referee whistle' })).toBeTruthy();
