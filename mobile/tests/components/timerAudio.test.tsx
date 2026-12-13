@@ -50,9 +50,14 @@ it('plays the selected sound and releases players on unmount', async () => {
     await playSound('none', 1);
   });
   expect(players[1].volume).toBe(0.5);
-  expect(mockSetAudioModeAsync).toHaveBeenCalledTimes(1);
-  expect(mockSetAudioModeAsync).toHaveBeenCalledWith({ interruptionMode: 'mixWithOthers' });
-  expect(mockSetAudioModeAsync.mock.invocationCallOrder[0]).toBeLessThan(players[1].play.mock.invocationCallOrder[0]);
+  expect(mockSetAudioModeAsync).toHaveBeenCalledTimes(2);
+  expect(mockSetAudioModeAsync).toHaveBeenNthCalledWith(1, {
+    playsInSilentMode: true,
+    shouldPlayInBackground: true,
+    interruptionMode: 'duckOthers',
+  });
+  expect(mockSetAudioModeAsync).toHaveBeenNthCalledWith(2, { interruptionMode: 'mixWithOthers' });
+  expect(mockSetAudioModeAsync.mock.invocationCallOrder[1]).toBeLessThan(players[1].play.mock.invocationCallOrder[0]);
   expect(players[1].seekTo).toHaveBeenCalledWith(0);
   expect(players[1].play).toHaveBeenCalledTimes(1);
   expect(players[0].play).not.toHaveBeenCalled();
@@ -69,7 +74,7 @@ it('reports audio mode failures without playing a sound', async () => {
     release: jest.fn(),
   }));
   players.forEach(player => mockCreateAudioPlayer.mockReturnValueOnce(player as never));
-  mockSetAudioModeAsync.mockRejectedValueOnce(new Error('Audio mode unavailable'));
+  mockSetAudioModeAsync.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Audio mode unavailable'));
   let playSound: ReturnType<typeof useTimerAudio>;
 
   function AudioUser() {

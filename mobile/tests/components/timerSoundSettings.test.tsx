@@ -61,6 +61,7 @@ it('saves, previews and reloads separate timer sounds and volume', async () => {
 
 it('offers alternate timer sounds for every cue', async () => {
   await render(<Settings />);
+  await fireEvent.press(await screen.findByLabelText('Expand Timer defaults'));
   await fireEvent.press(await screen.findByLabelText('Session complete: Boxing bell'));
   expect(screen.getByRole('button', { name: 'Double beep' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Referee whistle' })).toBeTruthy();

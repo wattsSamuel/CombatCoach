@@ -685,8 +685,7 @@ export default function ComboBuilder() {
 
                     <Card flat>
                         <FormSection title="Quick add" description="Build faster from saved favorites and recent techniques.">
-                        <Button title="Generate realistic combo" secondary onPress={generateRandomCombo} />
-                        <Label>Quick add</Label>
+                        <Button title="Generate realistic combo" secondary compact onPress={generateRandomCombo} />
                         {favoriteTechniques.length > 0 && (
                             <View>
                                 <Label>Favorite techniques</Label>
@@ -728,7 +727,7 @@ export default function ComboBuilder() {
 
                     <Card flat>
                         <FormSection title="Technique library" description="Filter, favorite, and add techniques to the current sequence.">
-                            <View style={styles.libraryHeader}>
+                        <View style={styles.libraryHeader}>
                             <Button
                                 title={addingTechnique ? 'Cancel' : 'Add technique'}
                                 secondary={addingTechnique}

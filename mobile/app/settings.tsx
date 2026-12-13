@@ -3,7 +3,7 @@ import { Text } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useFocusEffect } from "expo-router";
 
-import { Button, Card, Field, FormSection, Label, Page } from "../components/CoachUI";
+import { Button, Card, Field, FormSection, Label, Page, Title } from "../components/CoachUI";
 import DataSafetyCards from "../components/settings/DataSafetyCards";
 import TimerSoundSettings from "../components/settings/TimerSoundSettings";
 import { ClockTimePicker, DurationPicker, OptionPicker } from "../components/TimePickers";
@@ -137,6 +137,7 @@ export default function Settings() {
 
   return (
     <Page footer={<Button title="Save preferences" disabled={!ready || !themeReady || busy} onPress={() => void submit()} />}>
+      <Title>Settings</Title>
 
       <Card flat>
         <FormSection title="Appearance">

@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { hapticHeavy } from '../utils/haptics';
 import { AppState, Platform, Vibration } from 'react-native';
+import { hapticHeavy } from '../utils/haptics';
 
 import { createSchedule, locate, Phase, shouldPlayCountdownCue } from '../utils/timer';
 import {
