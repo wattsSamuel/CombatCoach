@@ -211,26 +211,20 @@ export function ClientBookingHistory({
           const amount = parsePaymentAmount(booking.fields.rate);
           return (
             <View key={booking.id} style={styles.booking}>
-              <View style={styles.bookingHeader}>
-                <Text style={[styles.bookingDate, { color: colors.text }]}>
-                  {date} · {time} · {booking.fields.duration} min
-                </Text>
-                <Text
-                  style={[
-                    styles.statusPill,
-                    {
-                      color: booking.fields.paymentStatus === "Paid" ? colors.success : colors.warning,
-                      backgroundColor: booking.fields.paymentStatus === "Paid"
-                        ? `${colors.success}20`
-                        : `${colors.warning}20`,
-                    },
-                  ]}
-                >
-                  {booking.fields.paymentStatus || "Unpaid"}
-                </Text>
-              </View>
-              <Text style={[styles.upcomingLabel, { color: upcoming ? colors.primary : colors.secondaryText }]}>
-                {upcoming ? "Upcoming" : "Past session"}
+              <Text
+                style={[
+                  styles.bookingDate,
+                  {
+                    color: booking.fields.paymentStatus === "Paid"
+                      ? colors.success
+                      : colors.warning,
+                    backgroundColor: booking.fields.paymentStatus === "Paid"
+                      ? `${colors.success}20`
+                      : `${colors.warning}20`,
+                  },
+                ]}
+              >
+                {`${date} · ${time} · ${booking.fields.duration} min · ${upcoming ? "Upcoming" : "Past"} · Payment: ${booking.fields.paymentStatus || "Unpaid"}`}
               </Text>
               <Label>Rate: {amount === undefined ? "Not set" : formatCurrency(amount, getCurrencyCode(currency))}</Label>
               {editingRate === booking.id ? (
@@ -303,29 +297,14 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingVertical: 6,
   },
-  bookingHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
   bookingDate: {
-    flex: 1,
     fontSize: 15,
     fontWeight: "700",
     lineHeight: 21,
-  },
-  statusPill: {
     borderRadius: 12,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 7,
     overflow: "hidden",
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  upcomingLabel: {
-    fontSize: 12,
-    fontWeight: "700",
   },
 });
 
