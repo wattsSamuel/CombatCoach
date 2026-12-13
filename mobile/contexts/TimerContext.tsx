@@ -40,6 +40,7 @@ function useTimerState() {
   const position = locate(schedule, elapsed);
   const done = schedule.length > 0 && !position.phase;
 
+  // Reconcile persisted elapsed time with the native Android timer after process or device restarts.
   useEffect(() => {
     let current = true;
     void (async () => {
@@ -146,6 +147,7 @@ function useTimerState() {
   }, [running, schedule]);
 
   useEffect(() => {
+    // State persists independently of the 100 ms display tick to keep the storage write volume low.
     if (!ready) return;
     const persist = async () => {
       try {
@@ -185,6 +187,7 @@ function useTimerState() {
   ]);
 
   useEffect(() => {
+    // Android may continue the timer natively in the background, so sync its clock when returning.
     if (!ready || !schedule.length) return;
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') return;
@@ -208,6 +211,7 @@ function useTimerState() {
   }, [ready, schedule]);
 
   const playAudioAlert = useCallback((cue: TimerSound) => {
+    // Audio failures are surfaced without stopping the timer itself.
     if (!sound) return;
     void playSound(cue, soundSettings.volume).catch(() => {
       setError('Audio alert unavailable.');

@@ -1,4 +1,4 @@
-import { ScrollView, View, Text, StyleSheet } from "react-native";
+import { FlatList, View, Text, StyleSheet } from "react-native";
 import { useMemo, useState } from "react";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
@@ -346,9 +346,14 @@ export function EarningsReport({
               Export CSV
             </Text>
           </View>
-          <ScrollView
+          {/* Virtualize the payment breakdown so large histories do not render every row at once. */}
+          <FlatList
             accessibilityLabel="Payment breakdown"
-            nestedScrollEnabled
+            data={visibleBreakdown}
+            keyExtractor={(item, index) => `${item.type}-${item.id}-${index}`}
+            initialNumToRender={8}
+            maxToRenderPerBatch={10}
+            windowSize={5}
             showsVerticalScrollIndicator={visibleBreakdown.length > 5}
             scrollEnabled={visibleBreakdown.length > 5}
             style={[
@@ -356,8 +361,7 @@ export function EarningsReport({
               { borderColor: colors.border },
               visibleBreakdown.length > 5 && styles.scrollableBreakdown,
             ]}
-          >
-            {visibleBreakdown.map((item, index) => (
+            renderItem={({ item, index }) => (
               <View key={index}>
                 <View style={styles.breakdownItem}>
                   <View style={styles.breakdownItemText}>
@@ -418,8 +422,8 @@ export function EarningsReport({
                   <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 )}
               </View>
-            ))}
-          </ScrollView>
+            )}
+          />
         </Card>
       )}
 

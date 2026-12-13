@@ -50,6 +50,7 @@ function DraggableStep({
   onMove: (from: number, to: number) => void;
   onStart: (index: number) => void;
 }) {
+  // Each rendered step owns its drag responder so reordering does not interfere with screen scrolling.
   const [drag] = useState(() => {
     const translateY = new Animated.Value(0);
     const responder = PanResponder.create({
@@ -115,6 +116,7 @@ export default function ComboBuilder() {
         'MMA',
     ]);
 
+    // The saved list and custom technique library are loaded together to keep filtering consistent.
     const refresh = useCallback(async () => {
         try {
             const [combos, custom] = await Promise.all([
@@ -128,6 +130,7 @@ export default function ComboBuilder() {
         }
     }, []);
 
+    // Restore the last in-progress sequence after a restart, including the combo being edited.
     useEffect(() => {
         let active = true;
         const restoreDraft = async () => {
@@ -183,6 +186,7 @@ export default function ComboBuilder() {
         }, [refresh])
     );
 
+    // Debounce draft writes so typing and rapid step changes do not repeatedly hit SQLite.
     useEffect(() => {
         if (!draftReady) return;
         const draft: ComboBuilderDraft = {
@@ -235,6 +239,7 @@ export default function ComboBuilder() {
         setError('');
     };
 
+    // Quick-add state doubles as generator training data through recency and favorites.
     const addTechnique = (technique: string) => {
         setCombo((current) => [...current, technique]);
         hapticSelection();
@@ -289,6 +294,7 @@ export default function ComboBuilder() {
     };
 
     const generateRandomCombo = () => {
+        // Generate only from the currently visible discipline/category/search pool.
         const pool = groupedTechniques.flatMap((group) =>
             group.items.map((item) => ({ name: item.name, category: group.category }))
         );
@@ -362,6 +368,7 @@ export default function ComboBuilder() {
         });
     };
 
+    // Merge built-in and user-created techniques before applying the active library filters.
     const groupedTechniques = (() => {
         const query = techniqueSearch.trim().toLowerCase();
         const library = Object.fromEntries(
@@ -427,6 +434,7 @@ export default function ComboBuilder() {
     const recentQuickAdd = recentTechniques.filter(
         (technique) => !favoriteTechniques.includes(technique)
     );
+    // Favorites are surfaced first in the saved list; additional controls filter this base order.
     const savedCombos = useMemo(
         () =>
             [...rows].sort(

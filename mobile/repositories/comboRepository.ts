@@ -59,6 +59,7 @@ export async function getComboBuilderDraft(): Promise<ComboBuilderDraft | undefi
   if (!row) return undefined;
 
   const parsed: unknown = JSON.parse(row.payload);
+  // Validate persisted drafts at the boundary because stale app versions may contain partial data.
   if (
     !isRecord(parsed) ||
     typeof parsed.name !== "string" ||
@@ -145,6 +146,7 @@ export async function saveCustomTechnique(
   category: string,
   styles: CombatStyle[]
 ) {
+  // Case-insensitive uniqueness prevents visually duplicated custom technique choices.
   const db = await getDatabase();
   const existing = await db.getFirstAsync<{ id: string }>(
     "SELECT id FROM custom_techniques WHERE name = ? COLLATE NOCASE LIMIT 1",

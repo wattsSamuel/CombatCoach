@@ -3,6 +3,7 @@ import {
   ScrollView,
   Text,
   TextInput,
+  RefreshControl,
   TouchableOpacity,
   View,
   StyleSheet,
@@ -17,16 +18,28 @@ export function Page({
   scrollRef,
   fullScreen = false,
   footer,
+  refreshing = false,
+  onRefresh,
 }: {
   children: ReactNode;
   scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
   fullScreen?: boolean;
   footer?: ReactNode;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }) {
   const { colors } = useAppTheme();
   const content = (
     <ScrollView
       ref={scrollRef}
+      refreshControl={onRefresh ? (
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+        />
+      ) : undefined}
       keyboardShouldPersistTaps="handled"
       scrollEnabled={!fullScreen}
       style={{ flex: 1 }}

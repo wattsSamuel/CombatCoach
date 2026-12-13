@@ -79,3 +79,17 @@ it('keeps existing defaults and rejects invalid stored sound settings', () => {
   expect(() => readTimerSoundSettings({ completeSound: 'unknown' })).toThrow('Invalid sound');
   expect(() => readTimerSoundSettings({ timerVolume: '2' })).toThrow('Invalid timer sound volume');
 });
+
+it('saves customizable payment reminder preferences', async () => {
+  await render(<Settings />);
+  await fireEvent.press(await screen.findByLabelText('Payment reminder channel: Share sheet'));
+  await fireEvent.press(screen.getByRole('button', { name: 'SMS' }));
+  await fireEvent.changeText(
+    screen.getByLabelText('Payment reminder message'),
+    'Hi {{client}}, please pay {{amount}} for {{date}}.'
+  );
+  const buttons = screen.getAllByText('Save preferences');
+  await fireEvent.press(buttons[buttons.length - 1]);
+  await waitFor(() => expect(mockSaved.paymentChannel).toBe('sms'));
+  expect(mockSaved.paymentReminderTemplate).toContain('{{amount}}');
+});

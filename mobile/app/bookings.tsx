@@ -33,7 +33,7 @@ import {
   weeklyDates,
 } from '../utils/bookingSchedule';
 import { classPay } from '../utils/classPay';
-import { packageStudent, ptPackageStatus } from '../utils/coaching';
+import { addDays, packageStudent, ptPackageStatus } from '../utils/coaching';
 import { hapticError, hapticSuccess } from '../utils/haptics';
 import { useFeedback } from '../contexts/FeedbackContext';
 import {
@@ -76,6 +76,7 @@ export default function Bookings() {
   const recordId = typeof recordIdParam === 'string' ? recordIdParam : '';
   const [bookings, setBookings] = useState<Entry[]>([]);
   const [bookingsLoaded, setBookingsLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [classes, setClasses] = useState<Entry[]>([]);
   const [students, setStudents] = useState<Entry[]>([]);
   const [packages, setPackages] = useState<Entry[]>([]);
@@ -166,6 +167,11 @@ export default function Bookings() {
   useFocusEffect(useCallback(() => {
     void refresh();
   }, [refresh]));
+
+  const pullToRefresh = () => {
+    setRefreshing(true);
+    void refresh().finally(() => setRefreshing(false));
+  };
 
   useEffect(() => {
     if (bookingsLoaded) refreshDailySummaries();
@@ -884,6 +890,65 @@ export default function Bookings() {
     });
   };
 
+  const moveBookingNextDay = (booking: Entry) => runSessionAction(async () => {
+    // Reuse the normal conflict checks before changing dates or rescheduling notifications.
+    const nextDate = addDays(booking.fields.date ?? today, 1);
+    const candidate: { id: string; fields: Fields } = {
+      id: booking.id,
+      fields: { ...booking.fields, date: nextDate },
+    };
+    const bookingConflict = findBookingConflict(bookings, [candidate], booking.id);
+    if (bookingConflict) {
+      throw new Error(`Cannot move: overlaps ${bookingConflict.conflict.fields.client ?? 'another PT session'}.`);
+    }
+    const classConflict = findBookingClassConflict(classes, [candidate]);
+    if (classConflict) {
+      throw new Error(`Cannot move: overlaps ${classConflict.conflict.fields.name ?? 'a class'}.`);
+    }
+    await cancelBookingReminder(booking.fields.notificationId).catch(() => undefined);
+    const notificationId = await scheduleOneHourReminder({
+      id: booking.id,
+      client: candidate.fields.client ?? '',
+      date: nextDate,
+      time: candidate.fields.time ?? '',
+    });
+    const nextFields: Fields = { ...candidate.fields };
+    delete nextFields.notificationId;
+    if (notificationId) nextFields.notificationId = notificationId;
+    await save('bookings', nextFields, booking.id);
+  });
+
+  const moveClassNextDay = (classEntry: Entry) => runSessionAction(async () => {
+    // Move classes as a single action and rebuild the reminder with the same lead time.
+    const nextDate = addDays(classEntry.fields.date ?? today, 1);
+    const candidate: { id: string; fields: Fields } = {
+      id: classEntry.id,
+      fields: { ...classEntry.fields, date: nextDate },
+    };
+    const classConflict = findClassConflict(classes, candidate, classEntry.id);
+    if (classConflict) {
+      throw new Error(`Cannot move: overlaps ${classConflict.conflict.fields.name ?? 'another class'}.`);
+    }
+    const bookingConflict = findClassBookingConflict(bookings, candidate);
+    if (bookingConflict) {
+      throw new Error(`Cannot move: overlaps ${bookingConflict.conflict.fields.client ?? 'a PT session'}.`);
+    }
+    await cancelBookingReminder(classEntry.fields.classNotificationId).catch(() => undefined);
+    const nextFields: Fields = { ...candidate.fields };
+    delete nextFields.classNotificationId;
+    if (classEntry.fields.classReminderEnabled === 'true') {
+      const notificationId = await scheduleClassReminder({
+        id: classEntry.id,
+        name: nextFields.name ?? 'Class',
+        date: nextDate,
+        time: nextFields.startTime ?? nextFields.time ?? '',
+        minutesBefore: Number(nextFields.classReminderMinutes ?? '60'),
+      });
+      if (notificationId) nextFields.classNotificationId = notificationId;
+    }
+    await save('classes', nextFields, classEntry.id);
+  });
+
   const exportCalendar = async () => {
     setBusy(true);
     try {
@@ -909,10 +974,15 @@ export default function Bookings() {
   return (
     <Page
       scrollRef={pageRef}
+      refreshing={refreshing}
+      onRefresh={pullToRefresh}
       footer={
         <Button
-          title={bookingType === 'Class' ? 'Book class' : editing ? 'Update booking' : 'Book session'}
+          title={busy
+            ? 'Saving on this device…'
+            : bookingType === 'Class' ? 'Book class' : editing ? 'Update booking' : 'Book session'}
           disabled={busy}
+          accessibilityState={{ busy }}
           onPress={submit}
         />
       }
@@ -1076,6 +1146,7 @@ export default function Bookings() {
           onShareReceipt={() => void shareReceipt(item.booking).catch(cause => {
             showFeedback({ message: `Could not share receipt: ${String(cause)}`, tone: 'error' });
           })}
+          onMoveNextDay={() => moveBookingNextDay(item.booking)}
           onMarkPaid={() => runSessionAction(async () => {
             const updated = await markPtPaid(item.booking.id);
             if (editing === updated.id) {
@@ -1101,6 +1172,7 @@ export default function Bookings() {
           onRestore={() => runSessionAction(async () => {
             await restoreScheduleEntry('classes', item.classEntry);
           })}
+          onMoveNextDay={() => moveClassNextDay(item.classEntry)}
         />
       ))}
 

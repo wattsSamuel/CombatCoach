@@ -11,30 +11,49 @@ function SwipeableCard({
   children,
   onEdit,
   onDelete,
+  onMoveNextDay,
 }: {
   children: ReactNode;
   onEdit: () => void;
   onDelete: () => void;
+  onMoveNextDay?: () => void;
 }) {
   const { colors } = useAppTheme();
   const reducedMotion = useReducedMotion();
   const [x] = useState(() => new Animated.Value(0));
+  const [y] = useState(() => new Animated.Value(0));
   const panResponder = useMemo(() => PanResponder.create({
       onMoveShouldSetPanResponder: (_, state) =>
-        Math.abs(state.dx) > 8 && Math.abs(state.dx) > Math.abs(state.dy),
-      onPanResponderMove: (_, state) => x.setValue(Math.min(0, Math.max(-148, state.dx))),
+        Math.abs(state.dx) > 8 || (Boolean(onMoveNextDay) && Math.abs(state.dy) > 12),
+      onPanResponderMove: (_, state) => {
+        if (Math.abs(state.dx) > Math.abs(state.dy)) {
+          x.setValue(Math.min(0, Math.max(-148, state.dx)));
+        } else if (onMoveNextDay) {
+          y.setValue(Math.max(0, Math.min(64, state.dy)));
+        }
+      },
       onPanResponderRelease: (_, state) => {
-        const target = state.dx < -56 ? -148 : 0;
-        if (reducedMotion) x.setValue(target);
+        if (onMoveNextDay && state.dy > 52 && Math.abs(state.dy) > Math.abs(state.dx)) {
+          onMoveNextDay();
+          y.setValue(0);
+          x.setValue(0);
+          return;
+        }
+        const target = Math.abs(state.dx) > Math.abs(state.dy) && state.dx < -56 ? -148 : 0;
+        if (reducedMotion) {
+          x.setValue(target);
+          y.setValue(0);
+        }
         else {
           Animated.spring(x, {
             toValue: target,
             useNativeDriver: true,
             bounciness: 0,
           }).start();
+          Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
         }
       },
-    }), [reducedMotion, x]);
+    }), [onMoveNextDay, reducedMotion, x, y]);
   const runAction = (action: () => void) => {
     if (reducedMotion) x.setValue(0);
     else Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
@@ -63,7 +82,7 @@ function SwipeableCard({
       </View>
       <Animated.View
         {...panResponder.panHandlers}
-        style={{ transform: [{ translateX: x }] }}
+        style={{ transform: [{ translateX: x }, { translateY: y }] }}
       >
         {children}
       </Animated.View>
@@ -84,6 +103,7 @@ type PtProps = {
   onCancel: () => void;
   onRestore: () => void;
   onShareReceipt: () => void;
+  onMoveNextDay: () => void;
   coachName?: string;
 };
 
@@ -99,6 +119,7 @@ export function PtSessionCard({
   onMarkPaid,
   onCancel,
   onRestore,
+  onMoveNextDay,
   onShareReceipt,
   coachName,
 }: PtProps) {
@@ -108,7 +129,7 @@ export function PtSessionCard({
   const canMark = !completed && !cancelled && (fields.date ?? '') <= today;
 
   return (
-    <SwipeableCard onEdit={onEdit} onDelete={onDelete}>
+    <SwipeableCard onEdit={onEdit} onDelete={onDelete} onMoveNextDay={onMoveNextDay}>
     <Card>
       <Label>PT SESSION · {fields.time} · {fields.client}</Label>
       {cancelled && <Label>Status: Cancelled</Label>}
@@ -146,6 +167,9 @@ export function PtSessionCard({
       )}
       <View style={s.row}>
         <Button title="Edit" secondary disabled={busy} onPress={onEdit} />
+        {!completed && !cancelled && (
+          <Button title="Move 1 day" secondary disabled={busy} onPress={onMoveNextDay} />
+        )}
         {onDuplicate && <Button title="Duplicate" secondary disabled={busy} onPress={onDuplicate} />}
         <Button title="Delete" secondary disabled={busy} onPress={onDelete} />
         {!completed && !cancelled && <Button title="Cancel session" secondary disabled={busy} onPress={onCancel} />}
@@ -166,6 +190,7 @@ export function ClassScheduleCard({
   onUndo,
   onCancel,
   onRestore,
+  onMoveNextDay,
   coachName,
 }: {
   classEntry: Entry;
@@ -179,13 +204,14 @@ export function ClassScheduleCard({
   onCancel?: () => void;
   onRestore?: () => void;
   coachName?: string;
+  onMoveNextDay?: () => void;
 }) {
   const { fields } = classEntry;
   const completed = fields.status === 'Completed';
   const cancelled = fields.status === 'Cancelled';
   const edit = onEdit ?? (() => router.push({ pathname: '/classes', params: { id: classEntry.id } }));
   return (
-    <SwipeableCard onEdit={edit} onDelete={onDelete ?? (() => undefined)}>
+    <SwipeableCard onEdit={edit} onDelete={onDelete ?? (() => undefined)} onMoveNextDay={onMoveNextDay}>
     <Card>
       <Label>CLASS · {fields.name}</Label>
       <Label>
@@ -203,6 +229,9 @@ export function ClassScheduleCard({
         {cancelled && onRestore && <Button title="Restore class" secondary disabled={busy} onPress={onRestore} />}
         {!completed && !cancelled && onCancel && <Button title="Cancel class" secondary disabled={busy} onPress={onCancel} />}
         <Button title="Edit class" secondary disabled={busy} onPress={edit} />
+        {!completed && !cancelled && onMoveNextDay && (
+          <Button title="Move class 1 day" secondary disabled={busy} onPress={onMoveNextDay} />
+        )}
         {onDuplicate && <Button title="Duplicate class" secondary disabled={busy} onPress={onDuplicate} />}
         {onDelete && <Button title="Delete class" secondary disabled={busy} onPress={onDelete} />}
       </View>

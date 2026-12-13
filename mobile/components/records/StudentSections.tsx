@@ -14,6 +14,8 @@ import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { Button, Field, Label } from "../CoachUI";
 import { hapticError, hapticSuccess } from "../../utils/haptics";
+import { PaymentChannel, sendPaymentMessage } from "../../utils/paymentMessaging";
+import { paymentMessage } from "../../utils/paymentTemplate";
 
 export function StudentAttendance({
   studentId,
@@ -74,6 +76,9 @@ export function ClientBookingHistory({
   onMarkPaid,
   onSaveRate,
   onSaveMissingRates,
+  coachName,
+  paymentChannel = "share",
+  paymentTemplate,
 }: {
   clientId: string;
   client: string;
@@ -83,6 +88,9 @@ export function ClientBookingHistory({
   onMarkPaid: (id: string) => Promise<void>;
   onSaveRate: (id: string, rate: string) => Promise<void>;
   onSaveMissingRates: (ids: string[], rate: string) => Promise<void>;
+  coachName?: string;
+  paymentChannel?: PaymentChannel;
+  paymentTemplate?: string;
 }) {
   const { colors } = useAppTheme();
   const [paying, setPaying] = useState<string>();
@@ -160,6 +168,25 @@ export function ClientBookingHistory({
     booking => parsePaymentAmount(booking.fields.rate) === undefined
   ).length;
 
+  const sharePaymentMessage = (booking: Entry) => {
+    // Paid sessions use a receipt; unpaid sessions use the coach's configurable reminder template.
+    const amount = parsePaymentAmount(booking.fields.rate);
+    if (amount === undefined) throw new Error("Add a valid rate before sharing a payment message.");
+    const formatted = formatCurrency(amount, getCurrencyCode(currency));
+    const paid = booking.fields.paymentStatus === "Paid";
+    const title = paid ? "PT session receipt" : "PT payment reminder";
+    const message = paid
+        ? `CombatCoach receipt\nClient: ${client}\nDate: ${booking.fields.date ?? ""}\nAmount: ${formatted}\nStatus: Paid${coachName ? `\nCoach: ${coachName}` : ""}`
+        : paymentMessage(paymentTemplate, {
+            client,
+            date: booking.fields.date ?? "",
+            time: booking.fields.time ?? "",
+            amount: formatted,
+            coach: coachName ?? "",
+          });
+    return sendPaymentMessage(paymentChannel, title, message);
+  };
+
   return (
     <View style={{ gap: 4 }}>
       <Label>PT booking history</Label>
@@ -213,12 +240,34 @@ export function ClientBookingHistory({
                 />
               )}
               {(!booking.fields.paymentStatus || booking.fields.paymentStatus === "Unpaid") && (
+                <>
+                  <Button
+                    title="Mark paid"
+                    accessibilityLabel={`Mark PT session paid: ${client}, ${date} ${time}`}
+                    secondary
+                    disabled={paying !== undefined}
+                    onPress={() => void markPaid(booking.id)}
+                  />
+                  {amount !== undefined && (
+                    <Button
+                      title="Send payment reminder"
+                      secondary
+                      disabled={paying !== undefined}
+                      onPress={() => void sharePaymentMessage(booking).catch(cause =>
+                        setPaymentError(`Could not share payment reminder: ${String(cause)}`)
+                      )}
+                    />
+                  )}
+                </>
+              )}
+              {booking.fields.paymentStatus === "Paid" && amount !== undefined && (
                 <Button
-                  title="Mark paid"
-                  accessibilityLabel={`Mark PT session paid: ${client}, ${date} ${time}`}
+                  title="Share receipt"
                   secondary
                   disabled={paying !== undefined}
-                  onPress={() => void markPaid(booking.id)}
+                  onPress={() => void sharePaymentMessage(booking).catch(cause =>
+                    setPaymentError(`Could not share receipt: ${String(cause)}`)
+                  )}
                 />
               )}
             </View>
