@@ -27,7 +27,7 @@ export type Tool = {
 export const primaryTools: readonly Tool[] = [
   {
     title: "Combo Builder",
-    description: "Build and save Muay Thai combinations",
+    description: "Build and save combinations",
     icon: "flash-outline",
     route: "/combos",
   },
