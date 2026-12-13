@@ -21,6 +21,9 @@ const handlers = () => ({
   onAttendance: jest.fn(),
   onUndo: jest.fn(),
   onMarkPaid: jest.fn(),
+  onCancel: jest.fn(),
+  onRestore: jest.fn(),
+  onShareReceipt: jest.fn(),
 });
 
 describe('PtSessionCard', () => {
@@ -42,6 +45,31 @@ describe('PtSessionCard', () => {
     expect(screen.queryByText('No-show')).toBeNull();
   });
 
+  it('offers a receipt only for paid sessions and flags overdue payment', async () => {
+    const props = handlers();
+    await render(
+      <PtSessionCard
+        booking={booking({ rate: '35', paymentStatus: 'Paid' })}
+        today="2025-01-10"
+        busy={false}
+        {...props}
+      />
+    );
+    await fireEvent.press(screen.getByText('Share receipt'));
+    expect(props.onShareReceipt).toHaveBeenCalledTimes(1);
+
+    const overdueProps = handlers();
+    await render(
+      <PtSessionCard
+        booking={booking({ rate: '35', paymentStatus: 'Unpaid' })}
+        today="2025-01-11"
+        busy={false}
+        {...overdueProps}
+      />
+    );
+    expect(screen.getByText('Payment follow-up needed')).toBeTruthy();
+  });
+
   it('shows the recorded outcome and allows undo', async () => {
     const props = handlers();
     await render(
@@ -58,6 +86,29 @@ describe('PtSessionCard', () => {
     await fireEvent.press(screen.getByText('Undo attendance'));
     expect(props.onUndo).toHaveBeenCalledTimes(1);
   });
+
+  it('supports cancelling and restoring a PT session', async () => {
+    const cancelProps = handlers();
+    const rendered = await render(
+      <PtSessionCard booking={booking({})} today="2025-01-10" busy={false} {...cancelProps} />
+    );
+    await fireEvent.press(screen.getByText('Cancel session'));
+    expect(cancelProps.onCancel).toHaveBeenCalledTimes(1);
+    await rendered.unmount();
+
+    const restoreProps = handlers();
+    await render(
+      <PtSessionCard
+        booking={booking({ status: 'Cancelled' })}
+        today="2025-01-10"
+        busy={false}
+        {...restoreProps}
+      />
+    );
+    expect(screen.getByText('Status: Cancelled')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Restore session'));
+    expect(restoreProps.onRestore).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ClassScheduleCard', () => {
@@ -70,6 +121,17 @@ describe('ClassScheduleCard', () => {
 
     expect(screen.getByText(/CLASS · Pads/)).toBeTruthy();
     expect(screen.getByText('Status: Planned')).toBeTruthy();
+  });
+
+  it('shows the profile coach name for historical classes', async () => {
+    await render(
+      <ClassScheduleCard
+        coachName="Taylor"
+        classEntry={{ id: 'c1', createdAt: '', fields: { name: 'Pads', coach: 'Former coach' } }}
+      />
+    );
+    expect(screen.getByText('Coach: Taylor')).toBeTruthy();
+    expect(screen.queryByText('Coach: Former coach')).toBeNull();
   });
 
   it('opens the selected class in the editor', async () => {

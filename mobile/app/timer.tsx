@@ -10,7 +10,6 @@ import {
   FormSection,
   Label,
   Page,
-  Title,
   s,
 } from '../components/CoachUI';
 import { DurationPicker } from '../components/TimePickers';
@@ -323,8 +322,6 @@ export default function Timer() {
     >
       <Stack.Screen options={{ headerShown: !immersiveLandscape }} />
       <StatusBar hidden={immersiveLandscape} />
-      {!immersiveLandscape && <Title>Round timer</Title>}
-
       {/* Timer configuration */}
 
       {schedule.length === 0 ? (

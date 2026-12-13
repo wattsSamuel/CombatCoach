@@ -47,6 +47,17 @@ async function initializeDatabase() {
       payload TEXT NOT NULL,
       updatedAt TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS custom_techniques (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      styles TEXT NOT NULL,
+      createdAt TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_custom_techniques_name
+      ON custom_techniques(name COLLATE NOCASE);
   `);
 
   const comboColumns = await db.getAllAsync<{ name: string }>(
@@ -58,5 +69,9 @@ async function initializeDatabase() {
   }
 
   await db.execAsync(coachSchema);
+  await db.execAsync(`
+    CREATE INDEX IF NOT EXISTS idx_coach_records_kind_created
+      ON coach_records(kind, createdAt DESC);
+  `);
   return db;
 }

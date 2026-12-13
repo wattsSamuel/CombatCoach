@@ -12,7 +12,6 @@ import {
   FormSummary,
   Label,
   Page,
-  Title,
   s,
 } from "./CoachUI";
 import { useAppTheme } from "../contexts/ThemeContext";
@@ -44,7 +43,9 @@ import MediaAttachments from "./MediaAttachments";
 import { parseAttachments } from "../utils/attachments";
 import { deleteAttachmentFiles } from "../utils/attachmentFiles";
 import { classPay } from "../utils/classPay";
-import { markPtPaid, setPtRate } from "../utils/sessionActions";
+import { markPtPaid, setMissingPtRates, setPtRate } from "../utils/sessionActions";
+import { hapticError, hapticSuccess, hapticWarning } from "../utils/haptics";
+import { useFeedback } from "../contexts/FeedbackContext";
 import { getCombos } from "../repositories/comboRepository";
 import { refreshDailySummaries } from "../utils/dailySummary";
 import {
@@ -146,6 +147,7 @@ export default function RecordsScreen({
   specs: Spec[];
 }) {
   const { colors } = useAppTheme();
+  const showFeedback = useFeedback();
   const today = dateKey(new Date());
   const initialFields: Fields =
     kind === "classes"
@@ -179,6 +181,7 @@ export default function RecordsScreen({
   const [classTemplates, setClassTemplates] = useState<Entry[]>([]);
   const [classTemplatesError, setClassTemplatesError] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [applyClassCostToSeries, setApplyClassCostToSeries] = useState(false);
   const [reusableTemplates, setReusableTemplates] = useState<ReusableTemplate[]>([]);
   const [selectedReusableTemplate, setSelectedReusableTemplate] = useState("");
   const [planLibrary, setPlanLibrary] = useState<
@@ -461,6 +464,7 @@ export default function RecordsScreen({
     setEditing(undefined);
     setRepeatWeekly(false);
     setRepeatCount("4");
+    setApplyClassCostToSeries(false);
     setSelectedTemplateId("");
     setStatusMessage("");
     setStatusWarning(false);
@@ -591,6 +595,7 @@ export default function RecordsScreen({
       }
     } catch (cause) {
       actionError = String(cause);
+      hapticError();
     }
     await refresh();
     if (actionError) {
@@ -599,7 +604,11 @@ export default function RecordsScreen({
       setError("");
       setStatusMessage(message);
       setStatusWarning(warning);
+      if (warning) hapticWarning();
+      else hapticSuccess();
+      showFeedback({ message, tone: warning ? "neutral" : "success" });
     }
+    if (actionError) showFeedback({ message: actionError, tone: "error" });
     setBusy(false);
   };
 
@@ -619,12 +628,14 @@ export default function RecordsScreen({
     }
 
     if (kind === "classes") {
-      if (!editing) {
-        savedFields.coach = profileCoachName;
-      }
+      if (profileCoachName) savedFields.coach = profileCoachName;
       const pay = classPay(fields);
       if (pay.kind === "invalid") {
         setError(pay.error);
+        return;
+      }
+      if (applyClassCostToSeries && editing && fields.seriesId && !fields.coachPayRate?.trim()) {
+        setError("Enter a coach pay amount before applying it to the weekly block.");
         return;
       }
       if (fields.startTime >= fields.endTime) {
@@ -784,6 +795,24 @@ export default function RecordsScreen({
           } else if (entries[0]) {
             await save("classes", entries[0].fields, entries[0].id);
           }
+          if (applyClassCostToSeries && editing && fields.seriesId && entries[0]) {
+            const siblingUpdates = rows
+              .filter(row =>
+                row.id !== editing &&
+                row.fields.seriesId === fields.seriesId
+              )
+              .map(row => ({
+                id: row.id,
+                fields: {
+                  ...row.fields,
+                  coachPayMethod: entries[0].fields.coachPayMethod || "Fixed",
+                  coachPayRate: entries[0].fields.coachPayRate,
+                },
+              }));
+            if (siblingUpdates.length > 0) {
+              await saveMany("classes", siblingUpdates);
+            }
+          }
         } catch (cause) {
           for (const notificationId of newReminderIds) {
             try {
@@ -809,7 +838,11 @@ export default function RecordsScreen({
         const parsedDate = parseDate(firstDate);
         if (parsedDate) setClassMonth(monthStart(parsedDate));
         reset(firstDate);
+        setApplyClassCostToSeries(false);
         const feedback = [
+          applyClassCostToSeries && editing
+            ? "Coach pay applied to the weekly block."
+            : "",
           entries.length > 1
             ? `Saved ${entries.length} weekly class occurrences.`
             : editing ? "Class updated." : "",
@@ -957,6 +990,7 @@ export default function RecordsScreen({
     setStatusMessage("");
     setRepeatWeekly(false);
     setRepeatCount("4");
+    setApplyClassCostToSeries(false);
     setSelectedTemplateId("");
 
     if (kind === "classes") {
@@ -967,6 +1001,42 @@ export default function RecordsScreen({
       }
     }
     requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
+  };
+
+  const cancelClassSeries = () => {
+    if (!fields.seriesId) return;
+    const series = rows.filter(row => row.fields.seriesId === fields.seriesId);
+    if (series.length === 0) return;
+    Alert.alert(
+      "Cancel weekly class block?",
+      `Cancel all ${series.length} classes in this block? Coach pay and plan details will be retained.`,
+      [
+        { text: "Keep block", style: "cancel" },
+        {
+          text: "Cancel block",
+          style: "destructive",
+          onPress: () => void perform(async () => {
+            await Promise.all(series.map(row =>
+              cancelBookingReminder(row.fields.classNotificationId).catch(() => undefined)
+            ));
+            await saveMany("classes", series.map(row => {
+              const next: Fields = { ...row.fields, status: "Cancelled" };
+              delete next.classNotificationId;
+              return { id: row.id, fields: next };
+            }));
+            showFeedback({
+              message: `${series.length} classes cancelled.`,
+              actionLabel: "Undo",
+              onAction: async () => {
+                await saveMany("classes", series.map(row => ({ id: row.id, fields: row.fields })));
+                await refresh();
+              },
+            });
+            return `${series.length} classes cancelled.`;
+          }),
+        },
+      ]
+    );
   };
 
   const duplicateClass = (row: Entry) => {
@@ -1159,10 +1229,8 @@ export default function RecordsScreen({
       scrollRef={pageRef}
       footer={<Button title={editing ? "Update" : "Save"} onPress={submit} disabled={busy} />}
     >
-      <Title>{title}</Title>
-
       {kind === "classes" && (
-        <Card>
+        <View>
           <ClassCalendar
             month={classMonth}
             days={calendarDays}
@@ -1171,10 +1239,10 @@ export default function RecordsScreen({
             onMoveMonth={moveClassMonth}
             onChooseDate={chooseClassDate}
           />
-        </Card>
+        </View>
       )}
 
-      {kind === "classes" && <Title>{selectedClassDate} classes</Title>}
+      {kind === "classes" && <Label>{selectedClassDate} classes</Label>}
       {kind === "history" && (
         <Card>
           <Label>Sessions: {rows.length}</Label>
@@ -1344,6 +1412,21 @@ export default function RecordsScreen({
         {kind === "classes" && (
         <FormSection key={`people-${editing ?? 'new'}`} title="People & delivery" collapsedSummary={`${rosterState.ids.length} on roster`} defaultOpen={editing !== undefined}>
           <ClassPayFields fields={fields} currency={currency} setField={setField} />
+          {editing && fields.seriesId && (
+            <>
+              <Button
+                title={`Apply this cost to all ${fields.seriesCount ?? ''} classes in the block: ${applyClassCostToSeries ? 'On' : 'Off'}`}
+                secondary={!applyClassCostToSeries}
+                disabled={!fields.coachPayRate?.trim()}
+                onPress={() => setApplyClassCostToSeries(current => !current)}
+              />
+              <Label>
+                {applyClassCostToSeries
+                  ? 'The coach pay rate and method will be assigned to every occurrence in this weekly block.'
+                  : 'This update otherwise affects only this occurrence.'}
+              </Label>
+            </>
+          )}
           <View style={{ gap: 8 }}>
             <View style={{ gap: 4 }}>
               <Label>
@@ -1433,7 +1516,22 @@ export default function RecordsScreen({
               </View>
             )}
             {editing && fields.seriesId && (
-              <Label>This updates only this occurrence in the weekly series.</Label>
+              <>
+                <Label>This updates only this occurrence unless a bulk option is enabled.</Label>
+                <Button
+                  title="Move this class by one week"
+                  secondary
+                  onPress={() => setFields(current => ({
+                    ...current,
+                    date: weeklyDates(current.date, 2)[1],
+                  }))}
+                />
+                <Button
+                  title={`Cancel all ${fields.seriesCount ?? "weekly"} classes in this block`}
+                  secondary
+                  onPress={cancelClassSeries}
+                />
+              </>
             )}
             <Button
               title={
@@ -1655,6 +1753,11 @@ export default function RecordsScreen({
                     const updated = await setPtRate(id, rate);
                     setBookingRows(current => current?.map(booking => booking.id === id ? updated : booking));
                   }}
+                  onSaveMissingRates={async (ids, rate) => {
+                    const updated = await setMissingPtRates(ids, rate);
+                    const byId = new Map(updated.map(booking => [booking.id, booking]));
+                    setBookingRows(current => current?.map(booking => byId.get(booking.id) ?? booking));
+                  }}
                 />
               </>
             )}
@@ -1665,7 +1768,7 @@ export default function RecordsScreen({
                 disabled={busy}
                 onPress={() => edit(row)}
               />
-              {kind === "classes" && row.fields.status !== "Completed" && (
+              {kind === "classes" && !["Completed", "Cancelled"].includes(row.fields.status ?? "") && (
                 <Button
                   title="Complete class"
                   disabled={busy}

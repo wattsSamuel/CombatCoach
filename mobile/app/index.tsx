@@ -8,7 +8,6 @@ import {
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCallback, useMemo, useState } from "react";
@@ -16,13 +15,14 @@ import { Entry, Fields, completeClass, list, remove, save } from "../repositorie
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
 import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary";
-import { addDays, belongsToCoach, coachAttention, toDateKey } from "../utils/coaching";
+import { addDays, coachAttention, toDateKey } from "../utils/coaching";
 import { backupIsDue } from "../utils/dates";
 import { shareBackup } from "../utils/exportBackup";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
 import ToolGrid from "../components/ToolGrid";
+import { hapticSelection, hapticSuccess } from "../utils/haptics";
 import { EarningsReport } from "../components/records/EarningsReport";
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -565,24 +565,20 @@ export default function HomeScreen() {
         const date = classEntry.fields.date ?? "";
         if (!isValidDate(date) || date < today) return false;
         if (date > weekEnd) return false;
-        if (classEntry.fields.status !== "Completed" && date === today) return true;
-        return classEntry.fields.status !== "Completed" && date !== today;
-      })
-      .filter((classEntry) => {
-        return belongsToCoach(classEntry.fields.coach, coachName);
+        if (!["Completed", "Cancelled"].includes(classEntry.fields.status ?? "") && date === today) return true;
+        return !["Completed", "Cancelled"].includes(classEntry.fields.status ?? "") && date !== today;
       })
       .sort((left, right) =>
         (left.fields.date ?? "").localeCompare(right.fields.date ?? "")
       );
-  }, [classes, today, weekEnd, coachName]);
+  }, [classes, today, weekEnd]);
 
   const scheduleItems = useMemo(() => {
     const items: ScheduleItem[] = [];
     const displayedBookings = (bookings ?? []).filter((booking) => {
       const date = booking.fields.date ?? "";
       return date >= today && date <= weekEnd &&
-        booking.fields.status !== "Completed" &&
-        belongsToCoach(booking.fields.coach, coachName);
+        !["Completed", "Cancelled"].includes(booking.fields.status ?? "");
     });
 
     displayedBookings.forEach((booking) => {
@@ -608,7 +604,7 @@ export default function HomeScreen() {
         endTime: classEntry.fields.endTime,
         type: "Class",
         title: classEntry.fields.name || "Training class",
-        coach: classEntry.fields.coach || undefined,
+        coach: coachName || classEntry.fields.coach || undefined,
         studentCount: readIds(classEntry.fields.rosterStudentIds).length,
         completed: classEntry.fields.status === "Completed",
         route: "/classes",
@@ -720,16 +716,14 @@ export default function HomeScreen() {
         await cancelBookingReminder(entry.fields.classNotificationId).catch(() => undefined);
         setAttendanceOpenId("");
       }
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-        () => undefined
-      );
+      hapticSuccess();
     });
 
   const undoItem = (item: ScheduleItem) =>
     runAction(item.id, async () => {
       if (item.type === "PT") await undoPtCompletion(item.entry);
       else await undoClassCompletion(item.entry);
-      void Haptics.selectionAsync().catch(() => undefined);
+      hapticSelection();
     });
 
   const toggleStudent = (item: ScheduleItem, studentId: string) =>
@@ -743,7 +737,7 @@ export default function HomeScreen() {
         { ...item.entry.fields, attendedStudentIds: JSON.stringify(next) },
         item.entry.id
       );
-      void Haptics.selectionAsync().catch(() => undefined);
+      hapticSelection();
     });
 
   const renderItems = (items: ScheduleItem[]) =>
@@ -982,7 +976,9 @@ export default function HomeScreen() {
               accessibilityLabel={`Getting started. Next: ${onboardingSteps[0].label}`}
               style={[styles.recentRow, { backgroundColor: colors.card, borderColor: colors.primary, flexDirection: "column", alignItems: "stretch" }]}
             >
-              <Text style={[styles.recentTitle, { color: colors.text }]}>Get started</Text>
+              <Text style={[styles.recentTitle, { color: colors.text }]}>
+                Get started · {Math.max(0, 3 - onboardingSteps.length)} of 3 complete
+              </Text>
               {onboardingSteps.map((step) => (
                 <TouchableOpacity
                   key={step.label}

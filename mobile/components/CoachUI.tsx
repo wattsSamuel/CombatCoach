@@ -10,6 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 
 import { useAppTheme } from "../contexts/ThemeContext";
+import { hapticSelection } from "../utils/haptics";
 
 export function Page({
   children,
@@ -82,6 +83,7 @@ export function Button({
   accessibilityLabel,
   accessibilityHint,
   accessibilityState,
+  haptics = true,
   compact = false,
 }: {
   title: string;
@@ -96,6 +98,7 @@ export function Button({
     busy?: boolean;
     expanded?: boolean;
   };
+  haptics?: boolean;
   compact?: boolean;
 }) {
   const { colors } = useAppTheme();
@@ -109,7 +112,10 @@ export function Button({
         disabled,
       }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        if (haptics) hapticSelection();
+        onPress();
+      }}
       activeOpacity={0.78}
       style={[
         s.button,

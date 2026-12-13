@@ -10,6 +10,7 @@ import AppLockGate from "../components/AppLockGate";
 import { installGlobalHandlers, logError } from "../utils/errorLog";
 import { runAutoBackup } from "../utils/autoBackup";
 import { TimerProvider, useTimer } from "../contexts/TimerContext";
+import { FeedbackProvider } from "../contexts/FeedbackContext";
 
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
@@ -215,11 +216,13 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
-        <TimerProvider>
-          <AppLockGate>
-            <RootStack />
-          </AppLockGate>
-        </TimerProvider>
+        <FeedbackProvider>
+          <TimerProvider>
+            <AppLockGate>
+              <RootStack />
+            </AppLockGate>
+          </TimerProvider>
+        </FeedbackProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import ComboBuilder from '../../app/combos';
-import { getCombos } from '../../repositories/comboRepository';
+import { getCombos, saveCustomTechnique } from '../../repositories/comboRepository';
 
 jest.mock('../../contexts/ThemeContext', () => ({
   useAppTheme: () => ({ colors: jest.requireActual('../../constants/colours').palettes.dark }),
@@ -16,8 +16,10 @@ jest.mock('../../repositories/comboRepository', () => ({
   deleteCombo: jest.fn(),
   getComboBuilderDraft: jest.fn().mockResolvedValue(undefined),
   getCombos: jest.fn().mockResolvedValue([]),
+  getCustomTechniques: jest.fn().mockResolvedValue([]),
   saveComboBuilderDraft: jest.fn().mockResolvedValue(undefined),
   saveCombo: jest.fn(),
+  saveCustomTechnique: jest.fn().mockResolvedValue('custom-1'),
   updateCombo: jest.fn(),
 }));
 
@@ -55,7 +57,7 @@ it('opens a saved combination in the build tab', async () => {
 it('generates a usable random combination from active filters', async () => {
   await render(<ComboBuilder />);
 
-  await fireEvent.press(await screen.findByRole('button', { name: 'Generate random combo' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Generate realistic combo' }));
 
   expect(screen.getByText(/[4-6] steps ·/)).toBeTruthy();
 });
@@ -69,4 +71,42 @@ it('updates the selected discipline and its technique list', async () => {
   expect(boxing).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
   expect(screen.queryByLabelText('Add Lead Low Kick to combination')).toBeNull();
   expect(screen.getByLabelText('Add Jab to combination')).toBeTruthy();
+});
+
+it('adds a custom technique and includes it in the sequence', async () => {
+  await render(<ComboBuilder />);
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add technique' }));
+  await fireEvent.changeText(screen.getByLabelText('Technique name'), 'Spinning backfist');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save technique' }));
+
+  expect(saveCustomTechnique).toHaveBeenCalledWith(
+    'Spinning backfist',
+    'Punches',
+    ['Boxing', 'Kickboxing', 'Muay Thai', 'MMA']
+  );
+  expect(screen.getByText('1 step · Spinning backfist')).toBeTruthy();
+});
+
+it('filters saved combinations by favorites, discipline, and search', async () => {
+  jest.mocked(getCombos).mockResolvedValue([
+    {
+      id: 'favorite', name: 'Sharp boxing', techniques: ['Jab', 'Cross'], notes: '',
+      difficulty: 'Beginner', style: 'Boxing', favourite: 1, createdAt: '2026-01-02',
+    },
+    {
+      id: 'thai', name: 'Thai finish', techniques: ['Jab', 'Rear Body Kick'], notes: '',
+      difficulty: 'Advanced', style: 'Muay Thai', favourite: 0, createdAt: '2026-01-01',
+    },
+  ]);
+  await render(<ComboBuilder />);
+
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Saved (2)' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Favorites' }));
+  expect(screen.getByText('Sharp boxing')).toBeTruthy();
+  expect(screen.queryByText('Thai finish')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'All' }));
+  await fireEvent.changeText(screen.getByLabelText('Search saved combinations'), 'Thai');
+  expect(screen.getByText('Thai finish')).toBeTruthy();
+  expect(screen.queryByText('Sharp boxing')).toBeNull();
 });

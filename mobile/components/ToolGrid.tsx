@@ -4,6 +4,7 @@ import { router } from "expo-router";
 
 import { Tool } from "../constants/tools";
 import { useAppTheme } from "../contexts/ThemeContext";
+import { hapticSelection } from "../utils/haptics";
 
 export default function ToolGrid({
   tools,
@@ -27,7 +28,10 @@ export default function ToolGrid({
               accessibilityRole="button"
               accessibilityLabel={`Open ${tool.title}`}
               activeOpacity={0.78}
-              onPress={() => router.push(tool.route)}
+              onPress={() => {
+                hapticSelection();
+                router.push(tool.route);
+              }}
               style={[
                 styles.card,
                 compact && styles.cardCompact,

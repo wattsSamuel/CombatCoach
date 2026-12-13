@@ -13,6 +13,7 @@ import { toDateKey } from "../../utils/dates";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { Button, Field, Label } from "../CoachUI";
+import { hapticError, hapticSuccess } from "../../utils/haptics";
 
 export function StudentAttendance({
   studentId,
@@ -72,6 +73,7 @@ export function ClientBookingHistory({
   currency,
   onMarkPaid,
   onSaveRate,
+  onSaveMissingRates,
 }: {
   clientId: string;
   client: string;
@@ -80,6 +82,7 @@ export function ClientBookingHistory({
   currency: string;
   onMarkPaid: (id: string) => Promise<void>;
   onSaveRate: (id: string, rate: string) => Promise<void>;
+  onSaveMissingRates: (ids: string[], rate: string) => Promise<void>;
 }) {
   const { colors } = useAppTheme();
   const [paying, setPaying] = useState<string>();
@@ -111,7 +114,9 @@ export function ClientBookingHistory({
     setPaymentError("");
     try {
       await onMarkPaid(id);
+      hapticSuccess();
     } catch (cause) {
+      hapticError();
       setPaymentError(`Could not update payment: ${String(cause)}`);
     } finally {
       setPaying(undefined);
@@ -124,12 +129,36 @@ export function ClientBookingHistory({
     try {
       await onSaveRate(id, rate);
       setEditingRate(undefined);
+      hapticSuccess();
     } catch (cause) {
+      hapticError();
       setPaymentError(`Could not update rate: ${String(cause)}`);
     } finally {
       setPaying(undefined);
     }
   };
+
+  const saveMissingRates = async () => {
+    const ids = matching
+      .filter(booking => parsePaymentAmount(booking.fields.rate) === undefined)
+      .map(booking => booking.id);
+    setPaying('bulk-rate');
+    setPaymentError("");
+    try {
+      await onSaveMissingRates(ids, rate);
+      setEditingRate(undefined);
+      hapticSuccess();
+    } catch (cause) {
+      hapticError();
+      setPaymentError(`Could not update rates: ${String(cause)}`);
+    } finally {
+      setPaying(undefined);
+    }
+  };
+
+  const missingRateCount = matching.filter(
+    booking => parsePaymentAmount(booking.fields.rate) === undefined
+  ).length;
 
   return (
     <View style={{ gap: 4 }}>
@@ -161,6 +190,13 @@ export function ClientBookingHistory({
                 <>
                   <Field label={`Session rate for ${date} ${time}`} decimal value={rate} onChange={setRate} />
                   <Button title="Save rate" secondary disabled={paying !== undefined} onPress={() => void saveRate(booking.id)} />
+                  {missingRateCount > 1 && (
+                    <Button
+                      title={`Apply rate to all ${missingRateCount} uncosted PT bookings`}
+                      disabled={paying !== undefined}
+                      onPress={() => void saveMissingRates()}
+                    />
+                  )}
                   <Button title="Cancel rate edit" secondary disabled={paying !== undefined} onPress={() => setEditingRate(undefined)} />
                 </>
               ) : (

@@ -2,6 +2,7 @@ import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
 import { Button, Label, s } from '../CoachUI';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { hapticSelection } from '../../utils/haptics';
 
 export const minuteValues = Array.from({ length: 61 }, (_, index) => index);
 export const secondValues = Array.from({ length: 60 }, (_, index) => index);
@@ -45,7 +46,10 @@ export function NumberPicker({
               accessibilityRole="button"
               accessibilityLabel={`${label} ${twoDigits(value)}`}
               accessibilityState={{ selected }}
-              onPress={() => onChange(value)}
+              onPress={() => {
+                hapticSelection();
+                onChange(value);
+              }}
               style={[
                 styles.option,
                 { borderBottomColor: colors.border },
@@ -88,7 +92,7 @@ export function SelectionModal({
     <Modal
       visible={visible}
       transparent
-      animationType="slide"
+      animationType="fade"
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>

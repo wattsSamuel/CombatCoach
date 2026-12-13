@@ -29,7 +29,7 @@ const minutesOf = (time: string) => {
 // Upcoming (today onwards) PT bookings and planned classes as calendar events.
 export function scheduleEvents(bookings: Row[], classes: Row[], today: string): IcsEvent[] {
   const pt = bookings
-    .filter((row) => row.fields.status !== "Completed" && (row.fields.date ?? "") >= today && row.fields.time)
+    .filter((row) => !["Completed", "Cancelled"].includes(row.fields.status ?? "") && (row.fields.date ?? "") >= today && row.fields.time)
     .map((row) => ({
       uid: row.id,
       title: `PT: ${row.fields.client ?? "Client"}`,
@@ -39,7 +39,7 @@ export function scheduleEvents(bookings: Row[], classes: Row[], today: string): 
       description: row.fields.notes,
     }));
   const group = classes
-    .filter((row) => row.fields.status !== "Completed" && (row.fields.date ?? "") >= today && row.fields.startTime)
+    .filter((row) => !["Completed", "Cancelled"].includes(row.fields.status ?? "") && (row.fields.date ?? "") >= today && row.fields.startTime)
     .map((row) => {
       const start = row.fields.startTime as string;
       const length = row.fields.endTime ? minutesOf(row.fields.endTime) - minutesOf(start) : 0;

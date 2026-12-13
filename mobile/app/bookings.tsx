@@ -1,9 +1,9 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, Share, Text, TouchableOpacity, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
-import { Button, Card, FormSection, Field, Label, Page, Title } from '../components/CoachUI';
+import { Button, Card, FormSection, Field, Label, Page } from '../components/CoachUI';
 import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar';
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, DatePicker, OptionPicker } from '../components/TimePickers';
@@ -20,8 +20,8 @@ import {
   startTimestamp,
   toDateKey as dateKey,
 } from '../utils/dates';
-import { markPtAttendance, markPtPaid, undoClassCompletion, undoPtCompletion } from '../utils/sessionActions';
-import { parsePaymentAmount } from '../utils/currency';
+import { cancelScheduleEntry, markPtAttendance, markPtPaid, restoreScheduleEntry, undoClassCompletion, undoPtCompletion } from '../utils/sessionActions';
+import { formatCurrency, getCurrencyCode, parsePaymentAmount } from '../utils/currency';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { buildIcs, scheduleEvents } from '../utils/ics';
@@ -33,6 +33,9 @@ import {
   weeklyDates,
 } from '../utils/bookingSchedule';
 import { classPay } from '../utils/classPay';
+import { packageStudent, ptPackageStatus } from '../utils/coaching';
+import { hapticError, hapticSuccess } from '../utils/haptics';
+import { useFeedback } from '../contexts/FeedbackContext';
 import {
   applyTemplate,
   deleteTemplate,
@@ -67,6 +70,7 @@ function emptyClassFields(date: string): Fields {
 
 export default function Bookings() {
   const { colors } = useAppTheme();
+  const showFeedback = useFeedback();
   const today = dateKey(new Date());
   const { id: recordIdParam } = useLocalSearchParams<{ id?: string }>();
   const recordId = typeof recordIdParam === 'string' ? recordIdParam : '';
@@ -74,6 +78,7 @@ export default function Bookings() {
   const [bookingsLoaded, setBookingsLoaded] = useState(false);
   const [classes, setClasses] = useState<Entry[]>([]);
   const [students, setStudents] = useState<Entry[]>([]);
+  const [packages, setPackages] = useState<Entry[]>([]);
   const [coachName, setCoachName] = useState('');
   const [coachProfileLoaded, setCoachProfileLoaded] = useState(false);
   const [coachProfileError, setCoachProfileError] = useState('');
@@ -93,6 +98,7 @@ export default function Bookings() {
   const [recentlyDeletedKind, setRecentlyDeletedKind] = useState<'bookings' | 'classes'>('bookings');
   const [showCalendar, setShowCalendar] = useState(true);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [applyCostToSeries, setApplyCostToSeries] = useState(false);
   const [bookingTemplates, setBookingTemplates] = useState<ReusableTemplate[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState('');
   const [clientColourFilter, setClientColourFilter] = useState('all');
@@ -116,12 +122,14 @@ export default function Bookings() {
     setBookingsLoaded(false);
     setClassesLoaded(false);
     try {
-      const [savedBookings, savedStudents] = await Promise.all([
+      const [savedBookings, savedStudents, savedPackages] = await Promise.all([
         list('bookings'),
         list('students'),
+        list('packages'),
       ]);
       setBookings(savedBookings);
       setStudents(savedStudents);
+      setPackages(savedPackages);
       setError('');
       setBookingsLoaded(true);
     } catch (e) {
@@ -163,13 +171,13 @@ export default function Bookings() {
     if (bookingsLoaded) refreshDailySummaries();
   }, [bookingsLoaded, bookings, classes]);
 
-  const bookingsPerDay = useMemo(() => bookings.reduce<Record<string, number>>((counts, booking) => {
+  const bookingsPerDay = useMemo(() => bookings.filter(booking => booking.fields.status !== 'Cancelled').reduce<Record<string, number>>((counts, booking) => {
     const date = booking.fields.date;
     if (date) counts[date] = (counts[date] ?? 0) + 1;
     return counts;
   }, {}), [bookings]);
 
-  const classesPerDay = useMemo(() => classes.reduce<Record<string, number>>((counts, classEntry) => {
+  const classesPerDay = useMemo(() => classes.filter(entry => entry.fields.status !== 'Cancelled').reduce<Record<string, number>>((counts, classEntry) => {
     const date = classEntry.fields.date;
     if (date) counts[date] = (counts[date] ?? 0) + 1;
     return counts;
@@ -197,6 +205,17 @@ export default function Bookings() {
     }))
     .filter(client => client.name !== ''),
   [students]);
+
+  const selectedStudent = students.find(student =>
+    student.id === fields.clientId ||
+    student.fields.name?.trim().toLowerCase() === fields.client?.trim().toLowerCase()
+  );
+  const selectedPackage = selectedStudent
+    ? ptPackageStatus(bookings, packageStudent(selectedStudent, packages))
+    : undefined;
+  const selectedPackageStudent = selectedStudent
+    ? packageStudent(selectedStudent, packages)
+    : undefined;
 
   const selectedBookings = useMemo(() => bookings
     .filter(booking => booking.fields.date === selectedDate)
@@ -291,9 +310,13 @@ export default function Bookings() {
       id: editing ?? 'draft',
       fields: { ...fields, duration: String(duration) },
     };
-    const bookingConflict = findBookingConflict(bookings, [candidate], editing);
-    if (bookingConflict) {
-      return `Conflicts with ${bookingConflict.conflict.fields.client ?? 'another PT session'} at ${bookingConflict.conflict.fields.time ?? 'this time'}.`;
+    try {
+      const bookingConflict = findBookingConflict(bookings, [candidate], editing);
+      if (bookingConflict) {
+        return `Conflicts with ${bookingConflict.conflict.fields.client ?? 'another PT session'} at ${bookingConflict.conflict.fields.time ?? 'this time'}.`;
+      }
+    } catch {
+      return '';
     }
     const classConflict = findBookingClassConflict(classes, [candidate]);
     return classConflict
@@ -316,14 +339,21 @@ export default function Bookings() {
   const runSessionAction = (action: () => Promise<void>) => {
     setBusy(true);
     void action()
-      .then(() => refresh())
-      .catch(e => setError(String(e)))
+      .then(() => {
+        hapticSuccess();
+        return refresh();
+      })
+      .catch(e => {
+        hapticError();
+        setError(String(e));
+      })
       .finally(() => setBusy(false));
   };
 
   const resetForm = () => {
     setEditing(undefined);
     setRepeatWeekly(false);
+    setApplyCostToSeries(false);
     setFields(bookingType === 'Class' ? emptyClassFields(selectedDate) : emptyFields(selectedDate));
     setError('');
     setStatusMessage('');
@@ -494,7 +524,19 @@ export default function Bookings() {
           ? bookings.find(booking => booking.id === editing)?.fields.notificationId
           : undefined;
         if (editing) {
-          await save('bookings', proposed[0].fields, editing);
+              if (applyCostToSeries && fields.seriesId && fields.rate?.trim()) {
+                const seriesEntries = bookings
+                  .filter(booking => booking.fields.seriesId === fields.seriesId)
+                  .map(booking => ({
+                    id: booking.id,
+                    fields: booking.id === editing
+                      ? proposed[0].fields
+                      : { ...booking.fields, rate: fields.rate!.trim() },
+                  }));
+                await saveMany('bookings', seriesEntries);
+              } else {
+                await save('bookings', proposed[0].fields, editing);
+              }
         } else {
           await saveMany('bookings', proposed);
         }
@@ -513,13 +555,18 @@ export default function Bookings() {
         )));
         setEditing(undefined);
         setRepeatWeekly(false);
+        setApplyCostToSeries(false);
         setFields(emptyFields(date));
+        hapticSuccess();
+        showFeedback({ message: editing ? 'PT booking updated.' : 'PT booking saved.', tone: 'success' });
         await refresh();
         if (editing) setStatusMessage('PT booking updated.');
         if (reminderWarning) {
           setError(current => current ? `${current} ${reminderWarning}` : reminderWarning);
         }
       } catch (e) {
+        hapticError();
+        showFeedback({ message: String(e), tone: 'error' });
         let failure = String(e);
         for (const notificationId of newNotificationIds) {
           try {
@@ -619,8 +666,15 @@ export default function Bookings() {
         setRepeatWeekly(false);
         setStatusMessage(entries.length > 1 ? `Created ${entries.length} weekly classes.` : 'Class booked.');
         setError('');
+        hapticSuccess();
+        showFeedback({
+          message: entries.length > 1 ? `${entries.length} weekly classes saved.` : 'Class booked.',
+          tone: 'success',
+        });
         await refresh();
       } catch (cause) {
+        hapticError();
+        showFeedback({ message: String(cause), tone: 'error' });
         setError(String(cause));
       } finally {
         setBusy(false);
@@ -629,6 +683,7 @@ export default function Bookings() {
   };
 
   const editBooking = (booking: Entry) => {
+    setApplyCostToSeries(false);
     setEditing(booking.id);
     setAdvancedOpen(true);
     setFields({ ...booking.fields });
@@ -644,6 +699,45 @@ export default function Bookings() {
       )));
     }
     requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
+  };
+
+  const cancelPtSeries = () => {
+    if (!fields.seriesId) return;
+    const series = bookings.filter(booking => booking.fields.seriesId === fields.seriesId);
+    if (series.length === 0) return;
+    Alert.alert(
+      'Cancel weekly block?',
+      `Cancel all ${series.length} sessions in this block? Existing costs and attendance will be retained.`,
+      [
+        { text: 'Keep block', style: 'cancel' },
+        {
+          text: 'Cancel block',
+          style: 'destructive',
+          onPress: () => runSessionAction(async () => {
+            const snapshots = series.map(entry => entry.fields);
+            await Promise.all(series.map(entry =>
+              cancelBookingReminder(entry.fields.notificationId).catch(() => undefined)
+            ));
+            await saveMany('bookings', series.map(entry => {
+              const next: Fields = { ...entry.fields, status: 'Cancelled' };
+              delete next.notificationId;
+              return { id: entry.id, fields: next };
+            }));
+            showFeedback({
+              message: `${series.length} PT sessions cancelled.`,
+              actionLabel: 'Undo',
+              onAction: async () => {
+                await saveMany('bookings', series.map((entry, index) => ({
+                  id: entry.id,
+                  fields: snapshots[index],
+                })));
+                await refresh();
+              },
+            });
+          }),
+        },
+      ]
+    );
   };
 
   const duplicateBooking = (booking: Entry) => {
@@ -686,6 +780,14 @@ export default function Bookings() {
               await refresh();
               setRecentlyDeleted(booking);
               setRecentlyDeletedKind('bookings');
+              showFeedback({
+                message: 'PT booking deleted.',
+                actionLabel: 'Undo',
+                onAction: async () => {
+                  await save(recentlyDeletedKind, booking.fields, booking.id);
+                  await refresh();
+                },
+              });
               if (reminderError) {
                 setError(current => current ? `${current} ${reminderError}` : reminderError);
               }
@@ -765,6 +867,23 @@ export default function Bookings() {
     }
   };
 
+  const shareReceipt = async (booking: Entry) => {
+    const amount = parsePaymentAmount(booking.fields.rate);
+    if (amount === undefined) throw new Error('Add a valid rate before sharing a receipt.');
+    await Share.share({
+      title: 'PT session receipt',
+      message: [
+        'CombatCoach PT receipt',
+        `Client: ${booking.fields.client ?? 'PT client'}`,
+        `Date: ${booking.fields.date ?? 'Not set'}`,
+        `Time: ${booking.fields.time ?? 'Not set'}`,
+        `Amount: ${formatCurrency(amount, getCurrencyCode(currency))}`,
+        'Status: Paid',
+        coachName ? `Coach: ${coachName}` : undefined,
+      ].filter(Boolean).join('\n'),
+    });
+  };
+
   const exportCalendar = async () => {
     setBusy(true);
     try {
@@ -798,7 +917,6 @@ export default function Bookings() {
         />
       }
     >
-      <Title>Training schedule</Title>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(['PT', 'Class'] as const).map(type => (
           <Button
@@ -850,7 +968,7 @@ export default function Bookings() {
         />
       )}
 
-      <Title>{formatDate(selectedDate, today)} schedule</Title>
+      <Label>{formatDate(selectedDate, today)} schedule</Label>
       {timelineEvents.length > 0 && (
         <Card>
           <Label>Day availability</Label>
@@ -941,6 +1059,7 @@ export default function Bookings() {
         <PtSessionCard
           key={item.id}
           booking={item.booking}
+          coachName={coachName}
           today={today}
           busy={busy}
           onEdit={() => editBooking(item.booking)}
@@ -948,6 +1067,15 @@ export default function Bookings() {
           onDelete={() => confirmDelete(item.booking)}
           onAttendance={attendance => runSessionAction(() => markPtAttendance(item.booking, attendance))}
           onUndo={() => runSessionAction(() => undoPtCompletion(item.booking))}
+          onCancel={() => runSessionAction(async () => {
+            await cancelScheduleEntry('bookings', item.booking);
+          })}
+          onRestore={() => runSessionAction(async () => {
+            await restoreScheduleEntry('bookings', item.booking);
+          })}
+          onShareReceipt={() => void shareReceipt(item.booking).catch(cause => {
+            showFeedback({ message: `Could not share receipt: ${String(cause)}`, tone: 'error' });
+          })}
           onMarkPaid={() => runSessionAction(async () => {
             const updated = await markPtPaid(item.booking.id);
             if (editing === updated.id) {
@@ -959,6 +1087,7 @@ export default function Bookings() {
         <ClassScheduleCard
           key={item.id}
           classEntry={item.classEntry}
+          coachName={coachName}
           today={today}
           busy={busy}
           onEdit={() => router.push({ pathname: '/classes', params: { id: item.classEntry.id } })}
@@ -966,6 +1095,12 @@ export default function Bookings() {
           onDelete={() => confirmDeleteClass(item.classEntry)}
           onComplete={() => completeScheduledClass(item.classEntry)}
           onUndo={() => runSessionAction(() => undoClassCompletion(item.classEntry))}
+          onCancel={() => runSessionAction(async () => {
+            await cancelScheduleEntry('classes', item.classEntry);
+          })}
+          onRestore={() => runSessionAction(async () => {
+            await restoreScheduleEntry('classes', item.classEntry);
+          })}
         />
       ))}
 
@@ -1145,6 +1280,12 @@ export default function Bookings() {
             }));
           }}
         />
+        {selectedPackage && selectedPackageStudent && (
+          <Label>
+            PT package: {selectedPackage.remaining} of {selectedPackage.credits} sessions remaining
+            {selectedPackageStudent.unpaid ? ' · Package unpaid' : ' · Package paid'}
+          </Label>
+        )}
         {coachProfileError !== '' && (
           <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
             Could not load your coach profile: {coachProfileError}
@@ -1213,7 +1354,26 @@ export default function Bookings() {
               </>
             )}
             {editing && fields.seriesId && (
-              <Label>This updates only this occurrence in the weekly series.</Label>
+              <>
+                <Button
+                  title={`Apply this cost to all ${fields.seriesCount ?? ''} sessions in the block: ${applyCostToSeries ? 'On' : 'Off'}`}
+                  secondary={!applyCostToSeries}
+                  disabled={!fields.rate?.trim()}
+                  onPress={() => setApplyCostToSeries(current => !current)}
+                />
+                <Label>
+                  {applyCostToSeries
+                    ? 'The rate will be assigned to every occurrence in this weekly block.'
+                    : 'This update otherwise affects only this occurrence.'}
+                </Label>
+                <Button title="Move this session by one week" secondary onPress={() => {
+                  const nextDate = weeklyDates(fields.date ?? selectedDate, 2)[1];
+                  setFields(current => ({ ...current, date: nextDate }));
+                  setSelectedDate(nextDate);
+                  setError('');
+                }} />
+                <Button title={`Cancel all ${fields.seriesCount ?? 'weekly'} sessions in this block`} secondary onPress={cancelPtSeries} />
+              </>
             )}
         </FormSection>
         {error !== '' && (

@@ -1,9 +1,14 @@
 import { Phase } from './timer';
 
 export const timerSoundOptions = [
-  { label: 'Bell', value: 'bell' },
+  { label: 'Boxing bell', value: 'bell' },
   { label: 'Rest tone', value: 'rest' },
   { label: 'Countdown beep', value: 'countdown' },
+  { label: 'Double beep', value: 'doubleBeep' },
+  { label: 'Referee whistle', value: 'whistle' },
+  { label: 'Soft chime', value: 'chime' },
+  { label: 'Gong', value: 'gong' },
+  { label: 'Victory tone', value: 'victory' },
   { label: 'No sound', value: 'none' },
 ] as const;
 

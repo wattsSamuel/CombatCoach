@@ -60,7 +60,7 @@ it('shows all class pay now that the current user is the only coach', async () =
   await render(<HomeScreen />);
   expect((await screen.findAllByText('£40.00')).length).toBeGreaterThan(0);
   expect(screen.getAllByText('£999.00').length).toBeGreaterThan(0);
-  expect(screen.getByText('Other class')).toBeTruthy();
+  expect(screen.getAllByText('Other class').length).toBeGreaterThan(0);
 });
 
 it('shows earnings when the only financial records are past PT sessions', async () => {

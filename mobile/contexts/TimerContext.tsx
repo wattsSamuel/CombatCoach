@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Vibration } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { hapticHeavy } from '../utils/haptics';
 
 import { createSchedule, locate, Phase, shouldPlayCountdownCue } from '../utils/timer';
 import {
@@ -220,7 +220,7 @@ function useTimerState() {
     if (Platform.OS !== 'android') playAudioAlert(phaseSound(soundSettings, position.phase));
     if (vibrate) {
       Vibration.vibrate(350);
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => undefined);
+      hapticHeavy();
     }
   }, [position.index, position.phase, schedule.length, playAudioAlert, soundSettings, vibrate]);
 

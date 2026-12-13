@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppTheme } from "../contexts/ThemeContext";
 import { useKeyboardVisible } from "../hooks/use-keyboard-visible";
+import { hapticSelection } from "../utils/haptics";
 
 type Tab = {
   label: string;
@@ -60,7 +61,10 @@ export default function BottomNav() {
             accessibilityLabel={tab.label}
             activeOpacity={0.7}
             onPress={() => {
-              if (!active) router.navigate(tab.route);
+              if (!active) {
+                hapticSelection();
+                router.navigate(tab.route);
+              }
             }}
             style={styles.tab}
           >

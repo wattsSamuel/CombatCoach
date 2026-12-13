@@ -185,7 +185,7 @@ export default function Settings() {
       <Card flat>
         <FormSection title="Coaching profile">
         <Field
-          label="Your name (used in the dashboard greeting)"
+          label="Your name (used as the coach for all classes and PT sessions)"
           value={values.coachName ?? ""}
           onChange={(value) => set("coachName", value)}
         />

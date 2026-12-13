@@ -1,5 +1,6 @@
-import { Combo } from '../repositories/comboRepository';
+import { Combo, CustomTechnique } from '../repositories/comboRepository';
 import { Entry, Fields, Kind } from '../repositories/records';
+import { combatStyles } from '../constants/techniques';
 import { createSchedule } from './timer';
 import { weeklyDates } from './bookingSchedule';
 import { DATA_VERSION, migrateFields } from './migrations';
@@ -7,6 +8,7 @@ import { backupKinds as kinds } from './recordKinds';
 
 export type ParsedBackup = {
   combos: Combo[];
+  customTechniques: CustomTechnique[];
   records: Array<{ kind: Kind; entry: Entry }>;
 };
 
@@ -70,6 +72,36 @@ export function parseBackup(contents: string): ParsedBackup {
       createdAt: item.createdAt,
     };
   });
+
+  const customTechniques: CustomTechnique[] = [];
+  if (value.customTechniques !== undefined) {
+    if (!Array.isArray(value.customTechniques)) {
+      throw new Error('The custom techniques section in the backup is invalid.');
+    }
+    const validStyles = new Set<string>(combatStyles.filter(style => style !== 'All styles'));
+    value.customTechniques.forEach((item, index) => {
+      if (
+        !isObject(item) ||
+        typeof item.id !== 'string' ||
+        typeof item.name !== 'string' ||
+        !item.name.trim() ||
+        typeof item.category !== 'string' ||
+        !Array.isArray(item.styles) ||
+        item.styles.length === 0 ||
+        !item.styles.every(style => typeof style === 'string' && validStyles.has(style)) ||
+        typeof item.createdAt !== 'string'
+      ) {
+        throw new Error(`Custom technique ${index + 1} in the backup is invalid.`);
+      }
+      customTechniques.push({
+        id: item.id,
+        name: item.name,
+        category: item.category,
+        styles: item.styles as CustomTechnique['styles'],
+        createdAt: item.createdAt,
+      });
+    });
+  }
 
   const knownKinds = new Set<string>(kinds);
   for (const kind of Object.keys(value.records)) {
@@ -176,5 +208,5 @@ export function parseBackup(contents: string): ParsedBackup {
     });
   }
 
-  return { combos, records };
+  return { combos, customTechniques, records };
 }
