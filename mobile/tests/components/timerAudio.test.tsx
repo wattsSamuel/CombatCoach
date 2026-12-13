@@ -50,14 +50,13 @@ it('plays the selected sound and releases players on unmount', async () => {
     await playSound('none', 1);
   });
   expect(players[1].volume).toBe(0.5);
-  expect(mockSetAudioModeAsync).toHaveBeenCalledTimes(2);
-  expect(mockSetAudioModeAsync).toHaveBeenNthCalledWith(1, {
+  expect(mockSetAudioModeAsync).toHaveBeenCalledTimes(1);
+  expect(mockSetAudioModeAsync).toHaveBeenCalledWith({
     playsInSilentMode: true,
     shouldPlayInBackground: true,
-    interruptionMode: 'duckOthers',
+    interruptionMode: 'mixWithOthers',
   });
-  expect(mockSetAudioModeAsync).toHaveBeenNthCalledWith(2, { interruptionMode: 'mixWithOthers' });
-  expect(mockSetAudioModeAsync.mock.invocationCallOrder[1]).toBeLessThan(players[1].play.mock.invocationCallOrder[0]);
+  expect(mockSetAudioModeAsync.mock.invocationCallOrder[0]).toBeLessThan(players[1].play.mock.invocationCallOrder[0]);
   expect(players[1].seekTo).toHaveBeenCalledWith(0);
   expect(players[1].play).toHaveBeenCalledTimes(1);
   expect(players[0].play).not.toHaveBeenCalled();

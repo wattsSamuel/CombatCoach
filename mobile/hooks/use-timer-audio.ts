@@ -11,7 +11,7 @@ export function useTimerAudio() {
       void setAudioModeAsync({
         playsInSilentMode: true,
         shouldPlayInBackground: true,
-        interruptionMode: 'duckOthers',
+        interruptionMode: 'mixWithOthers',
       }).catch((error) => {
         initializationError.current = { cause: error };
       });
@@ -39,7 +39,6 @@ export function useTimerAudio() {
     if (initializationError.current) throw initializationError.current.cause;
     const player = players.current[sound];
     if (!player) throw new Error('Audio player is not initialized.');
-    await setAudioModeAsync({ interruptionMode: 'mixWithOthers' });
     player.volume = volume;
     await player.seekTo(0);
     player.play();
