@@ -1,8 +1,7 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Animated, PanResponder, StyleSheet, Text, TouchableOpacity, Vibration, View } from 'react-native';
+import { Alert, Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 
 import { difficulties } from '../constants/difficulties';
 import { combatStyles, techniques } from '../constants/techniques';
@@ -11,14 +10,20 @@ import type { CombatStyle } from '../constants/techniques';
 import {
     ComboBuilderDraft,
     Combo,
+    CustomTechnique,
     deleteCombo,
     getComboBuilderDraft,
     getCombos,
+    getCustomTechniques,
     saveComboBuilderDraft,
     saveCombo,
+    saveCustomTechnique,
     updateCombo,
 } from '../repositories/comboRepository';
 import { useAppTheme } from '../contexts/ThemeContext';
+import { generateCombo } from '../utils/comboGenerator';
+import { hapticHeavy, hapticSelection, hapticSuccess } from '../utils/haptics';
+import { useFeedback } from '../contexts/FeedbackContext';
 
 import {
     Button,
@@ -26,17 +31,8 @@ import {
     Field,
     Label,
     Page,
-    Title,
     s,
 } from '../components/CoachUI';
-
-function pickRandomCombo(pool: string[]) {
-    const length = Math.min(pool.length, Math.floor(Math.random() * 3) + 4);
-    return Array.from(
-        { length },
-        (_, index) => pool[(Math.floor(Math.random() * pool.length) + index) % pool.length]
-    );
-}
 
 function DraggableStep({
   children,
@@ -85,6 +81,7 @@ export default function ComboBuilder() {
     const [difficulty, setDifficulty] = useState('');
     const [style, setStyle] = useState<'All styles' | CombatStyle>('All styles');
     const [rows, setRows] = useState<Combo[]>([]);
+    const [customTechniques, setCustomTechniques] = useState<CustomTechnique[]>([]);
     const [editing, setEditing] = useState<Combo>();
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
@@ -94,13 +91,35 @@ export default function ComboBuilder() {
     const [favoriteTechniques, setFavoriteTechniques] = useState<string[]>([]);
     const [recentTechniques, setRecentTechniques] = useState<string[]>([]);
     const [activeTab, setActiveTab] = useState<'build' | 'saved'>('build');
+    const [savedSearch, setSavedSearch] = useState('');
+    const [savedFilter, setSavedFilter] = useState<'all' | 'favorites'>('all');
+    const [savedStyle, setSavedStyle] = useState<'All styles' | CombatStyle>('All styles');
+    const [savedDifficulty, setSavedDifficulty] = useState('');
+    const [savedSort, setSavedSort] = useState<'newest' | 'name' | 'length'>('newest');
+    const showFeedback = useFeedback();
     const [saveDetailsOpen, setSaveDetailsOpen] = useState(false);
     const [draggedStep, setDraggedStep] = useState<number>();
     const [recentlyDeleted, setRecentlyDeleted] = useState<Combo>();
+    const [addingTechnique, setAddingTechnique] = useState(false);
+    const [newTechniqueName, setNewTechniqueName] = useState('');
+    const [newTechniqueCategory, setNewTechniqueCategory] = useState(
+        Object.keys(techniques)[0]
+    );
+    const [newTechniqueStyles, setNewTechniqueStyles] = useState<CombatStyle[]>([
+        'Boxing',
+        'Kickboxing',
+        'Muay Thai',
+        'MMA',
+    ]);
 
     const refresh = useCallback(async () => {
         try {
-            setRows(await getCombos());
+            const [combos, custom] = await Promise.all([
+                getCombos(),
+                getCustomTechniques(),
+            ]);
+            setRows(combos);
+            setCustomTechniques(custom);
         } catch (e) {
             setError(String(e));
         }
@@ -110,13 +129,15 @@ export default function ComboBuilder() {
         let active = true;
         const restoreDraft = async () => {
             try {
-                const [savedRows, draft] = await Promise.all([
+                const [savedRows, savedCustomTechniques, draft] = await Promise.all([
                     getCombos(),
+                    getCustomTechniques(),
                     getComboBuilderDraft(),
                 ]);
                 if (!active) return;
 
                 setRows(savedRows);
+                setCustomTechniques(savedCustomTechniques);
                 if (draft) {
                     setName(draft.name);
                     setCombo(draft.techniques);
@@ -213,7 +234,7 @@ export default function ComboBuilder() {
 
     const addTechnique = (technique: string) => {
         setCombo((current) => [...current, technique]);
-        void Haptics.selectionAsync().catch(() => undefined);
+        hapticSelection();
         setRecentTechniques((current) =>
             [technique, ...current.filter((item) => item !== technique)].slice(0, 8)
         );
@@ -261,21 +282,29 @@ export default function ComboBuilder() {
             return reordered;
         });
         setDraggedStep(undefined);
-        void Haptics.selectionAsync().catch(() => undefined);
+        hapticSelection();
     };
 
     const generateRandomCombo = () => {
-        const pool = groupedTechniques.flatMap((group) => group.items.map((item) => item.name));
-        const maxLength = 6;
+        const pool = groupedTechniques.flatMap((group) =>
+            group.items.map((item) => ({ name: item.name, category: group.category }))
+        );
         if (pool.length === 0) {
             setError('No techniques match the current style and category filters.');
             return;
         }
-        setCombo(pickRandomCombo(pool));
+        const generated = generateCombo({
+            techniques: pool,
+            savedCombos: rows,
+            style,
+            difficulty,
+            favoriteTechniques,
+        });
+        setCombo(generated);
         setError('');
-        Vibration.vibrate(25);
+        hapticSuccess();
         setRecentTechniques((current) =>
-            [...new Set([...pool.slice(0, maxLength), ...current])].slice(0, 8)
+            [...new Set([...generated, ...current])].slice(0, 8)
         );
     };
 
@@ -325,13 +354,25 @@ export default function ComboBuilder() {
                 );
             }
 
+            showFeedback({ message: editing ? 'Combination updated.' : 'Combination saved.', tone: 'success' });
             clear(true);
         });
     };
 
     const groupedTechniques = (() => {
         const query = techniqueSearch.trim().toLowerCase();
-        return Object.entries(techniques)
+        const library = Object.fromEntries(
+            Object.entries(techniques).map(([category, items]) => [category, [...items]])
+        );
+        for (const technique of customTechniques) {
+            library[technique.category] ??= [];
+            library[technique.category].push({
+                name: technique.name,
+                styles: technique.styles,
+            });
+        }
+
+        return Object.entries(library)
             .map(([category, items]) => ({
                 category,
                 items: items.filter(
@@ -343,6 +384,42 @@ export default function ComboBuilder() {
             }))
             .filter((group) => group.items.length > 0);
     })();
+
+    const allTechniqueNames = [
+        ...Object.values(techniques).flat().map((item) => item.name),
+        ...customTechniques.map((item) => item.name),
+    ];
+
+    const submitTechnique = () => {
+        const name = newTechniqueName.trim();
+        if (!name) {
+            setError('Enter a name for the technique.');
+            return;
+        }
+        if (
+            allTechniqueNames.some(
+                (item) => item.toLocaleLowerCase() === name.toLocaleLowerCase()
+            )
+        ) {
+            setError('A technique with that name is already in the library.');
+            return;
+        }
+        if (newTechniqueStyles.length === 0) {
+            setError('Select at least one discipline for the technique.');
+            return;
+        }
+
+        void act(async () => {
+            await saveCustomTechnique(
+                name,
+                newTechniqueCategory,
+                newTechniqueStyles
+            );
+            addTechnique(name);
+            setNewTechniqueName('');
+            setAddingTechnique(false);
+        });
+    };
 
     const recentQuickAdd = recentTechniques.filter(
         (technique) => !favoriteTechniques.includes(technique)
@@ -356,10 +433,23 @@ export default function ComboBuilder() {
             ),
         [rows]
     );
+    const visibleSavedCombos = savedCombos.filter((combo) => {
+        const query = savedSearch.trim().toLowerCase();
+        const matchesQuery = !query ||
+            combo.name.toLowerCase().includes(query) ||
+            combo.techniques.some(technique => technique.toLowerCase().includes(query));
+        return matchesQuery &&
+            (savedFilter !== 'favorites' || Boolean(combo.favourite)) &&
+            (savedStyle === 'All styles' || combo.style === savedStyle) &&
+            (!savedDifficulty || combo.difficulty === savedDifficulty);
+    }).sort((left, right) => {
+        if (savedSort === 'name') return left.name.localeCompare(right.name);
+        if (savedSort === 'length') return left.techniques.length - right.techniques.length;
+        return right.createdAt.localeCompare(left.createdAt);
+    });
 
     return (
         <Page>
-            <Title>Combo builder</Title>
             <View style={styles.tabs} accessibilityRole="tablist">
                 <TouchableOpacity
                     accessibilityRole="tab"
@@ -529,7 +619,7 @@ export default function ComboBuilder() {
                                             accessibilityState={{ selected: draggedStep === index }}
                                             onLongPress={() => {
                                                 setDraggedStep(index);
-                                                Vibration.vibrate(30);
+                                                hapticHeavy();
                                             }}
                                             onPress={() => {
                                                 if (draggedStep !== undefined) dropStep(index);
@@ -625,7 +715,7 @@ export default function ComboBuilder() {
                     )}
 
                     <Card>
-                        <Button title="Generate random combo" secondary onPress={generateRandomCombo} />
+                        <Button title="Generate realistic combo" secondary onPress={generateRandomCombo} />
                         <Label>Quick add</Label>
                         {favoriteTechniques.length > 0 && (
                             <View>
@@ -666,7 +756,62 @@ export default function ComboBuilder() {
                     </Card>
 
                     <Card>
-                        <Label>Technique library</Label>
+                        <View style={styles.libraryHeader}>
+                            <Label>Technique library</Label>
+                            <Button
+                                title={addingTechnique ? 'Cancel' : 'Add technique'}
+                                secondary={addingTechnique}
+                                onPress={() => setAddingTechnique((current) => !current)}
+                            />
+                        </View>
+                        {addingTechnique && (
+                            <View style={styles.customTechniqueForm}>
+                                <Field
+                                    label="Technique name"
+                                    value={newTechniqueName}
+                                    onChange={setNewTechniqueName}
+                                />
+                                <Label>Category</Label>
+                                <View style={s.row}>
+                                    {Object.keys(techniques).map((category) => (
+                                        <Button
+                                            key={category}
+                                            title={category}
+                                            secondary={newTechniqueCategory !== category}
+                                            accessibilityState={{
+                                                selected: newTechniqueCategory === category,
+                                            }}
+                                            onPress={() => setNewTechniqueCategory(category)}
+                                        />
+                                    ))}
+                                </View>
+                                <Label>Disciplines</Label>
+                                <View style={s.row}>
+                                    {combatStyles.filter((item) => item !== 'All styles').map((item) => (
+                                        <Button
+                                            key={item}
+                                            title={item}
+                                            secondary={!newTechniqueStyles.includes(item)}
+                                            accessibilityState={{
+                                                selected: newTechniqueStyles.includes(item),
+                                            }}
+                                            onPress={() =>
+                                                setNewTechniqueStyles((current) =>
+                                                    current.includes(item)
+                                                        ? current.filter((value) => value !== item)
+                                                        : [...current, item]
+                                                )
+                                            }
+                                        />
+                                    ))}
+                                </View>
+                                <Button
+                                    title="Save technique"
+                                    disabled={busy}
+                                    onPress={submitTechnique}
+                                />
+                            </View>
+                        )}
                         {combo.length > 0 && (
                             <View
                                 style={[
@@ -720,7 +865,7 @@ export default function ComboBuilder() {
                             onChange={setTechniqueSearch}
                         />
                         <View style={s.row}>
-                            {['All', ...Object.keys(techniques)].map((category) => (
+                            {['All', ...new Set([...Object.keys(techniques), ...customTechniques.map(item => item.category)])].map((category) => (
                                 <Button
                                     key={category}
                                     title={category}
@@ -816,7 +961,6 @@ export default function ComboBuilder() {
                         </>
                     ) : (
                         <>
-                    <Title>Saved combinations</Title>
                     {recentlyDeleted && (
                         <Card>
                             <Label>Deleted {recentlyDeleted.name}.</Label>
@@ -838,7 +982,7 @@ export default function ComboBuilder() {
                         </Card>
                     )}
                     {savedCombos.length === 0 ? (
-                        <Card>
+                        <>
                             <View style={styles.savedEmpty}>
                                 <Ionicons name="flash-outline" size={34} color={colors.accentText} />
                                 <Text style={[styles.savedEmptyTitle, { color: colors.text }]}>
@@ -849,16 +993,83 @@ export default function ComboBuilder() {
                                 </Text>
                                 <Button title="Build a combo" onPress={() => setActiveTab('build')} />
                             </View>
-                        </Card>
+                        </>
                     ) : (
-                        savedCombos.map((savedCombo) => (
+                        <>
+                        <Field
+                            label="Search saved combinations"
+                            value={savedSearch}
+                            onChange={setSavedSearch}
+                        />
+                        <View style={s.row}>
+                            <Button
+                                title="All"
+                                secondary={savedFilter !== 'all'}
+                                accessibilityState={{ selected: savedFilter === 'all' }}
+                                onPress={() => setSavedFilter('all')}
+                            />
+                            <Button
+                                title="Favorites"
+                                secondary={savedFilter !== 'favorites'}
+                                accessibilityState={{ selected: savedFilter === 'favorites' }}
+                                onPress={() => setSavedFilter('favorites')}
+                            />
+                        </View>
+                        <View style={s.row}>
+                            {combatStyles.map(item => (
+                                <Button
+                                    key={item}
+                                    title={item}
+                                    secondary={savedStyle !== item}
+                                    accessibilityState={{ selected: savedStyle === item }}
+                                    onPress={() => setSavedStyle(item)}
+                                />
+                            ))}
+                        </View>
+                        <View style={s.row}>
+                            <Button
+                                title="Any difficulty"
+                                secondary={savedDifficulty !== ''}
+                                accessibilityState={{ selected: savedDifficulty === '' }}
+                                onPress={() => setSavedDifficulty('')}
+                            />
+                            {difficulties.map(item => (
+                                <Button
+                                    key={item.value}
+                                    title={item.label}
+                                    secondary={savedDifficulty !== item.value}
+                                    accessibilityState={{ selected: savedDifficulty === item.value }}
+                                    onPress={() => setSavedDifficulty(item.value)}
+                                />
+                            ))}
+                        </View>
+                        <View style={s.row}>
+                            {([
+                                ['newest', 'Newest'],
+                                ['name', 'A–Z'],
+                                ['length', 'Shortest'],
+                            ] as const).map(([value, label]) => (
+                                <Button
+                                    key={value}
+                                    title={label}
+                                    secondary={savedSort !== value}
+                                    accessibilityState={{ selected: savedSort === value }}
+                                    onPress={() => setSavedSort(value)}
+                                />
+                            ))}
+                        </View>
+                        <Label>
+                            {visibleSavedCombos.length} of {savedCombos.length} combinations
+                        </Label>
+                        {visibleSavedCombos.length === 0 ? (
+                            <Label>No saved combinations match your search.</Label>
+                        ) : visibleSavedCombos.map((savedCombo) => (
                             <View
                                 key={savedCombo.id}
                                 style={[
                                     styles.savedCard,
                                     {
-                                        backgroundColor: colors.card,
-                                        borderColor: savedCombo.favourite ? colors.primary : colors.border,
+                                        borderBottomColor: savedCombo.favourite ? colors.primary : colors.border,
                                     },
                                 ]}
                             >
@@ -992,6 +1203,22 @@ export default function ComboBuilder() {
                                                             void act(async () => {
                                                                 await deleteCombo(savedCombo.id);
                                                                 setRecentlyDeleted(savedCombo);
+                                                                showFeedback({
+                                                                    message: `${savedCombo.name} deleted.`,
+                                                                    tone: 'neutral',
+                                                                    actionLabel: 'Undo',
+                                                                    onAction: async () => {
+                                                                        await saveCombo(
+                                                                            savedCombo.name,
+                                                                            savedCombo.techniques,
+                                                                            savedCombo.notes,
+                                                                            savedCombo.difficulty,
+                                                                            savedCombo.style
+                                                                        );
+                                                                        setRecentlyDeleted(undefined);
+                                                                        await refresh();
+                                                                    },
+                                                                });
                                                                 if (editing?.id === savedCombo.id) {
                                                                     clear(true);
                                                                 }
@@ -1006,7 +1233,8 @@ export default function ComboBuilder() {
                                     </TouchableOpacity>
                                 </View>
                             </View>
-                        ))
+                        ))}
+                        </>
                     )}
                         </>
                     )}
@@ -1081,6 +1309,16 @@ const styles = StyleSheet.create({
     saveDetails: { gap: 10 },
     category: { gap: 8 },
     categoryName: { fontSize: 16, fontWeight: 'bold' },
+    libraryHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+    },
+    customTechniqueForm: {
+        gap: 12,
+        paddingBottom: 8,
+    },
     sequenceReminder: {
         minHeight: 52,
         borderWidth: 1,
@@ -1133,15 +1371,9 @@ const styles = StyleSheet.create({
     savedEmptyTitle: { fontSize: 18, fontWeight: '900' },
     savedEmptyText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
     savedCard: {
-        borderWidth: 1,
-        borderRadius: 16,
-        padding: 16,
-        gap: 14,
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 5,
-        elevation: 2,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        paddingVertical: 16,
+        gap: 12,
     },
     savedHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     savedTitleWrap: { flex: 1, gap: 8 },

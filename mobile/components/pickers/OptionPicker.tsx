@@ -4,6 +4,7 @@ import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Button, Label } from '../CoachUI';
 import { useAppTheme } from '../../contexts/ThemeContext';
 import { styles } from './shared';
+import { hapticSelection } from '../../utils/haptics';
 
 export function OptionPicker({
   label,
@@ -38,7 +39,7 @@ export function OptionPicker({
       <Modal
         visible={visible}
         transparent
-        animationType="slide"
+        animationType="fade"
         onRequestClose={() => setVisible(false)}
       >
         <View style={styles.backdrop}>
@@ -61,6 +62,7 @@ export function OptionPicker({
                     accessibilityLabel={option.badge ? option.label : undefined}
                     accessibilityState={{ selected }}
                     onPress={() => {
+                      hapticSelection();
                       onChange(option.value);
                       setVisible(false);
                     }}

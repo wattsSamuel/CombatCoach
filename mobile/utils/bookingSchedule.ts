@@ -3,6 +3,7 @@ export type BookingFields = {
   time: string;
   duration: string;
   client: string;
+  status: string;
 };
 
 export type BookingRecord = {
@@ -31,6 +32,7 @@ export function nextUpcomingBooking(
   let next: { booking: BookingRecord; start: number } | undefined;
 
   for (const booking of bookings) {
+    if (booking.fields.status === 'Completed' || booking.fields.status === 'Cancelled') continue;
     const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(booking.fields.date ?? '');
     const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(booking.fields.time ?? '');
     if (!date || !time) continue;
@@ -61,6 +63,8 @@ export function nextUpcomingBooking(
 }
 
 function timeRange(booking: Partial<BookingFields>): TimeRange | undefined {
+  if ((booking as { status?: string }).status === 'Completed' ||
+      (booking as { status?: string }).status === 'Cancelled') return undefined;
   if (
     typeof booking.date !== 'string' ||
     typeof booking.time !== 'string' ||
@@ -105,7 +109,7 @@ function classTimeRange(classFields: ClassScheduleRecord['fields']): TimeRange |
   const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(classFields.date ?? '');
   const startTime = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(classFields.startTime ?? classFields.time ?? '');
   const endTime = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(classFields.endTime ?? '');
-  if (!date || !startTime || !endTime || classFields.status === 'Completed') {
+  if (!date || !startTime || !endTime || classFields.status === 'Completed' || classFields.status === 'Cancelled') {
     return undefined;
   }
 
@@ -140,7 +144,7 @@ export function findClassConflict(
   ignoredId?: string
 ) {
   const candidateRange = classTimeRange(candidate.fields);
-  if (!candidateRange && candidate.fields.status !== 'Completed') {
+  if (!candidateRange && !['Completed', 'Cancelled'].includes(candidate.fields.status ?? '')) {
     throw new Error('A class has an invalid date, start time or end time.');
   }
   if (!candidateRange) return undefined;
@@ -161,7 +165,7 @@ export function findClassBookingConflict(
   candidate: ClassScheduleRecord
 ) {
   const candidateRange = classTimeRange(candidate.fields);
-  if (!candidateRange && candidate.fields.status !== 'Completed') {
+  if (!candidateRange && !['Completed', 'Cancelled'].includes(candidate.fields.status ?? '')) {
     throw new Error('A class has an invalid date, start time or end time.');
   }
   if (!candidateRange) return undefined;
@@ -183,6 +187,7 @@ export function findBookingClassConflict(
   for (const candidate of proposed) {
     const candidateRange = timeRange(candidate.fields);
     if (!candidateRange) {
+      if (['Completed', 'Cancelled'].includes(candidate.fields.status ?? '')) continue;
       throw new Error('A booking has an invalid date, time or duration.');
     }
 

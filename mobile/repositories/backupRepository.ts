@@ -1,5 +1,5 @@
 import { getDatabase } from '../database/database';
-import { Combo } from './comboRepository';
+import { Combo, CustomTechnique } from './comboRepository';
 import { Entry, Kind } from './records';
 
 // Permanently removes every local record, combo and draft.
@@ -10,12 +10,14 @@ export async function clearAllData() {
     await db.runAsync('DELETE FROM combos');
     await db.runAsync('DELETE FROM sessions');
     await db.runAsync('DELETE FROM combo_builder_drafts');
+    await db.runAsync('DELETE FROM custom_techniques');
   });
 }
 
 export async function mergeBackupData(
   combos: Combo[],
-  records: Array<{ kind: Kind; entry: Entry }>
+  records: Array<{ kind: Kind; entry: Entry }>,
+  customTechniques: CustomTechnique[] = []
 ) {
   const db = await getDatabase();
 
@@ -46,6 +48,26 @@ export async function mergeBackupData(
       );
     }
 
+    for (const technique of customTechniques) {
+      await db.runAsync(
+        `INSERT INTO custom_techniques
+          (id, name, category, styles, createdAt)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+          name=excluded.name,
+          category=excluded.category,
+          styles=excluded.styles,
+          createdAt=excluded.createdAt`,
+        [
+          technique.id,
+          technique.name,
+          technique.category,
+          JSON.stringify(technique.styles),
+          technique.createdAt,
+        ]
+      );
+    }
+
     for (const { kind, entry } of records) {
       const current = await db.getFirstAsync<{ kind: string }>(
         'SELECT kind FROM coach_records WHERE id=?',
@@ -66,5 +88,9 @@ export async function mergeBackupData(
     }
   });
 
-  return { comboCount: combos.length, recordCount: records.length };
+  return {
+    comboCount: combos.length,
+    customTechniqueCount: customTechniques.length,
+    recordCount: records.length,
+  };
 }

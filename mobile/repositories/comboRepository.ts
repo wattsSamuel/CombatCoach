@@ -1,5 +1,6 @@
 import * as Crypto from "expo-crypto";
 import { getDatabase } from "../database/database";
+import type { CombatStyle } from "../constants/techniques";
 
 export interface Combo {
   id: string;
@@ -21,6 +22,18 @@ export type ComboBuilderDraft = {
   editingId?: string;
   favoriteTechniques: string[];
   recentTechniques: string[];
+};
+
+export type CustomTechnique = {
+  id: string;
+  name: string;
+  category: string;
+  styles: CombatStyle[];
+  createdAt: string;
+};
+
+type CustomTechniqueRow = Omit<CustomTechnique, "styles"> & {
+  styles: string;
 };
 
 type ComboRow = Omit<Combo, "techniques"> & {
@@ -110,6 +123,41 @@ export async function saveCombo(
       new Date().toISOString(),
       style,
     ]
+  );
+
+  return id;
+}
+
+export async function getCustomTechniques(): Promise<CustomTechnique[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<CustomTechniqueRow>(
+    "SELECT * FROM custom_techniques ORDER BY name COLLATE NOCASE"
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    styles: JSON.parse(row.styles),
+  }));
+}
+
+export async function saveCustomTechnique(
+  name: string,
+  category: string,
+  styles: CombatStyle[]
+) {
+  const db = await getDatabase();
+  const existing = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM custom_techniques WHERE name = ? COLLATE NOCASE LIMIT 1",
+    [name]
+  );
+  if (existing) throw new Error(`A technique named "${name}" already exists.`);
+
+  const id = Crypto.randomUUID();
+  await db.runAsync(
+    `INSERT INTO custom_techniques
+      (id, name, category, styles, createdAt)
+     VALUES (?, ?, ?, ?, ?)`,
+    [id, name, category, JSON.stringify(styles), new Date().toISOString()]
   );
 
   return id;

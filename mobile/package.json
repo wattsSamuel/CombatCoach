@@ -65,12 +65,13 @@
     "test:bookings": "tsc utils/bookingSchedule.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/bookingSchedule.test.cjs",
     "test:backup": "tsc utils/backup.ts utils/backupFiles.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig --skipLibCheck && node tests/backup.test.cjs",
     "test:coaching": "tsc utils/coaching.ts utils/ics.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/coaching.test.cjs",
+    "test:combo-generator": "tsc utils/comboGenerator.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig --skipLibCheck && node tests/comboGenerator.test.cjs",
     "test:dates": "tsc utils/dates.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/dates.test.cjs",
     "test:roster": "tsc utils/roster.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/roster.test.cjs",
     "test:lock": "tsc utils/appLock.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/appLock.test.cjs",
     "test:attachments": "tsc utils/attachments.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/attachments.test.cjs",
     "test:components": "jest",
-    "test": "npm run test:timer && npm run test:bookings && npm run test:backup && npm run test:dates && npm run test:coaching && npm run test:roster && npm run test:lock && npm run test:attachments && npm run test:components"
+    "test": "npm run test:timer && npm run test:bookings && npm run test:backup && npm run test:dates && npm run test:coaching && npm run test:combo-generator && npm run test:roster && npm run test:lock && npm run test:attachments && npm run test:components"
   },
   "jest": {
     "preset": "jest-expo",

@@ -3,7 +3,7 @@ import { Text } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useFocusEffect } from "expo-router";
 
-import { Button, Card, Field, Label, Page, Title } from "../components/CoachUI";
+import { Button, Card, Field, Label, Page } from "../components/CoachUI";
 import DataSafetyCards from "../components/settings/DataSafetyCards";
 import TimerSoundSettings from "../components/settings/TimerSoundSettings";
 import { ClockTimePicker, DurationPicker, OptionPicker } from "../components/TimePickers";
@@ -137,7 +137,6 @@ export default function Settings() {
 
   return (
     <Page>
-      <Title>Settings</Title>
 
       <Card>
         <Label>Appearance</Label>
@@ -187,7 +186,7 @@ export default function Settings() {
       <Card>
         <Label>Coaching profile</Label>
         <Field
-          label="Your name (used in the dashboard greeting)"
+          label="Your name (used as the coach for all classes and PT sessions)"
           value={values.coachName ?? ""}
           onChange={(value) => set("coachName", value)}
         />

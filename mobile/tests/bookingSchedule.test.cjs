@@ -101,6 +101,18 @@ assert.deepEqual(weeklyDates('2026-12-07', 4), [
 assert.throws(() => weeklyDates('2026-02-30', 4));
 assert.throws(() => weeklyDates('2026-12-07', 53));
 
+const cancelled = {
+  id: 'cancelled',
+  fields: { date: '2026-12-07', time: '09:00', duration: '60', client: 'Alex', status: 'Cancelled' },
+};
+assert.equal(
+  findBookingConflict(
+    [cancelled],
+    [{ id: 'new', fields: { date: '2026-12-07', time: '09:30', duration: '60', client: 'Sam' } }]
+  ),
+  undefined
+);
+
 const now = new Date(2026, 11, 5, 12, 30).getTime();
 const nextSession = nextUpcomingBooking([
   { id: 'past', fields: { date: '2026-12-05', time: '12:00' } },

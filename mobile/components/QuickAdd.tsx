@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, usePathname } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ToolRoute } from "../constants/tools";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { useKeyboardVisible } from "../hooks/use-keyboard-visible";
+import { hapticLight, hapticSelection } from "../utils/haptics";
+import { useReducedMotion } from "../hooks/use-reduced-motion";
 
 const actions: { label: string; icon: keyof typeof Ionicons.glyphMap; route: ToolRoute }[] = [
   { label: "New PT booking", icon: "calendar-outline", route: "/bookings" },
@@ -25,10 +26,12 @@ export default function QuickAdd() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const keyboardVisible = useKeyboardVisible();
+  const reducedMotion = useReducedMotion();
 
   if (pathname === "/timer" || keyboardVisible) return null;
 
   const choose = (route: ToolRoute) => {
+    hapticLight();
     setOpen(false);
     router.push(route);
   };
@@ -40,7 +43,7 @@ export default function QuickAdd() {
         accessibilityLabel="Quick add"
         activeOpacity={0.85}
         onPress={() => {
-          void Haptics.selectionAsync().catch(() => undefined);
+          hapticSelection();
           setOpen(true);
         }}
         style={[styles.fab, { backgroundColor: colors.primary, bottom: 116 + Math.max(insets.bottom, 8) }]}
@@ -48,11 +51,14 @@ export default function QuickAdd() {
         <Ionicons name="add" size={30} color="#FFFFFF" />
       </TouchableOpacity>
 
-      <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
+      <Modal transparent animationType={reducedMotion ? "none" : "fade"} visible={open} onRequestClose={() => setOpen(false)}>
         <Pressable
           accessibilityLabel="Close quick add"
           style={styles.backdrop}
-          onPress={() => setOpen(false)}
+          onPress={() => {
+            hapticSelection();
+            setOpen(false);
+          }}
         >
           <View
             style={[

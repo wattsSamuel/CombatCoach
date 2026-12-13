@@ -202,7 +202,11 @@ export async function restoreBackup(contents: string) {
       newReminderIds.length = 0;
     }
 
-    const result = await mergeBackupData(backup.combos, backup.records);
+    const result = await mergeBackupData(
+      backup.combos,
+      backup.records,
+      backup.customTechniques
+    );
     for (const notificationId of oldReminderIds) {
       try {
         await cancelBookingReminder(notificationId);

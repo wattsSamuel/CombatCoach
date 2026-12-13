@@ -168,8 +168,8 @@ export function weeklySummaryText(
 
 // Plain-text summary of the day's outstanding sessions, or undefined when there are none.
 export function summariseDay(date: string, classes: Row[], bookings: Row[]) {
-  const classRows = classes.filter((row) => row.fields.date === date && !isCompleted(row));
-  const bookingRows = bookings.filter((row) => row.fields.date === date && !isCompleted(row));
+  const classRows = classes.filter((row) => row.fields.date === date && !isCompleted(row) && row.fields.status !== "Cancelled");
+  const bookingRows = bookings.filter((row) => row.fields.date === date && !isCompleted(row) && row.fields.status !== "Cancelled");
   if (classRows.length + bookingRows.length === 0) return undefined;
 
   const entries = [

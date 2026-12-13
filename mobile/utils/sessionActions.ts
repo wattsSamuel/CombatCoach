@@ -1,9 +1,26 @@
-import { Entry, Fields, list, remove, save } from "../repositories/records";
+import { Entry, Fields, list, remove, save, saveMany } from "../repositories/records";
 import { cancelBookingReminder, scheduleOneHourReminder } from "./bookingReminders";
 import { parsePaymentAmount } from "./currency";
 
 type Session = Pick<Entry, "id" | "fields">;
 export type PtAttendance = "Attended" | "No-show";
+export type ScheduleStatus = "Planned" | "Completed" | "Cancelled";
+
+export async function cancelScheduleEntry(kind: "bookings" | "classes", entry: Session) {
+  const fields: Fields = { ...entry.fields, status: "Cancelled" };
+  if (kind === "bookings") await cancelBookingReminder(entry.fields.notificationId).catch(() => undefined);
+  else await cancelBookingReminder(entry.fields.classNotificationId).catch(() => undefined);
+  delete fields.notificationId;
+  delete fields.classNotificationId;
+  await save(kind, fields, entry.id);
+  return { ...entry, fields };
+}
+
+export async function restoreScheduleEntry(kind: "bookings" | "classes", entry: Session) {
+  const fields: Fields = { ...entry.fields, status: "Planned" };
+  await save(kind, fields, entry.id);
+  return { ...entry, fields };
+}
 
 async function updatePtPayment(id: string, changes: Fields): Promise<Entry> {
   const booking = (await list("bookings")).find((entry) => entry.id === id);
@@ -20,6 +37,31 @@ export function markPtPaid(id: string) {
 export function setPtRate(id: string, rate: string) {
   if (parsePaymentAmount(rate) === undefined) throw new Error("Enter a non-negative session rate.");
   return updatePtPayment(id, { rate: rate.trim() });
+}
+
+export async function setMissingPtRates(ids: string[], rate: string) {
+  if (parsePaymentAmount(rate) === undefined) {
+    throw new Error("Enter a non-negative session rate.");
+  }
+  const uniqueIds = new Set(ids);
+  if (uniqueIds.size === 0) return [];
+  const bookings = (await list("bookings")).filter(
+    (booking) =>
+      uniqueIds.has(booking.id) &&
+      parsePaymentAmount(booking.fields.rate) === undefined
+  );
+  if (bookings.length !== uniqueIds.size) {
+    throw new Error("One or more uncosted PT bookings are no longer available.");
+  }
+  const updated = bookings.map((booking) => ({
+    ...booking,
+    fields: { ...booking.fields, rate: rate.trim() },
+  }));
+  await saveMany(
+    "bookings",
+    updated.map(({ id, fields }) => ({ id, fields }))
+  );
+  return updated;
 }
 
 export async function markPtAttendance(entry: Session, attendance: PtAttendance) {

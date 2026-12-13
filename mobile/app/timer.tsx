@@ -8,7 +8,6 @@ import {
   Field,
   Label,
   Page,
-  Title,
   s,
 } from '../components/CoachUI';
 import { DurationPicker } from '../components/TimePickers';
@@ -318,13 +317,11 @@ export default function Timer() {
     <Page fullScreen={immersiveLandscape}>
       <Stack.Screen options={{ headerShown: !immersiveLandscape }} />
       <StatusBar hidden={immersiveLandscape} />
-      {!immersiveLandscape && <Title>Round timer</Title>}
-
       {/* Timer configuration */}
 
       {schedule.length === 0 ? (
         <Card>
-          <Title>Quick start</Title>
+          <Label>Quick start</Label>
           <View style={s.row}>
             {quickPresets.map(preset => (
               <Button

@@ -1,6 +1,6 @@
 import { Share } from "react-native";
 
-import { getCombos } from "../repositories/comboRepository";
+import { getCombos, getCustomTechniques } from "../repositories/comboRepository";
 import { list, save } from "../repositories/records";
 import { DATA_VERSION } from "./migrations";
 import { backupKinds } from "./recordKinds";
@@ -16,6 +16,7 @@ export async function buildBackupJson() {
       version: DATA_VERSION,
       exportedAt: new Date().toISOString(),
       combos: await getCombos(),
+      customTechniques: await getCustomTechniques(),
       records,
     },
     null,

@@ -9,6 +9,7 @@ import {
 } from "react-native";
 
 import { useAppTheme } from "../contexts/ThemeContext";
+import { hapticSelection } from "../utils/haptics";
 
 export function Page({
   children,
@@ -80,6 +81,7 @@ export function Button({
   accessibilityLabel,
   accessibilityHint,
   accessibilityState,
+  haptics = true,
 }: {
   title: string;
   onPress: () => void;
@@ -93,6 +95,7 @@ export function Button({
     busy?: boolean;
     expanded?: boolean;
   };
+  haptics?: boolean;
 }) {
   const { colors } = useAppTheme();
   return (
@@ -105,7 +108,10 @@ export function Button({
         disabled,
       }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        if (haptics) hapticSelection();
+        onPress();
+      }}
       activeOpacity={0.78}
       style={[
         s.button,

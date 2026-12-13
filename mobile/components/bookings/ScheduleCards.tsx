@@ -1,10 +1,11 @@
-import { useState, ReactNode } from 'react';
+import { useMemo, useState, ReactNode } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { Entry } from '../../repositories/records';
 import { Button, Card, Label, s } from '../CoachUI';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { useReducedMotion } from '../../hooks/use-reduced-motion';
 
 function SwipeableCard({
   children,
@@ -16,24 +17,27 @@ function SwipeableCard({
   onDelete: () => void;
 }) {
   const { colors } = useAppTheme();
-  const [gesture] = useState(() => {
-    const x = new Animated.Value(0);
-    const panResponder = PanResponder.create({
+  const reducedMotion = useReducedMotion();
+  const [x] = useState(() => new Animated.Value(0));
+  const panResponder = useMemo(() => PanResponder.create({
       onMoveShouldSetPanResponder: (_, state) =>
         Math.abs(state.dx) > 8 && Math.abs(state.dx) > Math.abs(state.dy),
       onPanResponderMove: (_, state) => x.setValue(Math.min(0, Math.max(-148, state.dx))),
       onPanResponderRelease: (_, state) => {
-        Animated.spring(x, {
-          toValue: state.dx < -56 ? -148 : 0,
-          useNativeDriver: true,
-          bounciness: 0,
-        }).start();
+        const target = state.dx < -56 ? -148 : 0;
+        if (reducedMotion) x.setValue(target);
+        else {
+          Animated.spring(x, {
+            toValue: target,
+            useNativeDriver: true,
+            bounciness: 0,
+          }).start();
+        }
       },
-    });
-    return { x, panResponder };
-  });
+    }), [reducedMotion, x]);
   const runAction = (action: () => void) => {
-    Animated.spring(gesture.x, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+    if (reducedMotion) x.setValue(0);
+    else Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
     action();
   };
 
@@ -58,8 +62,8 @@ function SwipeableCard({
         </TouchableOpacity>
       </View>
       <Animated.View
-        {...gesture.panResponder.panHandlers}
-        style={{ transform: [{ translateX: gesture.x }] }}
+        {...panResponder.panHandlers}
+        style={{ transform: [{ translateX: x }] }}
       >
         {children}
       </Animated.View>
@@ -77,6 +81,10 @@ type PtProps = {
   onAttendance: (attendance: 'Attended' | 'No-show') => void;
   onUndo: () => void;
   onMarkPaid: () => void;
+  onCancel: () => void;
+  onRestore: () => void;
+  onShareReceipt: () => void;
+  coachName?: string;
 };
 
 export function PtSessionCard({
@@ -89,15 +97,21 @@ export function PtSessionCard({
   onAttendance,
   onUndo,
   onMarkPaid,
+  onCancel,
+  onRestore,
+  onShareReceipt,
+  coachName,
 }: PtProps) {
   const { fields } = booking;
   const completed = fields.status === 'Completed';
-  const canMark = !completed && (fields.date ?? '') <= today;
+  const cancelled = fields.status === 'Cancelled';
+  const canMark = !completed && !cancelled && (fields.date ?? '') <= today;
 
   return (
     <SwipeableCard onEdit={onEdit} onDelete={onDelete}>
     <Card>
       <Label>PT SESSION · {fields.time} · {fields.client}</Label>
+      {cancelled && <Label>Status: Cancelled</Label>}
       {fields.calendarColor && (
         <View style={styles.clientColourRow}>
           <View style={[styles.clientColour, { backgroundColor: fields.calendarColor }]} />
@@ -105,9 +119,12 @@ export function PtSessionCard({
         </View>
       )}
       <Label>{fields.duration} minutes</Label>
-      {fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
+      {coachName ? <Label>Coach: {coachName}</Label> : fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.rate ? <Label>Rate: £{Number(fields.rate).toFixed(2)}</Label> : null}
       <Label>Payment: {fields.paymentStatus || 'Unpaid'}</Label>
+      {(!fields.paymentStatus || fields.paymentStatus === 'Unpaid') && (fields.date ?? '') < today && (
+        <Label>Payment follow-up needed</Label>
+      )}
       {completed ? <Label>Attendance: {fields.attendance ?? 'Attended'}</Label> : null}
       {fields.seriesId && (
         <Label>Weekly session {fields.seriesIndex} of {fields.seriesCount}</Label>
@@ -120,13 +137,18 @@ export function PtSessionCard({
         </View>
       )}
       {completed && <Button title="Undo attendance" secondary disabled={busy} onPress={onUndo} />}
+      {cancelled && <Button title="Restore session" secondary disabled={busy} onPress={onRestore} />}
       {(!fields.paymentStatus || fields.paymentStatus === 'Unpaid') && (
         <Button title="Mark paid" secondary disabled={busy} onPress={onMarkPaid} />
+      )}
+      {fields.paymentStatus === 'Paid' && Number(fields.rate) >= 0 && (
+        <Button title="Share receipt" secondary disabled={busy} onPress={onShareReceipt} />
       )}
       <View style={s.row}>
         <Button title="Edit" secondary disabled={busy} onPress={onEdit} />
         {onDuplicate && <Button title="Duplicate" secondary disabled={busy} onPress={onDuplicate} />}
         <Button title="Delete" secondary disabled={busy} onPress={onDelete} />
+        {!completed && !cancelled && <Button title="Cancel session" secondary disabled={busy} onPress={onCancel} />}
       </View>
     </Card>
     </SwipeableCard>
@@ -142,6 +164,9 @@ export function ClassScheduleCard({
   onDelete,
   onComplete,
   onUndo,
+  onCancel,
+  onRestore,
+  coachName,
 }: {
   classEntry: Entry;
   today?: string;
@@ -151,9 +176,13 @@ export function ClassScheduleCard({
   onDelete?: () => void;
   onComplete?: () => void;
   onUndo?: () => void;
+  onCancel?: () => void;
+  onRestore?: () => void;
+  coachName?: string;
 }) {
   const { fields } = classEntry;
   const completed = fields.status === 'Completed';
+  const cancelled = fields.status === 'Cancelled';
   const edit = onEdit ?? (() => router.push({ pathname: '/classes', params: { id: classEntry.id } }));
   return (
     <SwipeableCard onEdit={edit} onDelete={onDelete ?? (() => undefined)}>
@@ -163,14 +192,16 @@ export function ClassScheduleCard({
         {fields.startTime ?? fields.time ?? 'Time not set'}
         {fields.endTime ? `–${fields.endTime}` : ''}
       </Label>
-      {fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
+      {coachName ? <Label>Coach: {coachName}</Label> : fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.duration ? <Label>{fields.duration} minutes</Label> : null}
       <Label>Status: {fields.status || 'Planned'}</Label>
       <View style={s.row}>
-        {!completed && onComplete && (fields.date ?? '') <= (today ?? '') && (
+        {!completed && !cancelled && onComplete && (fields.date ?? '') <= (today ?? '') && (
           <Button title="Complete class" disabled={busy} onPress={onComplete} />
         )}
         {completed && onUndo && <Button title="Undo complete" secondary disabled={busy} onPress={onUndo} />}
+        {cancelled && onRestore && <Button title="Restore class" secondary disabled={busy} onPress={onRestore} />}
+        {!completed && !cancelled && onCancel && <Button title="Cancel class" secondary disabled={busy} onPress={onCancel} />}
         <Button title="Edit class" secondary disabled={busy} onPress={edit} />
         {onDuplicate && <Button title="Duplicate class" secondary disabled={busy} onPress={onDuplicate} />}
         {onDelete && <Button title="Delete class" secondary disabled={busy} onPress={onDelete} />}

@@ -305,6 +305,41 @@ describe('Training journal form', () => {
     }
   });
 
+  it('bulk assigns a rate only to uncosted PT bookings for a student', async () => {
+    const bookings = [
+      { id: 'uncosted-1', createdAt: '', fields: { client: 'Alex', clientId: 's1', date: '2025-01-15', time: '09:00', duration: '60', rate: '' } },
+      { id: 'uncosted-2', createdAt: '', fields: { client: 'Alex', clientId: 's1', date: '2025-01-22', time: '09:00', duration: '60', rate: '' } },
+      { id: 'costed', createdAt: '', fields: { client: 'Alex', clientId: 's1', date: '2025-01-29', time: '09:00', duration: '60', rate: '45' } },
+      { id: 'other-client', createdAt: '', fields: { client: 'Sam', clientId: 's2', date: '2025-01-22', time: '10:00', duration: '60', rate: '' } },
+    ];
+    jest.mocked(list).mockImplementation(async (kind) =>
+      kind === 'students'
+        ? [{ id: 's1', createdAt: '', fields: { name: 'Alex' } }]
+        : kind === 'bookings' ? bookings : []
+    );
+    jest.mocked(saveMany).mockClear();
+
+    try {
+      await render(<StudentsScreen />);
+      const editButtons = await screen.findAllByRole('button', {
+        name: 'Edit PT session rate: Alex, 2025-01-15 09:00',
+      });
+      await fireEvent.press(editButtons[0]);
+      await fireEvent.changeText(screen.getByLabelText('Session rate for 2025-01-15 09:00'), '35');
+      await fireEvent.press(screen.getByText('Apply rate to all 2 uncosted PT bookings'));
+
+      await waitFor(() => expect(saveMany).toHaveBeenCalledWith('bookings', [
+        expect.objectContaining({ id: 'uncosted-1', fields: expect.objectContaining({ rate: '35' }) }),
+        expect.objectContaining({ id: 'uncosted-2', fields: expect.objectContaining({ rate: '35' }) }),
+      ]));
+      const bulkEntries = jest.mocked(saveMany).mock.calls.at(-1)?.[1] ?? [];
+      expect(bulkEntries.map(entry => entry.id)).not.toContain('costed');
+      expect(bulkEntries.map(entry => entry.id)).not.toContain('other-client');
+    } finally {
+      jest.mocked(list).mockResolvedValue([]);
+    }
+  });
+
   describe('student and coach selection', () => {
     const student = { id: 's1', createdAt: '', fields: { name: 'Alex' } };
     const coach = { id: 'c1', createdAt: '', fields: { name: 'Taylor' } };
@@ -405,6 +440,53 @@ describe('Training journal form', () => {
       ));
     });
 
+    it('retroactively applies an edited coach rate to a weekly class block', async () => {
+      const today = toDateKey(new Date());
+      const nextWeek = toDateKey(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
+      jest.mocked(list).mockImplementation(async (kind) =>
+        kind === 'classes'
+          ? [
+              {
+                id: 'class-1',
+                createdAt: '',
+                fields: {
+                  name: 'Boxing', date: today, startTime: '09:00', endTime: '10:00',
+                  seriesId: 'class-series', seriesIndex: '1', seriesCount: '2',
+                  coachPaymentStatus: 'Paid', notes: '',
+                },
+              },
+              {
+                id: 'class-2',
+                createdAt: '',
+                fields: {
+                  name: 'Boxing', date: nextWeek, startTime: '09:00', endTime: '10:00',
+                  seriesId: 'class-series', seriesIndex: '2', seriesCount: '2',
+                  coachPaymentStatus: 'Unpaid', notes: 'Keep this note',
+                },
+              },
+            ]
+          : []
+      );
+
+      await render(<ClassesScreen />);
+      await fireEvent.press(await screen.findByText('Edit'));
+      await fireEvent.changeText(screen.getByLabelText('Coach pay per class (GBP)'), '45');
+      await fireEvent.press(screen.getByText(/Apply this cost to all 2 classes in the block: Off/));
+      await fireEvent.press(screen.getByText('Update'));
+
+      await waitFor(() => expect(saveMany).toHaveBeenCalledWith('classes', [
+        expect.objectContaining({
+          id: 'class-2',
+          fields: expect.objectContaining({
+            coachPayMethod: 'Fixed',
+            coachPayRate: '45',
+            coachPaymentStatus: 'Unpaid',
+            notes: 'Keep this note',
+          }),
+        }),
+      ]));
+    });
+
     it('assigns PT bookings to the current coach without a coach picker', async () => {
       await render(<BookingsScreen />);
       await waitFor(() => expect(list).toHaveBeenCalledWith('settings'));
@@ -418,6 +500,80 @@ describe('Training journal form', () => {
       await waitFor(() => expect(saveMany).toHaveBeenCalledWith(
         'bookings', [expect.objectContaining({ fields: expect.objectContaining({ client: 'Alex', coach: 'Taylor', rate: '35.50', paymentStatus: 'Paid' }) })]
       ));
+    });
+
+    it('shows remaining package coverage while booking for a student', async () => {
+      jest.mocked(list).mockImplementation(async (kind) =>
+        kind === 'students' ? [student]
+          : kind === 'packages' ? [{
+              id: 'package-1',
+              createdAt: '',
+              fields: { student: 'Alex', sessions: '5', date: '2025-01-01', paid: 'Paid' },
+            }]
+          : kind === 'bookings' ? [{
+              id: 'used-1',
+              createdAt: '',
+              fields: {
+                client: 'Alex', clientId: 's1', date: '2025-01-10',
+                time: '09:00', duration: '60', status: 'Completed', attendance: 'Attended',
+              },
+            }]
+          : kind === 'settings' ? [{ id: 'timer-defaults', createdAt: '', fields: { coachName: 'Taylor' } }]
+          : []
+      );
+
+      await render(<BookingsScreen />);
+      await fireEvent.press(await screen.findByLabelText('Choose a current student (optional): Select a student'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Alex' }));
+      expect(await screen.findByText(/PT package: 4 of 5 sessions remaining/)).toBeTruthy();
+    });
+
+    it('retroactively applies an edited rate to a weekly PT block', async () => {
+      const today = toDateKey(new Date());
+      const nextWeek = toDateKey(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
+      jest.mocked(list).mockImplementation(async (kind) =>
+        kind === 'students' ? [student]
+          : kind === 'settings' ? [{ id: 'timer-defaults', createdAt: '', fields: { coachName: 'Taylor' } }]
+          : kind === 'bookings' ? [
+              {
+                id: 'booking-1',
+                createdAt: '',
+                fields: {
+                  client: 'Alex', clientId: 's1', date: today, time: '09:00', duration: '60',
+                  seriesId: 'pt-series', seriesIndex: '1', seriesCount: '2',
+                  notes: '', paymentStatus: 'Paid',
+                },
+              },
+              {
+                id: 'booking-2',
+                createdAt: '',
+                fields: {
+                  client: 'Alex', clientId: 's1', date: nextWeek, time: '09:00', duration: '60',
+                  seriesId: 'pt-series', seriesIndex: '2', seriesCount: '2',
+                  notes: 'Keep this note', paymentStatus: 'Unpaid',
+                },
+              },
+            ]
+          : []
+      );
+
+      await render(<BookingsScreen />);
+      await fireEvent.press(await screen.findByText('Edit'));
+      await fireEvent.changeText(screen.getByLabelText('Session rate (£)'), '55');
+      await fireEvent.press(screen.getByText(/Apply this cost to all 2 sessions in the block: Off/));
+      await fireEvent.press(screen.getByText('Update booking'));
+
+      await waitFor(() => expect(saveMany).toHaveBeenCalledWith('bookings', [
+        expect.objectContaining({ id: 'booking-1', fields: expect.objectContaining({ rate: '55' }) }),
+        expect.objectContaining({
+          id: 'booking-2',
+          fields: expect.objectContaining({
+            rate: '55',
+            notes: 'Keep this note',
+            paymentStatus: 'Unpaid',
+          }),
+        }),
+      ]));
     });
 
     it('books a class from the training schedule', async () => {
