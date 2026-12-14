@@ -1796,6 +1796,7 @@ export default function RecordsScreen({
             students={rows}
             bookings={bookingRows ?? []}
             classes={attendanceClasses}
+            purchases={purchaseRows}
             currency={currency}
             onOpenSession={id => router.push({ pathname: "/bookings", params: { id } })}
             onOpenClass={id => router.push({ pathname: "/classes", params: { id } })}
@@ -1951,7 +1952,7 @@ export default function RecordsScreen({
                   student={packageStudent(row, purchaseRows)}
                 />
                 </View>
-                <StudentPaymentInfo student={row} currency={currency} />
+                <StudentPaymentInfo student={row} purchases={purchaseRows} currency={currency} />
                 <ClientBookingHistory
                   clientId={row.id}
                   client={row.fields.name ?? ""}

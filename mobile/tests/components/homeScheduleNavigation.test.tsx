@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import HomeScreen from '../../app/index';
 import { toDateKey } from '../../utils/dates';
 import { list, save } from '../../repositories/records';
+import { addDays } from '../../utils/coaching';
 
 const mockToday = toDateKey(new Date());
 
@@ -151,4 +152,101 @@ it('guides first-use setup from the dashboard and allows dismissal', async () =>
     { dashboardSetupGuideDismissed: 'true' },
     'timer-defaults'
   );
+});
+
+it('remembers dashboard filters and restores them on launch', async () => {
+  jest.mocked(list).mockImplementation(async (kind) => {
+    if (kind === 'settings') return [{
+      id: 'timer-defaults',
+      createdAt: '',
+      fields: {
+        dashboardScheduleFocus: 'week',
+        dashboardSessionFilter: 'PT',
+        dashboardStudentFilter: 'student-1',
+      },
+    }];
+    if (kind === 'students') return [{
+      id: 'student-1',
+      createdAt: '',
+      fields: { name: 'Alex' },
+    }];
+    if (kind === 'bookings') return [{
+      id: 'pt-1',
+      createdAt: '',
+      fields: { client: 'Alex', clientId: 'student-1', date: mockToday, time: '09:00' },
+    }];
+    if (kind === 'classes') return [{
+      id: 'class-1',
+      createdAt: '',
+      fields: {
+        name: 'Boxing',
+        date: mockToday,
+        startTime: '10:00',
+        rosterStudentIds: '["student-1"]',
+      },
+    }];
+    return [];
+  });
+  jest.mocked(save).mockResolvedValue('timer-defaults');
+
+  await render(<HomeScreen />);
+
+  expect(await screen.findByLabelText('PT: Alex, 09:00')).toBeTruthy();
+  expect(screen.queryByLabelText('Class: Boxing, 10:00')).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Classes only' }));
+  expect(save).toHaveBeenCalledWith(
+    'settings',
+    expect.objectContaining({ dashboardSessionFilter: 'Class' }),
+    'timer-defaults'
+  );
+});
+
+it('shows the next session with package context and actionable follow-ups', async () => {
+  const tomorrow = addDays(mockToday, 1);
+  jest.mocked(list).mockImplementation(async (kind) => {
+    if (kind === 'students') return [{
+      id: 'student-1',
+      createdAt: '',
+      fields: { name: 'Alex', ptCredits: '3', ptPackageStart: mockToday },
+    }];
+    if (kind === 'bookings') return [
+      {
+        id: 'next',
+        createdAt: '',
+        fields: {
+          client: 'Alex',
+          clientId: 'student-1',
+          date: tomorrow,
+          time: '09:00',
+        },
+      },
+      ...Array.from({ length: 3 }, (_, index) => ({
+        id: `used-${index}`,
+        createdAt: '',
+        fields: {
+          client: 'Alex',
+          clientId: 'student-1',
+          date: mockToday,
+          time: `0${index + 6}:00`,
+          status: 'Completed',
+          attendance: index === 0 ? 'No-show' : 'Attended',
+        },
+      })),
+    ];
+    if (kind === 'settings') return [];
+    return [];
+  });
+
+  await render(<HomeScreen />);
+
+  expect(await screen.findByLabelText(/Start next session: Alex/)).toBeTruthy();
+  expect(await screen.findByText('PT package used up')).toBeTruthy();
+  expect(screen.getByLabelText('Alex: PT package used up')).toBeTruthy();
+
+  await fireEvent.press(screen.getByLabelText(/Start next session: Alex/));
+  expect(router.push).toHaveBeenLastCalledWith({
+    pathname: '/bookings',
+    params: { id: 'next' },
+  });
 });

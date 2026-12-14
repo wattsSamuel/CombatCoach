@@ -15,7 +15,7 @@ import { Entry, Fields, completeClass, list, remove, save } from "../repositorie
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
 import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary";
-import { addDays, coachAttention, toDateKey } from "../utils/coaching";
+import { addDays, coachAttention, packageStudent, ptPackageStatus, toDateKey } from "../utils/coaching";
 import { backupIsDue } from "../utils/dates";
 import { shareBackup } from "../utils/exportBackup";
 import { useAppTheme } from "../contexts/ThemeContext";
@@ -47,6 +47,8 @@ type ScheduleItem = {
   studentCount?: number;
   completed: boolean;
   route: "/bookings" | "/classes";
+  studentId?: string;
+  packageLabel?: string;
 };
 
 function formatScheduleDate(date: string) {
@@ -280,6 +282,14 @@ function ScheduleCard({
               </Text>
             </View>
           ) : null}
+          {item.packageLabel ? (
+            <View style={styles.metaRow}>
+              <Ionicons name="card-outline" size={14} color={colors.secondaryText} />
+              <Text style={[styles.metaText, { color: colors.secondaryText }]}>
+                {item.packageLabel}
+              </Text>
+            </View>
+          ) : null}
         </View>
         <Ionicons name="chevron-forward" size={20} color={colors.accentText} />
       </TouchableOpacity>
@@ -361,7 +371,11 @@ function ScheduleCard({
           icon="person-circle-outline"
           label={isClass ? "Students" : "Profile"}
           colors={colors}
-          onPress={() => router.push("/students")}
+          onPress={() => router.push(
+            item.studentId
+              ? { pathname: "/students", params: { id: item.studentId } }
+              : "/students"
+          )}
         />
       </View>
 
@@ -422,6 +436,9 @@ export default function HomeScreen() {
   const [actionError, setActionError] = useState("");
   const [attendanceOpenId, setAttendanceOpenId] = useState("");
   const [scheduleFocus, setScheduleFocus] = useState<"today" | "tomorrow" | "week">("today");
+  const [sessionFilter, setSessionFilter] = useState<"all" | "PT" | "Class">("all");
+  const [studentFilter, setStudentFilter] = useState("all");
+  const [dashboardPreferencesLoaded, setDashboardPreferencesLoaded] = useState(false);
   const now = new Date(currentTime);
   const today = toDateKey(currentTime);
 
@@ -497,6 +514,19 @@ export default function HomeScreen() {
           setCoachProfileLoaded(true);
           setCoachProfileError("");
           setSetupGuideDismissed(profile?.fields.dashboardSetupGuideDismissed === "true");
+          if (!dashboardPreferencesLoaded) {
+            const savedFocus = profile?.fields.dashboardScheduleFocus;
+            if (savedFocus === "today" || savedFocus === "tomorrow" || savedFocus === "week") {
+              setScheduleFocus(savedFocus);
+            }
+            const savedType = profile?.fields.dashboardSessionFilter;
+            if (savedType === "all" || savedType === "PT" || savedType === "Class") {
+              setSessionFilter(savedType);
+            }
+            const savedStudent = profile?.fields.dashboardStudentFilter;
+            if (savedStudent) setStudentFilter(savedStudent);
+            setDashboardPreferencesLoaded(true);
+          }
           setLastBackupAt(profile?.fields.lastBackupAt);
           setCurrency(profile?.fields.currency ?? "GBP");
         })
@@ -506,7 +536,7 @@ export default function HomeScreen() {
           setCoachProfileError(String(error));
         }),
     ]);
-  }, []);
+  }, [dashboardPreferencesLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -615,6 +645,11 @@ export default function HomeScreen() {
 
     displayedBookings.forEach((booking) => {
       const fields: Fields = booking.fields as Fields;
+      const student = students.find(row =>
+        row.id === fields.clientId ||
+        row.fields.name?.trim().toLowerCase() === fields.client?.trim().toLowerCase()
+      );
+      const packageStatus = student ? ptPackageStatus(bookings ?? [], packageStudent(student, purchases)) : undefined;
       items.push({
         id: `booking-${booking.id}`,
         entry: { id: booking.id, fields },
@@ -624,6 +659,12 @@ export default function HomeScreen() {
         title: fields.client || "PT session",
         completed: fields.status === "Completed",
         route: "/bookings",
+        studentId: student?.id,
+        packageLabel: packageStatus
+          ? packageStatus.remaining <= 0
+            ? "PT package used up"
+            : `${packageStatus.remaining} PT credit${packageStatus.remaining === 1 ? "" : "s"} remaining`
+          : undefined,
       });
     });
 
@@ -647,17 +688,30 @@ export default function HomeScreen() {
       left.date.localeCompare(right.date) ||
       (left.time ?? "").localeCompare(right.time ?? "")
     );
-  }, [bookings, coachName, relevantClasses, today, weekEnd]);
+  }, [bookings, coachName, purchases, relevantClasses, students, today, weekEnd]);
 
   const todayItems = scheduleItems.filter((item) => item.date === today);
   const tomorrow = addDays(today, 1);
   const tomorrowItems = scheduleItems.filter((item) => item.date === tomorrow);
   const weekItems = scheduleItems.filter((item) => item.date >= today && item.date <= weekEnd);
-  const focusedItems = scheduleFocus === "today"
+  const dateFocusedItems = scheduleFocus === "today"
     ? todayItems
     : scheduleFocus === "tomorrow"
       ? tomorrowItems
       : weekItems;
+  const focusedItems = dateFocusedItems.filter(item =>
+    (sessionFilter === "all" || item.type === sessionFilter) &&
+    (studentFilter === "all" ||
+      item.studentId === studentFilter ||
+      (item.type === "Class" && readIds(item.entry.fields.rosterStudentIds).includes(studentFilter)))
+  );
+  const nextItem = scheduleItems.find(item => {
+    if (item.completed) return false;
+    const startsAt = item.date && item.time
+      ? new Date(`${item.date}T${item.time}:00`).getTime()
+      : Number.POSITIVE_INFINITY;
+    return startsAt >= currentTime;
+  });
   const todayPtCount = todayItems.filter((item) => item.type === "PT").length;
   const activePlans = plans.filter(plan =>
     (plan.fields.status ?? "Active") === "Active"
@@ -679,7 +733,10 @@ export default function HomeScreen() {
     classEntry.fields.coachPaymentStatus !== "Paid" &&
     Boolean(classEntry.fields.coachPayRate)
   );
-  const pendingPayments = unpaidBookings.length + unpaidClasses.length;
+  const unpaidPurchases = purchases.filter(purchase =>
+    purchase.fields.paid !== "Paid" && Boolean(Number(purchase.fields.amount))
+  );
+  const pendingPayments = unpaidBookings.length + unpaidClasses.length + unpaidPurchases.length;
   const last30Days = toDateKey(currentTime - 30 * 24 * 60 * 60 * 1000);
   const attendanceSessions = [
     ...(bookings ?? []).filter(booking => booking.fields.status === "Completed" && booking.fields.date >= last30Days),
@@ -709,6 +766,36 @@ export default function HomeScreen() {
       id,
       name: studentNames.get(id) ?? "Unknown student",
     }));
+
+  const saveDashboardPreferences = async (changes: Fields) => {
+    setActionError("");
+    try {
+      const settingsRows = await list("settings");
+      const profile = settingsRows.find(row => row.id === "timer-defaults") ?? settingsRows[0];
+      await save(
+        "settings",
+        { ...(profile?.fields ?? {}), ...changes },
+        profile?.id ?? "timer-defaults"
+      );
+    } catch (error) {
+      setActionError(`Could not save dashboard filters: ${String(error)}`);
+    }
+  };
+
+  const changeScheduleFocus = (value: "today" | "tomorrow" | "week") => {
+    setScheduleFocus(value);
+    void saveDashboardPreferences({ dashboardScheduleFocus: value });
+  };
+
+  const changeSessionFilter = (value: "all" | "PT" | "Class") => {
+    setSessionFilter(value);
+    void saveDashboardPreferences({ dashboardSessionFilter: value });
+  };
+
+  const changeStudentFilter = (value: string) => {
+    setStudentFilter(value);
+    void saveDashboardPreferences({ dashboardStudentFilter: value });
+  };
 
   const runAction = async (id: string, action: () => Promise<void>) => {
     setBusyId(id);
@@ -937,7 +1024,7 @@ export default function HomeScreen() {
                 key={value}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: scheduleFocus === value }}
-                onPress={() => setScheduleFocus(value)}
+                onPress={() => changeScheduleFocus(value)}
                 style={[
                   styles.scheduleTab,
                   {
@@ -966,6 +1053,91 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
+        {nextItem && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Start next session: ${nextItem.title}, ${nextItem.date} ${nextItem.time ?? ""}`}
+            onPress={() => router.push({
+              pathname: nextItem.route,
+              params: { id: nextItem.entry.id },
+            })}
+            activeOpacity={0.8}
+            style={[styles.nextSession, { backgroundColor: colors.primary }]}
+          >
+            <View style={[styles.nextIcon, { backgroundColor: "rgba(255,255,255,0.16)" }]}>
+              <Ionicons name="play" size={25} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={styles.nextEyebrow}>NEXT SESSION</Text>
+              <Text style={styles.nextTitle} numberOfLines={1}>{nextItem.title}</Text>
+              <Text style={styles.nextMeta}>
+                {formatScheduleDate(nextItem.date)}
+                {nextItem.time ? ` · ${nextItem.time}` : ""}
+                {nextItem.type === "Class" ? ` · ${nextItem.studentCount ?? 0} students` : ""}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+        )}
+
+        <View style={styles.dashboardFilters}>
+          <View style={styles.scheduleTabs}>
+            {(["all", "PT", "Class"] as const).map(value => (
+              <TouchableOpacity
+                key={value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: sessionFilter === value }}
+                onPress={() => changeSessionFilter(value)}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: sessionFilter === value
+                      ? colors.primary
+                      : colors.secondaryButton,
+                  },
+                ]}
+              >
+                <Text style={{
+                  color: sessionFilter === value ? "#FFFFFF" : colors.text,
+                  fontWeight: "800",
+                }}>
+                  {value === "all" ? "All sessions" : value === "PT" ? "PT only" : "Classes only"}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {students.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.studentFilters}>
+              {[{ id: "all", fields: { name: "All students" } }, ...students].map(student => (
+                <TouchableOpacity
+                  key={student.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: studentFilter === student.id }}
+                  onPress={() => changeStudentFilter(student.id)}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor: studentFilter === student.id
+                        ? colors.primary
+                        : colors.secondaryButton,
+                    },
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      color: studentFilter === student.id ? "#FFFFFF" : colors.text,
+                      fontWeight: "800",
+                    }}
+                  >
+                    {student.fields.name || "Unnamed student"}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+
         <View style={styles.scheduleList}>
           {bookingError !== "" && (
             <Text style={[styles.errorText, { color: colors.accentText }]}>
@@ -984,22 +1156,43 @@ export default function HomeScreen() {
           )}
 
           {followUps.length > 0 && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={`Follow up needed: ${followUps.map((item) => `${item.name}, ${item.text}`).join("; ")}`}
-              activeOpacity={0.75}
-              onPress={() => router.push("/students")}
-              style={[styles.recentRow, { backgroundColor: colors.card, borderColor: colors.primary }]}
-            >
-              <Ionicons name="alert-circle-outline" size={22} color={colors.primary} />
-              <View style={styles.scheduleText}>
-                <Text style={[styles.recentTitle, { color: colors.text }]}>Follow up needed</Text>
-                <Text style={[styles.metaText, { color: colors.secondaryText }]} numberOfLines={2}>
-                  {followUps.map((item) => `${item.name} (${item.text})`).join(", ")}
-                </Text>
+            <View style={[styles.attentionCard, { backgroundColor: colors.card, borderColor: colors.warning }]}>
+              <View style={styles.attentionHeader}>
+                <Ionicons name="alert-circle-outline" size={22} color={colors.warning} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.recentTitle, { color: colors.text }]}>Needs your attention</Text>
+                  <Text style={[styles.metaText, { color: colors.secondaryText }]}>
+                    {followUps.length} follow-up{followUps.length === 1 ? "" : "s"}
+                  </Text>
+                </View>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.accentText} />
-            </TouchableOpacity>
+              {followUps.slice(0, 5).map(item => (
+                <TouchableOpacity
+                  key={item.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.name}: ${item.text}`}
+                  activeOpacity={0.75}
+                  onPress={() => router.push({
+                    pathname: "/students",
+                    params: { id: item.studentId },
+                  })}
+                  style={styles.attentionItem}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.attentionName, { color: colors.text }]}>{item.name}</Text>
+                    <Text style={[styles.metaText, { color: colors.secondaryText }]}>{item.text}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.accentText} />
+                </TouchableOpacity>
+              ))}
+              {followUps.length > 5 && (
+                <TouchableOpacity onPress={() => router.push("/students")}>
+                  <Text style={[styles.viewAll, { color: colors.accentText }]}>
+                    View all follow-ups ›
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
           )}
 
           {nextOnboardingStep && !setupGuideDismissed && (
@@ -1179,6 +1372,7 @@ export default function HomeScreen() {
             students={students}
             bookings={bookings ?? []}
             classes={classes ?? []}
+            purchases={purchases}
             currency={currency}
             onOpenSession={id => router.push({ pathname: "/bookings", params: { id } })}
             onOpenClass={id => router.push({ pathname: "/classes", params: { id } })}
@@ -1336,6 +1530,53 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 21, fontWeight: "800", marginTop: 2 },
   viewAll: { fontSize: 13, fontWeight: "bold", paddingBottom: 3 },
   scheduleList: { gap: 12, marginBottom: 28 },
+  dashboardFilters: { gap: 8, marginBottom: 12 },
+  filterChip: {
+    minHeight: 44,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  studentFilters: { gap: 8, paddingVertical: 2 },
+  nextSession: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 12,
+  },
+  nextIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  nextEyebrow: {
+    color: "rgba(255,255,255,0.78)",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.2,
+  },
+  nextTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
+  nextMeta: { color: "#FFFFFF", fontSize: 13, opacity: 0.9 },
+  attentionCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  attentionHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
+  attentionItem: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingTop: 8,
+  },
+  attentionName: { fontSize: 14, fontWeight: "800" },
   scheduleGroup: { gap: 10 },
   groupLabel: { fontSize: 11, fontWeight: "bold", letterSpacing: 1.3 },
   scheduleCard: {
