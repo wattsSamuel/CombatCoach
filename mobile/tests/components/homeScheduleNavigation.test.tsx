@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 
 import HomeScreen from '../../app/index';
 import { toDateKey } from '../../utils/dates';
-import { list } from '../../repositories/records';
+import { list, save } from '../../repositories/records';
 
 const mockToday = toDateKey(new Date());
 
@@ -116,4 +116,39 @@ it('shows actionable attendance, plan, payment and template insights', async () 
   expect(screen.getByLabelText('30-day attendance: 100%')).toBeTruthy();
   expect(screen.getByLabelText('1 active plans: 50%')).toBeTruthy();
   expect(screen.getByLabelText('Reusable templates: 1')).toBeTruthy();
+});
+
+it('guides first-use setup from the dashboard and allows dismissal', async () => {
+  jest.mocked(list).mockImplementation(async (kind) => {
+    if (kind === 'settings') return [{
+      id: 'timer-defaults',
+      createdAt: '',
+      fields: {},
+    }];
+    if (kind === 'bookings') return [{
+      id: 'pt-1',
+      createdAt: '',
+      fields: { client: 'Alex', date: mockToday, time: '09:00' },
+    }];
+    return [];
+  });
+  jest.mocked(save).mockResolvedValue('timer-defaults');
+
+  await render(<HomeScreen />);
+
+  expect(await screen.findByLabelText(
+    'Set up your dashboard. 1 of 3 steps complete. Next: Add your first student'
+  )).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Add your first student'));
+  expect(router.push).toHaveBeenLastCalledWith({
+    pathname: '/students',
+    params: { create: 'true' },
+  });
+
+  await fireEvent.press(screen.getByLabelText('Dismiss dashboard setup guide'));
+  expect(save).toHaveBeenCalledWith(
+    'settings',
+    { dashboardSetupGuideDismissed: 'true' },
+    'timer-defaults'
+  );
 });

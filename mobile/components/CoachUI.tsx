@@ -176,6 +176,8 @@ export function Field({
       </View>
       <TextInput
         accessibilityLabel={label}
+        accessibilityHint={[helper, error].filter(Boolean).join(" ") || undefined}
+        accessibilityState={{ disabled: false }}
         maxFontSizeMultiplier={1.4}
         value={value}
         onChangeText={onChange}
@@ -332,7 +334,7 @@ export const s = StyleSheet.create({
     justifyContent: "center",
   },
   buttonText: { fontWeight: "bold", fontSize: 15 },
-  compactButton: { minHeight: 40, paddingVertical: 8, paddingHorizontal: 11 },
+  compactButton: { minHeight: 44, paddingVertical: 8, paddingHorizontal: 11 },
   input: {
     minHeight: 48,
     borderRadius: 8,
@@ -352,7 +354,7 @@ export const s = StyleSheet.create({
   sectionDescription: { fontSize: 13, lineHeight: 18 },
   sectionContent: { gap: 14 },
   choiceChip: {
-    minHeight: 38,
+    minHeight: 44,
     borderWidth: 1,
     borderRadius: 19,
     paddingHorizontal: 12,

@@ -10,14 +10,19 @@ import { useKeyboardVisible } from "../hooks/use-keyboard-visible";
 import { hapticLight, hapticSelection } from "../utils/haptics";
 import { useReducedMotion } from "../hooks/use-reduced-motion";
 
-const actions: { label: string; icon: keyof typeof Ionicons.glyphMap; route: ToolRoute }[] = [
-  { label: "New PT booking", icon: "calendar-outline", route: "/bookings" },
-  { label: "New student", icon: "person-add-outline", route: "/students" },
-  { label: "New drill", icon: "library-outline", route: "/drills" },
+const actions: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  route: ToolRoute;
+  create?: boolean;
+}[] = [
+  { label: "New PT booking", icon: "calendar-outline", route: "/bookings", create: true },
+  { label: "New student", icon: "person-add-outline", route: "/students", create: true },
+  { label: "New drill", icon: "library-outline", route: "/drills", create: true },
   { label: "Build a combination", icon: "flash-outline", route: "/combos" },
   { label: "Start a timer", icon: "stopwatch-outline", route: "/timer" },
-  { label: "Plan a class", icon: "clipboard-outline", route: "/classes" },
-  { label: "Add a PT package", icon: "card-outline", route: "/packages" },
+  { label: "Plan a class", icon: "clipboard-outline", route: "/classes", create: true },
+  { label: "Add a PT package", icon: "card-outline", route: "/packages", create: true },
 ];
 
 export default function QuickAdd() {
@@ -30,10 +35,14 @@ export default function QuickAdd() {
 
   if (pathname === "/timer" || keyboardVisible) return null;
 
-  const choose = (route: ToolRoute) => {
+  const choose = (action: typeof actions[number]) => {
     hapticLight();
     setOpen(false);
-    router.push(route);
+    router.push(
+      action.create
+        ? { pathname: action.route, params: { create: "true" } }
+        : action.route
+    );
   };
 
   return (
@@ -61,6 +70,7 @@ export default function QuickAdd() {
           }}
         >
           <View
+            accessibilityViewIsModal
             style={[
               styles.sheet,
               {
@@ -77,7 +87,7 @@ export default function QuickAdd() {
                 accessibilityRole="button"
                 accessibilityLabel={action.label}
                 activeOpacity={0.75}
-                onPress={() => choose(action.route)}
+                onPress={() => choose(action)}
                 style={[styles.action, { backgroundColor: colors.background }]}
               >
                 <Ionicons name={action.icon} size={22} color={colors.accentText} />

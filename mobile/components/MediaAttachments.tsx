@@ -7,7 +7,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Button, Label } from "./CoachUI";
 import { useAppTheme } from "../contexts/ThemeContext";
 import { Attachment, parseAttachments, serialiseAttachments } from "../utils/attachments";
-import { deleteAttachmentFiles, storeAttachment } from "../utils/attachmentFiles";
+import { storeAttachment } from "../utils/attachmentFiles";
 
 function VideoModal({ uri, onClose }: { uri: string; onClose: () => void }) {
   const player = useVideoPlayer(uri, (instance) => {
@@ -110,7 +110,6 @@ export default function MediaAttachments({
         style: "destructive",
         onPress: () => {
           onChange?.(serialiseAttachments(items.filter((entry) => entry.uri !== item.uri)));
-          void deleteAttachmentFiles([item]);
         },
       },
     ]);

@@ -72,8 +72,12 @@ export default function Bookings() {
   const { colors } = useAppTheme();
   const showFeedback = useFeedback();
   const today = dateKey(new Date());
-  const { id: recordIdParam } = useLocalSearchParams<{ id?: string }>();
+  const { id: recordIdParam, create: createParam } = useLocalSearchParams<{
+    id?: string;
+    create?: string;
+  }>();
   const recordId = typeof recordIdParam === 'string' ? recordIdParam : '';
+  const openCreateForm = createParam === 'true';
   const [bookings, setBookings] = useState<Entry[]>([]);
   const [bookingsLoaded, setBookingsLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -88,6 +92,7 @@ export default function Bookings() {
   const [selectedDate, setSelectedDate] = useState(today);
   const [month, setMonth] = useState(() => monthStart(new Date()));
   const [fields, setFields] = useState<Fields>(() => emptyFields(today));
+  const [baselineFields, setBaselineFields] = useState<Fields>({ ...emptyFields(today) });
   const [bookingType, setBookingType] = useState<'PT' | 'Class'>('PT');
   const [editing, setEditing] = useState<string>();
   const [repeatWeekly, setRepeatWeekly] = useState(false);
@@ -105,9 +110,10 @@ export default function Bookings() {
   const [clientColourFilter, setClientColourFilter] = useState('all');
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
-  const hasUnsavedChanges = Boolean(editing) ||
-    Boolean(fields.client?.trim() || fields.name?.trim() || fields.rate?.trim() || fields.notes?.trim()) ||
-    repeatWeekly;
+  const hasUnsavedChanges =
+    JSON.stringify(fields) !== JSON.stringify(baselineFields) ||
+    repeatWeekly ||
+    applyCostToSeries;
   usePreventRemove(hasUnsavedChanges, ({ repeat }) => {
     Alert.alert(
       'Discard booking changes?',
@@ -135,6 +141,7 @@ export default function Bookings() {
       setBookingsLoaded(true);
     } catch (e) {
       setError(String(e));
+      setBookingsLoaded(true);
     }
     setCoachProfileLoaded(false);
     try {
@@ -176,6 +183,14 @@ export default function Bookings() {
   useEffect(() => {
     if (bookingsLoaded) refreshDailySummaries();
   }, [bookingsLoaded, bookings, classes]);
+  const openedCreateForm = useRef(false);
+  useEffect(() => {
+    if (!openCreateForm || !bookingsLoaded || openedCreateForm.current) return;
+    openedCreateForm.current = true;
+    requestAnimationFrame(() => {
+      pageRef.current?.scrollTo({ y: formOffset.current, animated: false });
+    });
+  }, [bookingsLoaded, openCreateForm]);
 
   const bookingsPerDay = useMemo(() => bookings.filter(booking => booking.fields.status !== 'Cancelled').reduce<Record<string, number>>((counts, booking) => {
     const date = booking.fields.date;
@@ -357,10 +372,14 @@ export default function Bookings() {
   };
 
   const resetForm = () => {
+    const nextFields = bookingType === 'Class'
+      ? emptyClassFields(selectedDate)
+      : emptyFields(selectedDate);
     setEditing(undefined);
     setRepeatWeekly(false);
     setApplyCostToSeries(false);
-    setFields(bookingType === 'Class' ? emptyClassFields(selectedDate) : emptyFields(selectedDate));
+    setFields(nextFields);
+    setBaselineFields(nextFields);
     setError('');
     setStatusMessage('');
   };
@@ -562,7 +581,9 @@ export default function Bookings() {
         setEditing(undefined);
         setRepeatWeekly(false);
         setApplyCostToSeries(false);
-        setFields(emptyFields(date));
+        const nextFields = emptyFields(date);
+        setFields(nextFields);
+        setBaselineFields(nextFields);
         hapticSuccess();
         showFeedback({ message: editing ? 'PT booking updated.' : 'PT booking saved.', tone: 'success' });
         await refresh();
@@ -668,7 +689,9 @@ export default function Bookings() {
           }
         }
         await saveMany('classes', entries);
-        setFields(emptyClassFields(date));
+        const nextFields = emptyClassFields(date);
+        setFields(nextFields);
+        setBaselineFields(nextFields);
         setRepeatWeekly(false);
         setStatusMessage(entries.length > 1 ? `Created ${entries.length} weekly classes.` : 'Class booked.');
         setError('');
@@ -689,10 +712,12 @@ export default function Bookings() {
   };
 
   const editBooking = (booking: Entry) => {
+    const nextFields = { ...booking.fields };
     setApplyCostToSeries(false);
     setEditing(booking.id);
     setAdvancedOpen(true);
-    setFields({ ...booking.fields });
+    setFields(nextFields);
+    setBaselineFields(nextFields);
     setError('');
     setStatusMessage('');
     const date = booking.fields.date;
@@ -761,6 +786,7 @@ export default function Bookings() {
     openedBookingId.current = recordId;
     const booking = bookings.find((entry) => entry.id === recordId);
     if (booking) setTimeout(() => editBooking(booking), 0);
+    else setTimeout(() => setError('The selected booking could not be found.'), 0);
   }, [recordId, bookingsLoaded, bookings]);
 
   const confirmDelete = (booking: Entry) => {
@@ -862,6 +888,37 @@ export default function Bookings() {
     try {
       const restored: Fields = { ...recentlyDeleted.fields };
       delete restored.notificationId;
+      delete restored.classNotificationId;
+      if (
+        recentlyDeletedKind === 'bookings' &&
+        restored.client &&
+        restored.date &&
+        restored.time &&
+        !['Completed', 'Cancelled'].includes(restored.status ?? '')
+      ) {
+        const notificationId = await scheduleOneHourReminder({
+          id: recentlyDeleted.id,
+          client: restored.client,
+          date: restored.date,
+          time: restored.time,
+        });
+        if (notificationId) restored.notificationId = notificationId;
+      } else if (
+        recentlyDeletedKind === 'classes' &&
+        restored.classReminderEnabled === 'true' &&
+        restored.date &&
+        (restored.startTime || restored.time) &&
+        restored.status !== 'Completed'
+      ) {
+        const notificationId = await scheduleClassReminder({
+          id: recentlyDeleted.id,
+          name: restored.name || 'Class',
+          date: restored.date,
+          time: (restored.startTime || restored.time) as string,
+          minutesBefore: Number(restored.classReminderMinutes || '60'),
+        });
+        if (notificationId) restored.classNotificationId = notificationId;
+      }
       await save(recentlyDeletedKind, restored, recentlyDeleted.id);
       setRecentlyDeleted(undefined);
       setStatusMessage('Booking restored.');
@@ -1462,8 +1519,23 @@ export default function Bookings() {
         {bookingType === 'Class' && statusMessage !== '' && (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.success }}>{statusMessage}</Text>
         )}
-        {editing && (
-          <Button title="Cancel" secondary compact disabled={busy} onPress={resetForm} />
+        {hasUnsavedChanges && (
+          <Button
+            title="Cancel"
+            secondary
+            compact
+            disabled={busy}
+            onPress={() => {
+              Alert.alert(
+                'Discard booking changes?',
+                'Your unsaved booking details will be lost.',
+                [
+                  { text: 'Keep editing', style: 'cancel' },
+                  { text: 'Discard', style: 'destructive', onPress: resetForm },
+                ]
+              );
+            }}
+          />
         )}
       </Card>
       </View>

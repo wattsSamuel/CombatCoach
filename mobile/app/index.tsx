@@ -24,6 +24,7 @@ import { primaryTools, secondaryTools } from "../constants/tools";
 import ToolGrid from "../components/ToolGrid";
 import { hapticSelection, hapticSuccess } from "../utils/haptics";
 import { EarningsReport } from "../components/records/EarningsReport";
+import { dismissDashboardSetupGuide } from "../utils/onboarding";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -412,6 +413,7 @@ export default function HomeScreen() {
   const [coachName, setCoachName] = useState("");
   const [coachProfileLoaded, setCoachProfileLoaded] = useState(false);
   const [coachProfileError, setCoachProfileError] = useState("");
+  const [setupGuideDismissed, setSetupGuideDismissed] = useState(true);
   const [lastBackupAt, setLastBackupAt] = useState<string>();
   const [currency, setCurrency] = useState("GBP");
   const [backupBusy, setBackupBusy] = useState(false);
@@ -494,6 +496,7 @@ export default function HomeScreen() {
           setCoachName(profile?.fields.coachName?.trim() ?? "");
           setCoachProfileLoaded(true);
           setCoachProfileError("");
+          setSetupGuideDismissed(profile?.fields.dashboardSetupGuideDismissed === "true");
           setLastBackupAt(profile?.fields.lastBackupAt);
           setCurrency(profile?.fields.currency ?? "GBP");
         })
@@ -530,20 +533,49 @@ export default function HomeScreen() {
   );
 
   const hasData = (classes?.length ?? 0) + (bookings?.length ?? 0) + students.length > 0;
-  const onboardingSteps: { label: string; icon: IconName; route: "/students" | "/classes" | "/settings" }[] =
+  const onboardingSteps: {
+    label: string;
+    description: string;
+    icon: IconName;
+    route: "/students" | "/classes" | "/settings";
+    complete: boolean;
+  }[] =
     classes === undefined || bookings === undefined
       ? []
       : [
-          ...(students.length === 0
-            ? [{ label: "Add your first student", icon: "person-add-outline" as IconName, route: "/students" as const }]
-            : []),
-          ...(classes.length === 0 && !hasPlans
-            ? [{ label: "Plan your first class", icon: "clipboard-outline" as IconName, route: "/classes" as const }]
-            : []),
-          ...(!coachName
-            ? [{ label: "Set your name and reminders", icon: "settings-outline" as IconName, route: "/settings" as const }]
-            : []),
+          {
+            label: "Add your first student",
+            description: "Build a client profile before recording training or bookings.",
+            icon: "person-add-outline",
+            route: "/students",
+            complete: students.length > 0,
+          },
+          {
+            label: "Set your coach preferences",
+            description: "Add your name, reminders, theme, and timer defaults.",
+            icon: "settings-outline",
+            route: "/settings",
+            complete: coachName.length > 0,
+          },
+          {
+            label: "Create your first session",
+            description: "Plan a class or add a one-to-one booking to your schedule.",
+            icon: "calendar-outline",
+            route: "/classes",
+            complete: classes.length > 0 || bookings.length > 0 || hasPlans,
+          },
         ];
+  const completedOnboardingSteps = onboardingSteps.filter(step => step.complete).length;
+  const nextOnboardingStep = onboardingSteps.find(step => !step.complete);
+
+  const hideSetupGuide = async () => {
+    try {
+      await dismissDashboardSetupGuide();
+      setSetupGuideDismissed(true);
+    } catch (error) {
+      setActionError(`Could not hide the setup guide: ${String(error)}`);
+    }
+  };
   const backupDue = hasData && backupIsDue(lastBackupAt, currentTime);
   const backUpNow = async () => {
     setBackupBusy(true);
@@ -970,26 +1002,83 @@ export default function HomeScreen() {
             </TouchableOpacity>
           )}
 
-          {onboardingSteps.length > 0 && (
+          {nextOnboardingStep && !setupGuideDismissed && (
             <View
               accessible
-              accessibilityLabel={`Getting started. Next: ${onboardingSteps[0].label}`}
-              style={[styles.recentRow, { backgroundColor: colors.card, borderColor: colors.primary, flexDirection: "column", alignItems: "stretch" }]}
+              accessibilityLabel={`Set up your dashboard. ${completedOnboardingSteps} of ${onboardingSteps.length} steps complete. Next: ${nextOnboardingStep.label}`}
+              style={[styles.setupGuide, { backgroundColor: colors.card, borderColor: colors.primary }]}
             >
-              <Text style={[styles.recentTitle, { color: colors.text }]}>
-                Get started · {Math.max(0, 3 - onboardingSteps.length)} of 3 complete
-              </Text>
+              <View style={styles.setupHeader}>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={[styles.recentTitle, { color: colors.text }]}>
+                    Set up your dashboard
+                  </Text>
+                  <Text style={[styles.metaText, { color: colors.secondaryText }]}>
+                    {completedOnboardingSteps} of {onboardingSteps.length} steps complete
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss dashboard setup guide"
+                  onPress={() => void hideSetupGuide()}
+                  style={styles.setupDismiss}
+                >
+                  <Ionicons name="close" size={20} color={colors.secondaryText} />
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={nextOnboardingStep.label}
+                accessibilityHint={nextOnboardingStep.description}
+                onPress={() => router.push(
+                  nextOnboardingStep.route === "/settings"
+                    ? nextOnboardingStep.route
+                    : { pathname: nextOnboardingStep.route, params: { create: "true" } }
+                )}
+                activeOpacity={0.75}
+                style={[styles.setupNext, { backgroundColor: colors.secondaryButton }]}
+              >
+                <Ionicons name={nextOnboardingStep.icon} size={24} color={colors.primary} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={[styles.recentTitle, { color: colors.text }]}>Next: {nextOnboardingStep.label}</Text>
+                  <Text style={[styles.metaText, { color: colors.secondaryText }]}>
+                    {nextOnboardingStep.description}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.accentText} />
+              </TouchableOpacity>
+
               {onboardingSteps.map((step) => (
                 <TouchableOpacity
                   key={step.label}
                   accessibilityRole="button"
-                  accessibilityLabel={step.label}
+                  accessibilityLabel={`${step.label}: ${step.complete ? "complete" : "not complete"}`}
                   activeOpacity={0.75}
-                  onPress={() => router.push(step.route)}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}
+                  onPress={() => router.push(
+                    step.route === "/settings"
+                      ? step.route
+                      : { pathname: step.route, params: { create: "true" } }
+                  )}
+                  style={styles.setupStep}
                 >
-                  <Ionicons name={step.icon} size={20} color={colors.primary} />
-                  <Text style={[styles.metaText, { color: colors.text, flex: 1 }]}>{step.label}</Text>
+                  <Ionicons
+                    name={step.complete ? "checkmark-circle" : "ellipse-outline"}
+                    size={22}
+                    color={step.complete ? colors.success : colors.secondaryText}
+                  />
+                  <Text
+                    style={[
+                      styles.metaText,
+                      {
+                        color: step.complete ? colors.secondaryText : colors.text,
+                        flex: 1,
+                        textDecorationLine: step.complete ? "line-through" : "none",
+                      },
+                    ]}
+                  >
+                    {step.label}
+                  </Text>
                   <Ionicons name="chevron-forward" size={18} color={colors.accentText} />
                 </TouchableOpacity>
               ))}
@@ -1063,13 +1152,13 @@ export default function HomeScreen() {
                     label="Book PT"
                     primary
                     colors={colors}
-                    onPress={() => router.push("/bookings")}
+                    onPress={() => router.push({ pathname: "/bookings", params: { create: "true" } })}
                   />
                   <ActionChip
                     icon="clipboard-outline"
                     label="Plan class"
                     colors={colors}
-                    onPress={() => router.push("/classes")}
+                    onPress={() => router.push({ pathname: "/classes", params: { create: "true" } })}
                   />
                 </View>
               </View>
@@ -1175,6 +1264,38 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 12,
     minHeight: 56,
+  },
+  setupGuide: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    gap: 8,
+  },
+  setupHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  setupDismiss: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  setupNext: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 12,
+    padding: 12,
+    minHeight: 64,
+  },
+  setupStep: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 44,
+    paddingHorizontal: 4,
   },
   recentTitle: { fontSize: 15, fontWeight: "700" },
   heading: { fontSize: 12, fontWeight: "800", letterSpacing: 1.6 },

@@ -14,7 +14,7 @@ export type BackupRestorePreview = {
   newCombos: number;
   updatedCombos: number;
   recordCount: number;
-  records: Array<{ kind: Kind; newCount: number; updatedCount: number }>;
+  records: { kind: Kind; newCount: number; updatedCount: number }[];
 };
 
 export async function previewBackupRestore(
@@ -99,7 +99,7 @@ export async function restoreBackup(contents: string) {
 
   for (const record of importedClasses) {
     const existing = currentClasses.find(classEntry => classEntry.id === record.entry.id);
-    if (record.entry.fields.status === 'Completed') {
+    if (['Completed', 'Cancelled'].includes(record.entry.fields.status ?? '')) {
       if (existing?.fields.classNotificationId) {
         oldClassReminderIds.push(existing.fields.classNotificationId);
       }
@@ -131,11 +131,15 @@ export async function restoreBackup(contents: string) {
   }
 
   const newReminderIds: string[] = [];
-  const newReminderByRecord = new Map<string, string>();
   const warnings: string[] = [];
   try {
     for (const record of importedBookings) {
-      if (record.entry.fields.notificationId) continue;
+      if (
+        record.entry.fields.notificationId ||
+        ['Completed', 'Cancelled'].includes(record.entry.fields.status ?? '')
+      ) {
+        continue;
+      }
       try {
         const notificationId = await scheduleOneHourReminder({
           id: record.entry.id,
@@ -146,60 +150,35 @@ export async function restoreBackup(contents: string) {
         if (notificationId) {
           record.entry.fields.notificationId = notificationId;
           newReminderIds.push(notificationId);
-          newReminderByRecord.set(record.entry.id, notificationId);
         }
       } catch (e) {
-        warnings.push(`Imported bookings will not have reminders scheduled: ${String(e)}`);
-        break;
+        warnings.push(`Booking ${record.entry.id} will not have a reminder: ${String(e)}`);
       }
     }
 
-    if (warnings.length === 0) {
-      for (const record of importedClasses) {
-        if (
-          record.entry.fields.classReminderEnabled !== 'true' ||
-          record.entry.fields.classNotificationId ||
-          record.entry.fields.status === 'Completed'
-        ) {
-          continue;
+    for (const record of importedClasses) {
+      if (
+        record.entry.fields.classReminderEnabled !== 'true' ||
+        record.entry.fields.classNotificationId ||
+        ['Completed', 'Cancelled'].includes(record.entry.fields.status ?? '')
+      ) {
+        continue;
+      }
+      try {
+        const notificationId = await scheduleClassReminder({
+          id: record.entry.id,
+          name: record.entry.fields.name ?? 'Class',
+          date: record.entry.fields.date ?? '',
+          time: record.entry.fields.startTime ?? record.entry.fields.time ?? '',
+          minutesBefore: Number(record.entry.fields.classReminderMinutes ?? '60'),
+        });
+        if (notificationId) {
+          record.entry.fields.classNotificationId = notificationId;
+          newReminderIds.push(notificationId);
         }
-        try {
-          const notificationId = await scheduleClassReminder({
-            id: record.entry.id,
-            name: record.entry.fields.name ?? 'Class',
-            date: record.entry.fields.date ?? '',
-            time: record.entry.fields.startTime ?? record.entry.fields.time ?? '',
-            minutesBefore: Number(record.entry.fields.classReminderMinutes ?? '60'),
-          });
-          if (notificationId) {
-            record.entry.fields.classNotificationId = notificationId;
-            newReminderIds.push(notificationId);
-            newReminderByRecord.set(record.entry.id, notificationId);
-          }
-        } catch (e) {
-          warnings.push(`Imported classes will not have reminders scheduled: ${String(e)}`);
-          break;
-        }
+      } catch (e) {
+        warnings.push(`Class ${record.entry.id} will not have a reminder: ${String(e)}`);
       }
-    }
-
-    if (warnings.length > 0) {
-      for (const notificationId of newReminderIds) {
-        try {
-          await cancelBookingReminder(notificationId);
-        } catch (e) {
-          warnings.push(`Could not cancel a partially scheduled reminder: ${String(e)}`);
-        }
-      }
-      for (const record of importedBookings) {
-        const notificationId = newReminderByRecord.get(record.entry.id);
-        if (notificationId) delete record.entry.fields.notificationId;
-      }
-      for (const record of importedClasses) {
-        const notificationId = newReminderByRecord.get(record.entry.id);
-        if (notificationId) delete record.entry.fields.classNotificationId;
-      }
-      newReminderIds.length = 0;
     }
 
     const result = await mergeBackupData(
