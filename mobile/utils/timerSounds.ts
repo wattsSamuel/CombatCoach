@@ -16,6 +16,10 @@ export type TimerSound = typeof timerSoundOptions[number]['value'];
 export type TimerSoundSection = 'roundStartSound' | 'restStartSound' | 'workWarningSound' | 'restCountdownSound' | 'completeSound';
 export type TimerSoundSettings = Record<TimerSoundSection, TimerSound> & { volume: number };
 
+export function isTimerSound(value: unknown): value is TimerSound {
+  return timerSoundOptions.some(option => option.value === value);
+}
+
 export const timerSoundSections: { key: TimerSoundSection; label: string; defaultSound: TimerSound }[] = [
   { key: 'roundStartSound', label: 'Round start', defaultSound: 'bell' },
   { key: 'restStartSound', label: 'Rest start', defaultSound: 'rest' },
@@ -24,7 +28,7 @@ export const timerSoundSections: { key: TimerSoundSection; label: string; defaul
   { key: 'completeSound', label: 'Session complete', defaultSound: 'bell' },
 ];
 
-export function readTimerSoundSettings(fields: Record<string, string>): TimerSoundSettings {
+export function readTimerSoundSettings(fields: Record<string, unknown>): TimerSoundSettings {
   const result: TimerSoundSettings = {
     roundStartSound: 'bell',
     restStartSound: 'rest',
@@ -41,8 +45,15 @@ export function readTimerSoundSettings(fields: Record<string, string>): TimerSou
     result[section.key] = option.value;
   }
   if (fields.timerVolume !== undefined) {
-    const volume = Number(fields.timerVolume);
-    if (!Number.isFinite(volume) || volume < 0 || volume > 1 || fields.timerVolume.trim() === '') {
+    const rawVolume = fields.timerVolume;
+    const volume = Number(rawVolume);
+    if (
+      typeof rawVolume !== 'string' ||
+      !Number.isFinite(volume) ||
+      volume < 0 ||
+      volume > 1 ||
+      rawVolume.trim() === ''
+    ) {
       throw new Error('Invalid timer sound volume.');
     }
     result.volume = volume;

@@ -29,7 +29,18 @@ it('does not create audio players during server rendering', () => {
   expect(mockCreateAudioPlayer).not.toHaveBeenCalled();
 });
 
-it('plays the selected sound and releases players on unmount', async () => {
+it('defers audio initialization until a sound is played', async () => {
+  function AudioUser() {
+    useTimerAudio();
+    return null;
+  }
+
+  await render(<AudioUser />);
+  expect(mockCreateAudioPlayer).not.toHaveBeenCalled();
+  expect(mockSetAudioModeAsync).not.toHaveBeenCalled();
+});
+
+it('plays the selected sound and releases created players on unmount', async () => {
   const players = Array.from({ length: 8 }, () => ({
     volume: 1,
     seekTo: jest.fn().mockResolvedValue(undefined),
@@ -49,20 +60,20 @@ it('plays the selected sound and releases players on unmount', async () => {
     await playSound('rest', 0.5);
     await playSound('none', 1);
   });
-  expect(players[1].volume).toBe(0.5);
+  expect(players[0].volume).toBe(0.5);
   expect(mockSetAudioModeAsync).toHaveBeenCalledTimes(1);
   expect(mockSetAudioModeAsync).toHaveBeenCalledWith({
     playsInSilentMode: true,
     shouldPlayInBackground: true,
     interruptionMode: 'mixWithOthers',
   });
-  expect(mockSetAudioModeAsync.mock.invocationCallOrder[0]).toBeLessThan(players[1].play.mock.invocationCallOrder[0]);
-  expect(players[1].seekTo).toHaveBeenCalledWith(0);
-  expect(players[1].play).toHaveBeenCalledTimes(1);
-  expect(players[0].play).not.toHaveBeenCalled();
-  expect(players[2].play).not.toHaveBeenCalled();
+  expect(mockSetAudioModeAsync.mock.invocationCallOrder[0]).toBeLessThan(players[0].play.mock.invocationCallOrder[0]);
+  expect(players[0].seekTo).toHaveBeenCalledWith(0);
+  expect(players[0].play).toHaveBeenCalledTimes(1);
+  expect(players[1].play).not.toHaveBeenCalled();
   await screen.unmount();
-  players.forEach(player => expect(player.release).toHaveBeenCalledTimes(1));
+  expect(players[0].release).toHaveBeenCalledTimes(1);
+  players.slice(1).forEach(player => expect(player.release).not.toHaveBeenCalled());
 });
 
 it('reports audio mode failures without playing a sound', async () => {
@@ -88,10 +99,9 @@ it('reports audio mode failures without playing a sound', async () => {
   await screen.unmount();
 });
 
-it('reports initialization failures and releases players created before the failure', async () => {
-  const player = { release: jest.fn() };
+it('reports initialization failures', async () => {
   const error = new Error('Audio unavailable');
-  mockCreateAudioPlayer.mockReturnValueOnce(player as never).mockImplementationOnce(() => { throw error; });
+  mockCreateAudioPlayer.mockImplementationOnce(() => { throw error; });
   let playSound: ReturnType<typeof useTimerAudio>;
 
   function AudioUser() {
@@ -102,5 +112,4 @@ it('reports initialization failures and releases players created before the fail
   const screen = await render(<AudioUser />);
   await expect(playSound!('bell', 1)).rejects.toThrow('Audio unavailable');
   await screen.unmount();
-  expect(player.release).toHaveBeenCalledTimes(1);
 });
