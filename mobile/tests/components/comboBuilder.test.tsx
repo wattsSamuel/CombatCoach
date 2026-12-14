@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import ComboBuilder from '../../app/combos';
-import { getCombos, saveCustomTechnique } from '../../repositories/comboRepository';
+import { router } from 'expo-router';
+import { getCombos, markComboUsed, saveCustomTechnique } from '../../repositories/comboRepository';
 
 jest.mock('../../contexts/ThemeContext', () => ({
   useAppTheme: () => ({ colors: jest.requireActual('../../constants/colours').palettes.dark }),
@@ -9,6 +10,7 @@ jest.mock('../../contexts/ThemeContext', () => ({
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
+    router: { push: jest.fn() },
     useFocusEffect: (callback: () => void) => useEffect(callback, [callback]),
   };
 });
@@ -21,6 +23,7 @@ jest.mock('../../repositories/comboRepository', () => ({
   saveCombo: jest.fn(),
   saveCustomTechnique: jest.fn().mockResolvedValue('custom-1'),
   updateCombo: jest.fn(),
+  markComboUsed: jest.fn().mockResolvedValue(undefined),
 }));
 
 it('supports quick sequence building while keeping the current steps visible', async () => {
@@ -109,4 +112,33 @@ it('filters saved combinations by favorites, discipline, and search', async () =
   await fireEvent.changeText(screen.getByLabelText('Search saved combinations'), 'Thai');
   expect(screen.getByText('Thai finish')).toBeTruthy();
   expect(screen.queryByText('Sharp boxing')).toBeNull();
+});
+
+it('connects a saved combo to class and timer workflows', async () => {
+  jest.mocked(getCombos).mockResolvedValue([{
+    id: 'combo-1',
+    name: 'Sharp boxing',
+    techniques: ['Jab', 'Cross'],
+    notes: '',
+    difficulty: 'Beginner',
+    style: 'Boxing',
+    favourite: 0,
+    tags: ['pads'],
+    tempo: 'Flow',
+    createdAt: '2026-01-01',
+  }]);
+  await render(<ComboBuilder />);
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Saved (1)' }));
+
+  await fireEvent.press(screen.getByLabelText('Start timer for Sharp boxing'));
+  expect(markComboUsed).toHaveBeenCalledWith('combo-1');
+  expect(router.push).toHaveBeenLastCalledWith({
+    pathname: '/timer',
+    params: {
+      comboId: 'combo-1',
+      rounds: '3',
+      work: '180',
+      rest: '60',
+    },
+  });
 });

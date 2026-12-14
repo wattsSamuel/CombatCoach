@@ -32,6 +32,13 @@ async function initializeDatabase() {
       difficulty TEXT,
       style TEXT,
       favourite INTEGER NOT NULL DEFAULT 0,
+      tags TEXT,
+      stance TEXT,
+      tempo TEXT,
+      equipment TEXT,
+      confidence INTEGER,
+      useCount INTEGER NOT NULL DEFAULT 0,
+      lastUsedAt TEXT,
       createdAt TEXT NOT NULL
     );
 
@@ -66,6 +73,20 @@ async function initializeDatabase() {
 
   if (!comboColumns.some(column => column.name === 'style')) {
     await db.execAsync('ALTER TABLE combos ADD COLUMN style TEXT');
+  }
+  const optionalComboColumns = [
+    ['tags', 'TEXT'],
+    ['stance', 'TEXT'],
+    ['tempo', 'TEXT'],
+    ['equipment', 'TEXT'],
+    ['confidence', 'INTEGER'],
+    ['useCount', 'INTEGER NOT NULL DEFAULT 0'],
+    ['lastUsedAt', 'TEXT'],
+  ] as const;
+  for (const [name, definition] of optionalComboColumns) {
+    if (!comboColumns.some(column => column.name === name)) {
+      await db.execAsync(`ALTER TABLE combos ADD COLUMN ${name} ${definition}`);
+    }
   }
 
   await db.execAsync(coachSchema);

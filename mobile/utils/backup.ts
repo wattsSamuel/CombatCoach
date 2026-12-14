@@ -74,6 +74,20 @@ export function parseBackup(contents: string): ParsedBackup {
       difficulty: typeof item.difficulty === 'string' ? item.difficulty : '',
       style: typeof item.style === 'string' ? item.style : 'All styles',
       favourite: item.favourite === 1 ? 1 : 0,
+      tags: Array.isArray(item.tags) && item.tags.every(tag => typeof tag === 'string')
+        ? item.tags
+        : [],
+      stance: typeof item.stance === 'string' ? item.stance : 'Any',
+      tempo: typeof item.tempo === 'string' ? item.tempo : 'Technical',
+      equipment: typeof item.equipment === 'string' ? item.equipment : 'Any',
+      confidence: typeof item.confidence === 'number' &&
+        item.confidence >= 0 && item.confidence <= 5
+        ? item.confidence
+        : 0,
+      useCount: typeof item.useCount === 'number' && item.useCount >= 0
+        ? Math.floor(item.useCount)
+        : 0,
+      lastUsedAt: typeof item.lastUsedAt === 'string' ? item.lastUsedAt : undefined,
       createdAt: item.createdAt,
     };
   });
