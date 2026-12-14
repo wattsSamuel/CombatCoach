@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { EarningsReport } from '../../components/records/EarningsReport';
 import { StudentPaymentInfo } from '../../components/records/StudentPaymentInfo';
 import { classPay } from '../../utils/classPay';
@@ -124,6 +124,7 @@ it('includes historic PT package purchases in earnings', async () => {
 });
 
 it('summarises all historic package payments on a student profile', async () => {
+  const markPackagePaid = jest.fn().mockResolvedValue(undefined);
   await render(
     <StudentPaymentInfo
       student={{
@@ -166,14 +167,17 @@ it('summarises all historic package payments on a student profile', async () => 
           },
         },
       ]}
+      onMarkPackagePaid={markPackagePaid}
     />
   );
 
   expect(screen.getByText('£120.00')).toBeTruthy();
   expect(screen.getByText('6 sessions across 2 package purchases')).toBeTruthy();
-  expect(screen.getByText('£30.00')).toBeTruthy();
+  expect(screen.getAllByText('£30.00').length).toBeGreaterThan(0);
   expect(screen.getByText('1 paid session')).toBeTruthy();
   expect(screen.getByText('£30.00 outstanding across 1')).toBeTruthy();
   expect(screen.getByText('Unpaid')).toBeTruthy();
   expect(screen.getByText('2025-04-01')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Mark package paid'));
+  expect(markPackagePaid).toHaveBeenCalledWith('package-1');
 });

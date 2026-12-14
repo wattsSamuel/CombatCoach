@@ -283,7 +283,7 @@ describe('Training journal form', () => {
       await render(<StudentsScreen />);
       const markPaid = await screen.findByRole('button', { name: 'Mark PT session paid: Alex, 2025-01-15 09:00' });
       expect(screen.getByText(/2025-01-10 · 10:00 · 60 min · Past · Payment: Paid/)).toBeTruthy();
-      expect(screen.getAllByText('£35.00')).toHaveLength(2);
+      expect(screen.getAllByText('£35.00').length).toBeGreaterThanOrEqual(2);
       await fireEvent.press(markPaid);
       expect(await screen.findByText(/Could not update payment:.*database unavailable/)).toBeTruthy();
       expect(screen.getByText(/2025-01-15 · 09:00 · 60 min · Past · Payment: Unpaid/)).toBeTruthy();
@@ -291,7 +291,7 @@ describe('Training journal form', () => {
       await fireEvent.press(markPaid);
       expect(await screen.findByText(/2025-01-15 · 09:00 · 60 min · Past · Payment: Paid/)).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Mark PT session paid: Alex, 2025-01-15 09:00' })).toBeNull();
-      expect(screen.getByText('£50.00')).toBeTruthy();
+      expect(screen.getAllByText('£50.00').length).toBeGreaterThan(0);
       expect(screen.getAllByText('£0.00').length).toBeGreaterThan(0);
       expect(save).toHaveBeenLastCalledWith('bookings', { ...booking.fields, paymentStatus: 'Paid' }, 'past-pt');
       expect(scheduleOneHourReminder).not.toHaveBeenCalled();
@@ -324,7 +324,7 @@ describe('Training journal form', () => {
       expect(save).not.toHaveBeenCalled();
       await fireEvent.changeText(screen.getByLabelText('Session rate for 2025-01-15 09:00'), '35.50');
       await fireEvent.press(screen.getByText('Save rate'));
-      await waitFor(() => expect(screen.getAllByText('£35.50')).toHaveLength(2));
+      await waitFor(() => expect(screen.getAllByText('£35.50').length).toBeGreaterThanOrEqual(2));
       expect(screen.queryByText('Rate needed')).toBeNull();
       expect(save).toHaveBeenCalledWith('bookings', { ...booking.fields, rate: '35.50' }, 'old-pt');
     } finally {
@@ -555,6 +555,18 @@ describe('Training journal form', () => {
       await fireEvent.press(await screen.findByLabelText('Choose a current student (optional): Select a student'));
       await fireEvent.press(screen.getByRole('button', { name: 'Alex' }));
       expect(await screen.findByText(/PT package: 4 of 5 sessions remaining/)).toBeTruthy();
+      await fireEvent.press(screen.getByText('Use package credit'));
+      await fireEvent.press(screen.getByText('Book session'));
+      await waitFor(() => expect(saveMany).toHaveBeenCalledWith(
+        'bookings',
+        [expect.objectContaining({
+          fields: expect.objectContaining({
+            client: 'Alex',
+            paymentSource: 'package',
+            paymentStatus: 'Paid',
+          }),
+        })]
+      ));
     });
 
     it('retroactively applies an edited rate to a weekly PT block', async () => {

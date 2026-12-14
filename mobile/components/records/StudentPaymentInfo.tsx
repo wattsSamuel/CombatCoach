@@ -7,11 +7,13 @@ export function StudentPaymentInfo({
   student,
   purchases = [],
   bookings = [],
+  onMarkPackagePaid,
   currency = "GBP",
 }: {
   student: Entry;
   purchases?: Entry[];
   bookings?: Entry[];
+  onMarkPackagePaid?: (id: string) => Promise<void>;
   currency?: string;
 }) {
   const { colors } = useAppTheme();
@@ -28,7 +30,7 @@ export function StudentPaymentInfo({
   const paidSessionTotal = studentBookings.reduce(
     (total, booking) =>
       total +
-      (booking.fields.paymentStatus === "Paid"
+      (booking.fields.paymentStatus === "Paid" && booking.fields.paymentSource !== "package"
         ? (parsePaymentAmount(booking.fields.rate) ?? 0)
         : 0),
     0
@@ -36,15 +38,24 @@ export function StudentPaymentInfo({
   const outstandingSessionTotal = studentBookings.reduce(
     (total, booking) =>
       total +
-      (booking.fields.paymentStatus !== "Paid"
+      (booking.fields.paymentStatus !== "Paid" && booking.fields.paymentSource !== "package"
         ? (parsePaymentAmount(booking.fields.rate) ?? 0)
         : 0),
     0
   );
   const paidSessionCount = studentBookings.filter(
-    booking => booking.fields.paymentStatus === "Paid"
+    booking =>
+      booking.fields.paymentStatus === "Paid" &&
+      booking.fields.paymentSource !== "package"
   ).length;
-  const unpaidSessionCount = studentBookings.length - paidSessionCount;
+  const packageCoveredCount = studentBookings.filter(
+    booking => booking.fields.paymentSource === "package"
+  ).length;
+  const unpaidSessionCount = studentBookings.filter(
+    booking =>
+      booking.fields.paymentStatus !== "Paid" &&
+      booking.fields.paymentSource !== "package"
+  ).length;
   const paymentAmount =
     (parsePaymentAmount(student.fields.ptPaymentAmount) ?? 0) +
     historicPurchases.reduce(
@@ -79,6 +90,34 @@ export function StudentPaymentInfo({
     );
   const packagePurchaseCount =
     historicPurchases.length + (student.fields.ptPaymentAmount ? 1 : 0);
+  const ledger = [
+    ...(student.fields.ptPaymentAmount
+      ? [{
+          id: `legacy-${student.id}`,
+          date: student.fields.ptPaymentDate ?? "",
+          label: "Legacy PT package",
+          amount: parsePaymentAmount(student.fields.ptPaymentAmount) ?? 0,
+          paid: student.fields.ptPaid === "Paid",
+          package: false,
+        }]
+      : []),
+    ...historicPurchases.map(purchase => ({
+      id: purchase.id,
+      date: purchase.fields.date ?? "",
+      label: "PT package purchase",
+      amount: parsePaymentAmount(purchase.fields.amount) ?? 0,
+      paid: purchase.fields.paid === "Paid",
+      package: true,
+    })),
+    ...studentBookings.map(booking => ({
+      id: booking.id,
+      date: booking.fields.date ?? "",
+      label: booking.fields.paymentSource === "package" ? "Session covered by package" : "PT session",
+      amount: parsePaymentAmount(booking.fields.rate) ?? 0,
+      paid: booking.fields.paymentStatus === "Paid" || booking.fields.paymentSource === "package",
+      package: false,
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
 
   const perSessionCost = ptCredits > 0 && paymentAmount > 0 
     ? formatCurrency(paymentAmount / ptCredits, currencyCode)
@@ -162,6 +201,40 @@ export function StudentPaymentInfo({
             )}
           </View>
         </View>
+        {packageCoveredCount > 0 && (
+          <Text style={[styles.ledgerNote, { color: colors.success }]}>
+            {packageCoveredCount} session{packageCoveredCount === 1 ? "" : "s"} covered by PT package credits.
+          </Text>
+        )}
+        {ledger.length > 0 && (
+          <View style={styles.ledger}>
+            <Text style={[styles.paymentHeading, { color: colors.text }]}>PAYMENT LEDGER</Text>
+            {ledger.map(item => (
+              <View key={item.id} style={[styles.ledgerRow, { borderTopColor: colors.border }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.ledgerLabel, { color: colors.text }]}>{item.label}</Text>
+                  <Text style={[styles.paymentSubtext, { color: colors.secondaryText }]}>
+                    {item.date || "Date not set"} · {item.paid ? "Paid" : "Outstanding"}
+                  </Text>
+                </View>
+                <View style={{ alignItems: "flex-end", gap: 4 }}>
+                  <Text style={{ color: item.paid ? colors.success : colors.warning, fontWeight: "800" }}>
+                    {item.amount > 0 ? formatCurrency(item.amount, currencyCode) : "Rate needed"}
+                  </Text>
+                  {item.package && !item.paid && onMarkPackagePaid && (
+                    <Text
+                      accessibilityRole="button"
+                      onPress={() => void onMarkPackagePaid(item.id)}
+                      style={{ color: colors.primary, fontWeight: "800" }}
+                    >
+                      Mark package paid
+                    </Text>
+                  )}
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
         {paymentDate ? (
           <View style={styles.dateContainer}>
             <Text style={[styles.dateLabel, { color: colors.secondaryText }]}>
@@ -259,4 +332,15 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: 8,
   },
+  ledgerNote: { fontSize: 12, fontWeight: "700" },
+  ledger: { gap: 2 },
+  ledgerRow: {
+    minHeight: 52,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 9,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  ledgerLabel: { fontSize: 14, fontWeight: "700" },
 });

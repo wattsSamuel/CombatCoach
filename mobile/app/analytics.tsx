@@ -9,7 +9,9 @@ import {
   addDays,
   coachAttention,
   monthlyPtIncome,
+  ptFinancialSummary,
   ptAttendanceCounts,
+  studentRevenue,
   sessionsPerWeek,
   toDateKey,
   weeklySummaryText,
@@ -95,6 +97,17 @@ export default function AnalyticsScreen() {
     6
   );
   const maxIncome = Math.max(1, ...income.map((month) => month.total));
+  const financials = ptFinancialSummary(
+    data.purchases,
+    data.bookings,
+    data.students,
+    today
+  );
+  const revenueByStudent = studentRevenue(
+    data.purchases,
+    data.bookings,
+    data.students
+  );
   const weeklyText = weeklySummaryText([], data.bookings, studentRefs, today, false);
 
   return (
@@ -137,6 +150,24 @@ export default function AnalyticsScreen() {
       </View>
 
       <View style={[styles.panel, card]}>
+        <Text style={[styles.panelTitle, { color: colors.text }]}>PT income this month</Text>
+        <View style={styles.financeGrid}>
+          <View style={[styles.financeCard, { backgroundColor: colors.input }]}>
+            <Text style={[styles.label, { color: colors.secondaryText }]}>Paid</Text>
+            <Text style={[styles.financeValue, { color: colors.success }]}>{financials.paid}</Text>
+          </View>
+          <View style={[styles.financeCard, { backgroundColor: colors.input }]}>
+            <Text style={[styles.label, { color: colors.secondaryText }]}>Outstanding</Text>
+            <Text style={[styles.financeValue, { color: colors.warning }]}>{financials.outstanding}</Text>
+          </View>
+          <View style={[styles.financeCard, { backgroundColor: colors.input }]}>
+            <Text style={[styles.label, { color: colors.secondaryText }]}>Projected</Text>
+            <Text style={[styles.financeValue, { color: colors.accentText }]}>{financials.projected}</Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={[styles.panel, card]}>
         <Text style={[styles.panelTitle, { color: colors.text }]}>Income (paid PT)</Text>
         <Text style={[styles.panelNote, { color: colors.secondaryText }]}>
           Includes paid sessions, package purchases, and legacy student payments.
@@ -165,6 +196,18 @@ export default function AnalyticsScreen() {
           ))}
         </View>
       </View>
+
+      {revenueByStudent.length > 0 && (
+        <View style={[styles.panel, card]}>
+          <Text style={[styles.panelTitle, { color: colors.text }]}>Revenue by student</Text>
+          {revenueByStudent.slice(0, 8).map(student => (
+            <View key={student.id} style={[styles.revenueRow, { borderTopColor: colors.border }]}>
+              <Text style={[styles.row, { color: colors.text, flex: 1 }]}>{student.name}</Text>
+              <Text style={{ color: colors.success, fontWeight: "900" }}>{student.total}</Text>
+            </View>
+          ))}
+        </View>
+      )}
 
       {followUps.length > 0 && (
         <View style={[styles.panel, card]}>
@@ -212,6 +255,16 @@ const styles = StyleSheet.create({
   panel: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 10 },
   panelTitle: { fontSize: 16, fontWeight: "800" },
   panelNote: { fontSize: 12, lineHeight: 17 },
+  financeGrid: { flexDirection: "row", gap: 8 },
+  financeCard: { flex: 1, borderRadius: 10, padding: 10, gap: 4 },
+  financeValue: { fontSize: 20, fontWeight: "900" },
+  revenueRow: {
+    minHeight: 44,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
   bars: { flexDirection: "row", gap: 12 },
   barColumn: { flex: 1, alignItems: "center", gap: 4 },
   barTrack: { width: "100%", height: 80, justifyContent: "flex-end" },

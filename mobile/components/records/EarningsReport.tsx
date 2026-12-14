@@ -106,6 +106,7 @@ export function EarningsReport({
 
     // Process PT session bookings
     bookings.forEach((booking) => {
+      if (booking.fields.paymentSource === 'package') return;
       const rate = parsePaymentAmount(booking.fields.rate);
       const paymentStatus = booking.fields.paymentStatus || "Unpaid";
       const clientName = booking.fields.client || "Unknown";

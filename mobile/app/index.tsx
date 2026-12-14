@@ -10,7 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Entry, Fields, completeClass, list, remove, save } from "../repositories/records";
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
@@ -25,6 +25,7 @@ import ToolGrid from "../components/ToolGrid";
 import { hapticSelection, hapticSuccess } from "../utils/haptics";
 import { EarningsReport } from "../components/records/EarningsReport";
 import { dismissDashboardSetupGuide } from "../utils/onboarding";
+import { getRecordsRevision } from "../utils/recordRevision";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -439,6 +440,7 @@ export default function HomeScreen() {
   const [sessionFilter, setSessionFilter] = useState<"all" | "PT" | "Class">("all");
   const [studentFilter, setStudentFilter] = useState("all");
   const [dashboardPreferencesLoaded, setDashboardPreferencesLoaded] = useState(false);
+  const loadedRevision = useRef<number | undefined>(undefined);
   const now = new Date(currentTime);
   const today = toDateKey(currentTime);
 
@@ -544,7 +546,14 @@ export default function HomeScreen() {
       const refreshCurrentTime = () => setCurrentTime(Date.now());
       refreshCurrentTime();
       const refreshInterval = setInterval(refreshCurrentTime, 60_000);
-      void load(() => active).then(() => syncDailySummaries().catch(() => undefined));
+      const revision = getRecordsRevision();
+      if (loadedRevision.current !== revision) {
+        void load(() => active)
+          .then(() => {
+            if (active) loadedRevision.current = getRecordsRevision();
+            void syncDailySummaries().catch(() => undefined);
+          });
+      }
 
       return () => {
         active = false;
