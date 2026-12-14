@@ -244,6 +244,40 @@ export function monthlyIncome(purchases: Row[], today: string, months: number) {
   });
 }
 
+export function monthlyPtIncome(
+  purchases: Row[],
+  bookings: Row[],
+  students: Row[],
+  today: string,
+  months: number
+) {
+  const totals = new Map(
+    monthlyIncome(purchases, today, months).map(month => [month.month, month.total])
+  );
+  const paidSessionTotal = (row: Row) =>
+    row.fields.paymentStatus === "Paid"
+      ? Number(row.fields.rate) || 0
+      : 0;
+  bookings.forEach(booking => {
+    const date = booking.fields.date ?? "";
+    const month = date.slice(0, 7);
+    if (totals.has(month)) {
+      totals.set(month, (totals.get(month) ?? 0) + paidSessionTotal(booking));
+    }
+  });
+  students.forEach(student => {
+    if (student.fields.ptPaid !== "Paid") return;
+    const month = (student.fields.ptPaymentDate ?? "").slice(0, 7);
+    if (totals.has(month)) {
+      totals.set(month, (totals.get(month) ?? 0) + (Number(student.fields.ptPaymentAmount) || 0));
+    }
+  });
+  return monthlyIncome(purchases, today, months).map(({ month }) => ({
+    month,
+    total: totals.get(month) ?? 0,
+  }));
+}
+
 // Latest grading per student whose next grading date has arrived.
 export function gradingsDue(gradings: Row[], students: StudentRef[], today: string) {
   return students.flatMap((student) => {
@@ -351,7 +385,7 @@ export function studentAttendanceTrend(classes: Row[], studentId: string, today:
   return { recent, previous, direction: change >= 10 ? "up" : change <= -10 ? "down" : "steady" } as const;
 }
 
-export type AttentionItem = { key: string; name: string; text: string };
+export type AttentionItem = { key: string; studentId: string; name: string; text: string };
 
 // Everything a coach should chase up: no-show runs, low or unpaid PT packages, and lapsed students.
 export function coachAttention(
@@ -365,16 +399,19 @@ export function coachAttention(
   const items: AttentionItem[] = [
     ...gradingsDue(extras.gradings ?? [], students.filter((s) => !s.inactive), today).map((item) => ({
       key: `grading-${item.id}`,
+      studentId: item.id,
       name: item.name,
       text: `grading due${item.grade ? ` (current: ${item.grade})` : ""}`,
     })),
     ...noShowStreaks(bookings, students).map((item) => ({
       key: `noshow-${item.id}`,
+      studentId: item.id,
       name: item.name,
       text: `${item.streak} PT no-shows in a row`,
     })),
     ...lowCreditStudents(bookings, students).map((item) => ({
       key: `credits-${item.id}`,
+      studentId: item.id,
       name: item.name,
       text:
         item.remaining <= 0
@@ -383,11 +420,13 @@ export function coachAttention(
     })),
     ...unpaidPackages(students).map((item) => ({
       key: `unpaid-${item.id}`,
+      studentId: item.id,
       name: item.name,
       text: "PT package unpaid",
     })),
     ...lapsedStudents(classes, bookings, students, today).map((item) => ({
       key: `lapsed-${item.id}`,
+      studentId: item.id,
       name: item.name,
       text: `no attendance for ${item.daysSince} days`,
     })),

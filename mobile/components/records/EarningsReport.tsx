@@ -13,6 +13,7 @@ export function EarningsReport({
   students,
   bookings = [],
   classes = [],
+  purchases = [],
   currency = "GBP",
   onMarkPaid,
   onOpenClass,
@@ -21,6 +22,7 @@ export function EarningsReport({
   students: Entry[];
   bookings?: Entry[];
   classes?: Entry[];
+  purchases?: Entry[];
   currency?: string;
   onMarkPaid?: (type: "session" | "class", id: string) => Promise<void>;
   onOpenClass?: (id: string) => void;
@@ -49,11 +51,12 @@ export function EarningsReport({
       amount: number | undefined;
       status: string; 
       date?: string;
-      type: "student" | "session" | "class";
+      type: "student" | "session" | "class" | "package";
       id: string;
     }[] = [];
 
-    // Process student payment records
+    const studentById = new Map(students.map(student => [student.id, student]));
+    // Legacy student-level package payment records
     students.forEach((student) => {
       const amount = student.fields.ptPaymentAmount
         ? Number(student.fields.ptPaymentAmount)
@@ -71,6 +74,33 @@ export function EarningsReport({
           totalUnpaid += amount;
           unpaidCount++;
         }
+      }
+    });
+
+    purchases.forEach(purchase => {
+      const amount = parsePaymentAmount(purchase.fields.amount);
+      if (amount === undefined || amount <= 0) return;
+      const studentId = purchase.fields.studentId;
+      const student = studentById.get(studentId ?? "") ??
+        students.find(row =>
+          row.fields.name?.trim().toLowerCase() === purchase.fields.student?.trim().toLowerCase()
+        );
+      const name = student?.fields.name || purchase.fields.student || "Unknown";
+      const status = purchase.fields.paid || "Unpaid";
+      breakdown.push({
+        id: purchase.id,
+        name: `${name} (PT package)`,
+        amount,
+        status,
+        date: purchase.fields.date,
+        type: "package",
+      });
+      if (status === "Paid") {
+        totalEarnings += amount;
+        paidCount++;
+      } else {
+        totalUnpaid += amount;
+        unpaidCount++;
       }
     });
 
@@ -208,7 +238,7 @@ export function EarningsReport({
     await Sharing.shareAsync(uri, { mimeType: "text/csv", UTI: "public.comma-separated-values-text" });
   };
   const markPaid = async (item: (typeof earnings.breakdown)[number]) => {
-    if (!onMarkPaid || item.type === "student") return;
+    if (!onMarkPaid || item.type === "student" || item.type === "package") return;
     setBusyId(item.id);
     try {
       await onMarkPaid(item.type, item.id);
@@ -382,7 +412,7 @@ export function EarningsReport({
                   <View style={styles.breakdownItemText}>
                     <View style={styles.breakdownNameRow}>
                       <Text
-                        accessibilityRole={item.type === "student" ? undefined : "link"}
+                        accessibilityRole={item.type === "student" || item.type === "package" ? undefined : "link"}
                         onPress={() => item.type === "class"
                           ? onOpenClass?.(item.id)
                           : item.type === "session"
@@ -393,7 +423,7 @@ export function EarningsReport({
                       >
                         {item.name}
                       </Text>
-                      {item.status !== "Paid" && item.type !== "student" && onMarkPaid && (
+                      {item.status !== "Paid" && item.type !== "student" && item.type !== "package" && onMarkPaid && (
                         <Text
                           accessibilityRole="button"
                           accessibilityState={{ disabled: busyId === item.id }}
@@ -403,7 +433,7 @@ export function EarningsReport({
                           {busyId === item.id ? "Saving…" : "Mark paid"}
                         </Text>
                       )}
-                      {item.type !== "student" && (
+                      {item.type !== "student" && item.type !== "package" && (
                         <Text style={[styles.sessionBadge, { color: colors.gold, backgroundColor: colors.gold + "20" }]}>
                           {item.type === "class" ? "Class" : "Session"}
                         </Text>

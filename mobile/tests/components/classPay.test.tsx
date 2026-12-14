@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react-native';
 import { EarningsReport } from '../../components/records/EarningsReport';
+import { StudentPaymentInfo } from '../../components/records/StudentPaymentInfo';
 import { classPay } from '../../utils/classPay';
 import { belongsToCoach } from '../../utils/coaching';
 
@@ -96,4 +97,58 @@ it('makes a payment breakdown scrollable only after five entries', async () => {
   await render(<EarningsReport students={[]} bookings={bookings} />);
 
   expect(screen.getByLabelText('Payment breakdown')).toHaveProp('scrollEnabled', true);
+});
+
+it('includes historic PT package purchases in earnings', async () => {
+  await render(
+    <EarningsReport
+      students={[{ id: 'student-1', createdAt: '', fields: { name: 'Alex' } }]}
+      purchases={[
+        {
+          id: 'package-1',
+          createdAt: '',
+          fields: { student: 'Alex', amount: '100', paid: 'Paid', date: '2025-01-01' },
+        },
+        {
+          id: 'package-2',
+          createdAt: '',
+          fields: { studentId: 'student-1', student: 'Alex', amount: '50', paid: 'Unpaid', date: '2025-02-01' },
+        },
+      ]}
+    />
+  );
+
+  expect(screen.getAllByText('Alex (PT package)')).toHaveLength(2);
+  expect(screen.getAllByText('£100.00')).toHaveLength(2);
+  expect(screen.getAllByText('£50.00')).toHaveLength(2);
+});
+
+it('summarises all historic package payments on a student profile', async () => {
+  await render(
+    <StudentPaymentInfo
+      student={{
+        id: 'student-1',
+        createdAt: '',
+        fields: { name: 'Alex', ptCredits: '2', ptPaymentAmount: '40', ptPaid: 'Paid' },
+      }}
+      purchases={[
+        {
+          id: 'package-1',
+          createdAt: '',
+          fields: {
+            studentId: 'student-1',
+            amount: '80',
+            sessions: '4',
+            paid: 'Unpaid',
+            date: '2025-03-01',
+          },
+        },
+      ]}
+    />
+  );
+
+  expect(screen.getByText('£120.00')).toBeTruthy();
+  expect(screen.getByText('6 sessions across 2 package purchases')).toBeTruthy();
+  expect(screen.getByText('Unpaid')).toBeTruthy();
+  expect(screen.getByText('2025-03-01')).toBeTruthy();
 });

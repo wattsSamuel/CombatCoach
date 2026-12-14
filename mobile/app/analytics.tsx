@@ -8,7 +8,7 @@ import { Entry, list } from "../repositories/records";
 import {
   addDays,
   coachAttention,
-  monthlyIncome,
+  monthlyPtIncome,
   ptAttendanceCounts,
   sessionsPerWeek,
   toDateKey,
@@ -87,7 +87,13 @@ export default function AnalyticsScreen() {
   const followUps = coachAttention([], data.bookings, data.students, today, {
     purchases: data.purchases,
   });
-  const income = monthlyIncome(data.purchases, today, 6);
+  const income = monthlyPtIncome(
+    data.purchases,
+    data.bookings,
+    data.students,
+    today,
+    6
+  );
   const maxIncome = Math.max(1, ...income.map((month) => month.total));
   const weeklyText = weeklySummaryText([], data.bookings, studentRefs, today, false);
 
@@ -131,7 +137,10 @@ export default function AnalyticsScreen() {
       </View>
 
       <View style={[styles.panel, card]}>
-        <Text style={[styles.panelTitle, { color: colors.text }]}>Income (paid PT packages)</Text>
+        <Text style={[styles.panelTitle, { color: colors.text }]}>Income (paid PT)</Text>
+        <Text style={[styles.panelNote, { color: colors.secondaryText }]}>
+          Includes paid sessions, package purchases, and legacy student payments.
+        </Text>
         <View style={styles.bars}>
           {income.map((month) => (
             <View
@@ -202,6 +211,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, lineHeight: 16 },
   panel: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 10 },
   panelTitle: { fontSize: 16, fontWeight: "800" },
+  panelNote: { fontSize: 12, lineHeight: 17 },
   bars: { flexDirection: "row", gap: 12 },
   barColumn: { flex: 1, alignItems: "center", gap: 4 },
   barTrack: { width: "100%", height: 80, justifyContent: "flex-end" },
