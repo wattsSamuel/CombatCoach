@@ -1952,7 +1952,12 @@ export default function RecordsScreen({
                   student={packageStudent(row, purchaseRows)}
                 />
                 </View>
-                <StudentPaymentInfo student={row} purchases={purchaseRows} currency={currency} />
+                <StudentPaymentInfo
+                  student={row}
+                  purchases={purchaseRows}
+                  bookings={bookingRows ?? []}
+                  currency={currency}
+                />
                 <ClientBookingHistory
                   clientId={row.id}
                   client={row.fields.name ?? ""}

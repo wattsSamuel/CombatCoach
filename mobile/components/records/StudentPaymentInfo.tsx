@@ -6,10 +6,12 @@ import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils
 export function StudentPaymentInfo({
   student,
   purchases = [],
+  bookings = [],
   currency = "GBP",
 }: {
   student: Entry;
   purchases?: Entry[];
+  bookings?: Entry[];
   currency?: string;
 }) {
   const { colors } = useAppTheme();
@@ -19,6 +21,30 @@ export function StudentPaymentInfo({
     purchase.fields.studentId === student.id ||
     purchase.fields.student?.trim().toLowerCase() === student.fields.name?.trim().toLowerCase()
   );
+  const studentBookings = bookings.filter(booking =>
+    booking.fields.clientId === student.id ||
+    booking.fields.client?.trim().toLowerCase() === student.fields.name?.trim().toLowerCase()
+  );
+  const paidSessionTotal = studentBookings.reduce(
+    (total, booking) =>
+      total +
+      (booking.fields.paymentStatus === "Paid"
+        ? (parsePaymentAmount(booking.fields.rate) ?? 0)
+        : 0),
+    0
+  );
+  const outstandingSessionTotal = studentBookings.reduce(
+    (total, booking) =>
+      total +
+      (booking.fields.paymentStatus !== "Paid"
+        ? (parsePaymentAmount(booking.fields.rate) ?? 0)
+        : 0),
+    0
+  );
+  const paidSessionCount = studentBookings.filter(
+    booking => booking.fields.paymentStatus === "Paid"
+  ).length;
+  const unpaidSessionCount = studentBookings.length - paidSessionCount;
   const paymentAmount =
     (parsePaymentAmount(student.fields.ptPaymentAmount) ?? 0) +
     historicPurchases.reduce(
@@ -27,13 +53,20 @@ export function StudentPaymentInfo({
     );
   const legacyUnpaid = student.fields.ptPaid === "Unpaid";
   const historicUnpaid = historicPurchases.some(purchase => purchase.fields.paid === "Unpaid");
-  const paymentStatus = legacyUnpaid || historicUnpaid
+  const paymentStatus = legacyUnpaid || historicUnpaid || unpaidSessionCount > 0
     ? "Unpaid"
     : historicPurchases.length > 0 || student.fields.ptPaid === "Paid"
       ? "Paid"
+      : paidSessionCount > 0
+        ? "Paid"
       : "Not specified";
   const paymentDate = historicPurchases
     .map(purchase => purchase.fields.date)
+    .concat(
+      studentBookings
+        .filter(booking => booking.fields.paymentStatus === "Paid")
+        .map(booking => booking.fields.date ?? "")
+    )
     .concat(student.fields.ptPaymentDate || "")
     .filter(Boolean)
     .sort()
@@ -111,6 +144,23 @@ export function StudentPaymentInfo({
               </Text>
             ) : null}
           </View>
+          <View style={[styles.paymentItemBox, { borderColor: colors.border }]}>
+            <Text style={[styles.paymentLabel, { color: colors.secondaryText }]}>
+              Session Payments
+            </Text>
+            <Text style={[styles.paymentValue, { color: colors.success }]}>
+              {formatCurrency(paidSessionTotal, currencyCode)}
+            </Text>
+            <Text style={[styles.paymentSubtext, { color: colors.secondaryText }]}>
+              {paidSessionCount} paid session{paidSessionCount === 1 ? "" : "s"}
+            </Text>
+            {outstandingSessionTotal > 0 && (
+              <Text style={[styles.paymentSubtext, { color: colors.warning }]}>
+                {formatCurrency(outstandingSessionTotal, currencyCode)} outstanding across{" "}
+                {unpaidSessionCount}
+              </Text>
+            )}
+          </View>
         </View>
         {paymentDate ? (
           <View style={styles.dateContainer}>
@@ -122,9 +172,9 @@ export function StudentPaymentInfo({
             </Text>
           </View>
         ) : null}
-        {paymentAmount === 0 ? (
+        {paymentAmount === 0 && studentBookings.length === 0 ? (
           <Text style={[styles.noPaymentText, { color: colors.secondaryText }]}>
-            {`No payment information recorded. Add a PT package purchase to track this student's payment history.`}
+            {`No payment information recorded. Add a PT package purchase or individual session payment.`}
           </Text>
         ) : null}
       </View>
