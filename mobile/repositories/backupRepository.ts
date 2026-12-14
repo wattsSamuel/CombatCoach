@@ -1,6 +1,7 @@
 import { getDatabase } from '../database/database';
 import { Combo, CustomTechnique } from './comboRepository';
 import { Entry, Kind } from './records';
+import { markRecordsChanged } from '../utils/recordRevision';
 
 // Permanently removes every local record, combo and draft.
 export async function clearAllData() {
@@ -12,11 +13,12 @@ export async function clearAllData() {
     await db.runAsync('DELETE FROM combo_builder_drafts');
     await db.runAsync('DELETE FROM custom_techniques');
   });
+  markRecordsChanged();
 }
 
 export async function mergeBackupData(
   combos: Combo[],
-  records: Array<{ kind: Kind; entry: Entry }>,
+  records: { kind: Kind; entry: Entry }[],
   customTechniques: CustomTechnique[] = []
 ) {
   const db = await getDatabase();
@@ -87,6 +89,7 @@ export async function mergeBackupData(
       );
     }
   });
+  markRecordsChanged();
 
   return {
     comboCount: combos.length,

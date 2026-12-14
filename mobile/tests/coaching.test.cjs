@@ -129,7 +129,13 @@ assert.deepEqual(
 assert.equal(attention[1].text, "PT package used up");
 
 const { buildIcs } = require("../.test-build/ics.js");
-const { monthlyIncome, monthlyPtIncome, gradingsDue } = require("../.test-build/coaching.js");
+const {
+  monthlyIncome,
+  monthlyPtIncome,
+  ptFinancialSummary,
+  studentRevenue,
+  gradingsDue,
+} = require("../.test-build/coaching.js");
 
 {
   const s = row("s1", { name: "Sam", ptCredits: "2", ptPackageStart: "2025-02-01" });
@@ -159,6 +165,35 @@ const { monthlyIncome, monthlyPtIncome, gradingsDue } = require("../.test-build/
       3
     ).map((m) => m.total),
     [0, 300, 125]
+  );
+  const financialBookings = [
+    row("covered", {
+      client: "Sam",
+      date: "2025-02-06",
+      rate: "45",
+      paymentStatus: "Paid",
+      paymentSource: "package",
+    }),
+    row("paid-individual", {
+      client: "Sam",
+      date: "2025-02-07",
+      rate: "25",
+      paymentStatus: "Paid",
+    }),
+    row("future", {
+      client: "Sam",
+      date: "2025-02-20",
+      rate: "30",
+      paymentStatus: "Unpaid",
+    }),
+  ];
+  assert.deepEqual(
+    ptFinancialSummary([], financialBookings, [], "2025-02-10"),
+    { paid: 25, outstanding: 0, projected: 30 }
+  );
+  assert.deepEqual(
+    studentRevenue([], financialBookings, [row("sam", { name: "Sam" })]),
+    [{ id: "sam", name: "Sam", total: 25 }]
   );
 
   const gradings = [

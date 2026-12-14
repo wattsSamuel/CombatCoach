@@ -407,6 +407,15 @@ export default function Bookings() {
       setError('Client must be added to student records before booking a PT session. Add the student first, then book a PT session.');
       return;
     }
+    if (
+      !editing &&
+      selectedPackage &&
+      selectedPackage.remaining <= 0 &&
+      fields.paymentSource === 'package'
+    ) {
+      setError('This student has no PT package credits remaining. Add a package purchase or book as an individual session.');
+      return;
+    }
     
     if (!validDate(date)) {
       setError('Enter a valid date in YYYY-MM-DD format.');
@@ -466,6 +475,7 @@ export default function Bookings() {
         notes: fields.notes?.trim() ?? '',
         ...(fields.rate?.trim() ? { rate: fields.rate.trim() } : {}),
         ...(fields.paymentStatus ? { paymentStatus: fields.paymentStatus } : {}),
+        ...(fields.paymentSource ? { paymentSource: fields.paymentSource } : {}),
         coach: coachName,
         ...(fields.clientId ? { clientId: fields.clientId } : {}),
         ...(fields.calendarColor ? { calendarColor: fields.calendarColor } : {}),
@@ -1410,10 +1420,27 @@ export default function Bookings() {
           }}
         />
         {selectedPackage && selectedPackageStudent && (
-          <Label>
-            PT package: {selectedPackage.remaining} of {selectedPackage.credits} sessions remaining
-            {selectedPackageStudent.unpaid ? ' · Package unpaid' : ' · Package paid'}
-          </Label>
+          <>
+            <Label>
+              PT package: {selectedPackage.remaining} of {selectedPackage.credits} sessions remaining
+              {selectedPackageStudent.unpaid ? ' · Package unpaid' : ' · Package paid'}
+            </Label>
+            {selectedPackage.remaining <= 0 && (
+              <Text accessibilityRole="alert" style={{ color: colors.warning }}>
+                No package credits remain. Add a package purchase before covering this booking with credits.
+              </Text>
+            )}
+            <Button
+              title={fields.paymentSource === 'package' ? 'Using package credit' : 'Use package credit'}
+              secondary={fields.paymentSource !== 'package'}
+              disabled={selectedPackage.remaining <= 0 && fields.paymentSource !== 'package'}
+              onPress={() => setFields(current => ({
+                ...current,
+                paymentSource: current.paymentSource === 'package' ? '' : 'package',
+                paymentStatus: 'Paid',
+              }))}
+            />
+          </>
         )}
         {coachProfileError !== '' && (
           <Text accessibilityRole="alert" style={{ color: colors.accentText }}>

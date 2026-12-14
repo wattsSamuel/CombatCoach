@@ -6,6 +6,12 @@ export function belongsToCoach(assignedCoach: string | undefined, coachName: str
   return !coachName || !assignedCoach || assignedCoach.toLowerCase() === coachName.toLowerCase();
 }
 
+export function packageCoveredBookings(bookings: Row[], student: StudentRef) {
+  return bookingsFor(bookings, student).filter(
+    booking => booking.fields.paymentSource === "package"
+  );
+}
+
 export function parseIds(value: string | undefined): string[] {
   if (!value) return [];
   try {
@@ -259,6 +265,7 @@ export function monthlyPtIncome(
       ? Number(row.fields.rate) || 0
       : 0;
   bookings.forEach(booking => {
+    if (booking.fields.paymentSource === "package") return;
     const date = booking.fields.date ?? "";
     const month = date.slice(0, 7);
     if (totals.has(month)) {
@@ -276,6 +283,78 @@ export function monthlyPtIncome(
     month,
     total: totals.get(month) ?? 0,
   }));
+}
+
+export function ptFinancialSummary(
+  purchases: Row[],
+  bookings: Row[],
+  students: Row[],
+  today: string
+) {
+  const startOfMonth = `${today.slice(0, 7)}-01`;
+  const inMonth = (date?: string) => Boolean(date && date >= startOfMonth && date <= today);
+  let paid = 0;
+  let outstanding = 0;
+  let projected = 0;
+  purchases.forEach(purchase => {
+    if (!inMonth(purchase.fields.date)) return;
+    const amount = Number(purchase.fields.amount) || 0;
+    if (purchase.fields.paid === "Paid") paid += amount;
+    else outstanding += amount;
+  });
+  bookings.forEach(booking => {
+    if (booking.fields.paymentSource === "package") return;
+    const amount = Number(booking.fields.rate) || 0;
+    if (booking.fields.paymentStatus === "Paid") {
+      if (inMonth(booking.fields.date)) paid += amount;
+    } else if (inMonth(booking.fields.date)) {
+      outstanding += amount;
+    }
+    if (
+      booking.fields.paymentStatus !== "Paid" &&
+      (booking.fields.date ?? "") > today
+    ) {
+      projected += amount;
+    }
+  });
+  students.forEach(student => {
+    if (!inMonth(student.fields.ptPaymentDate)) return;
+    const amount = Number(student.fields.ptPaymentAmount) || 0;
+    if (student.fields.ptPaid === "Paid") paid += amount;
+    else outstanding += amount;
+  });
+  return { paid, outstanding, projected };
+}
+
+export function studentRevenue(
+  purchases: Row[],
+  bookings: Row[],
+  students: Row[]
+) {
+  return students.map(student => {
+    const refs = { id: student.id, name: student.fields.name };
+    const packageRevenue = purchases
+      .filter(purchase =>
+        purchase.fields.studentId === student.id ||
+        purchase.fields.student?.trim().toLowerCase() === student.fields.name?.trim().toLowerCase()
+      )
+      .filter(purchase => purchase.fields.paid === "Paid")
+      .reduce((sum, purchase) => sum + (Number(purchase.fields.amount) || 0), 0);
+    const sessionRevenue = bookingsFor(bookings, refs)
+      .filter(booking =>
+        booking.fields.paymentStatus === "Paid" &&
+        booking.fields.paymentSource !== "package"
+      )
+      .reduce((sum, booking) => sum + (Number(booking.fields.rate) || 0), 0);
+    const legacy = student.fields.ptPaid === "Paid"
+      ? Number(student.fields.ptPaymentAmount) || 0
+      : 0;
+    return {
+      id: student.id,
+      name: student.fields.name || "Unnamed student",
+      total: packageRevenue + sessionRevenue + legacy,
+    };
+  }).filter(item => item.total > 0).sort((a, b) => b.total - a.total);
 }
 
 // Latest grading per student whose next grading date has arrived.
@@ -297,7 +376,7 @@ export function ptPackageStatus(bookings: Row[], student: PackageStudent) {
   if (!student.credits) return undefined;
   const used = bookingsFor(bookings, student).filter(
     (row) =>
-      ptOutcome(row) !== undefined &&
+      (row.fields.paymentSource === "package" || ptOutcome(row) !== undefined) &&
       (!student.packageStart || (row.fields.date ?? "") >= student.packageStart)
   ).length;
   return { credits: student.credits, used, remaining: student.credits - used };

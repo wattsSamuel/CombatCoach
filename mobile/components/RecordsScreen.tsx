@@ -1957,6 +1957,16 @@ export default function RecordsScreen({
                   purchases={purchaseRows}
                   bookings={bookingRows ?? []}
                   currency={currency}
+                  onMarkPackagePaid={async id => {
+                    const purchase = purchaseRows.find(entry => entry.id === id);
+                    if (!purchase) throw new Error("PT package purchase not found.");
+                    await save("packages", { ...purchase.fields, paid: "Paid" }, id);
+                    setPurchaseRows(current => current.map(entry =>
+                      entry.id === id
+                        ? { ...entry, fields: { ...entry.fields, paid: "Paid" } }
+                        : entry
+                    ));
+                  }}
                 />
                 <ClientBookingHistory
                   clientId={row.id}
