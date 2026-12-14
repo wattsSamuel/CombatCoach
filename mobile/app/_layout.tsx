@@ -11,6 +11,7 @@ import { installGlobalHandlers, logError } from "../utils/errorLog";
 import { runAutoBackup } from "../utils/autoBackup";
 import { TimerProvider, useTimer } from "../contexts/TimerContext";
 import { FeedbackProvider } from "../contexts/FeedbackContext";
+import WelcomeTutorial from "../components/WelcomeTutorial";
 
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
@@ -203,6 +204,7 @@ function RootStack() {
         seconds={seconds}
       />
     )}
+    <WelcomeTutorial />
     </View>
   );
 }
