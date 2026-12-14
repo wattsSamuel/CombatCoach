@@ -11,6 +11,8 @@ type GenerateComboOptions = {
   style: string;
   difficulty: string;
   favoriteTechniques?: string[];
+  length?: number;
+  avoidRepeats?: boolean;
   random?: () => number;
 };
 
@@ -77,6 +79,8 @@ export function generateCombo({
   style,
   difficulty,
   favoriteTechniques = [],
+  length: requestedLength,
+  avoidRepeats = true,
   random = Math.random,
 }: GenerateComboOptions): string[] {
   if (techniques.length === 0) return [];
@@ -86,7 +90,10 @@ export function generateCombo({
     Intermediate: 5,
     Advanced: 6,
   };
-  const length = Math.min(techniques.length, lengthByDifficulty[difficulty] ?? 4 + Math.floor(random() * 3));
+  const length = Math.min(
+    Math.max(1, requestedLength ?? lengthByDifficulty[difficulty] ?? 4 + Math.floor(random() * 3)),
+    avoidRepeats ? techniques.length : 12
+  );
   const relevantCombos = savedCombos.filter(combo =>
     style === 'All styles' || combo.style === style || combo.style === 'All styles'
   );
@@ -125,11 +132,14 @@ export function generateCombo({
   // Combine learned transition frequency with combat-flow rules for every next step.
   while (sequence.length < length) {
     const previous = sequence[sequence.length - 1];
-    const candidates = techniques.length > 1
+    const candidates = techniques.length > 1 && (avoidRepeats || sequence.length > 0)
       ? techniques.filter(technique => technique.name !== previous.name)
       : techniques;
+    const uniqueCandidates = avoidRepeats
+      ? candidates.filter(candidate => !sequence.some(step => step.name === candidate.name))
+      : candidates;
     const next = weightedPick(
-      candidates.map(technique => {
+      (uniqueCandidates.length > 0 ? uniqueCandidates : candidates).map(technique => {
         const learned = transitions.get(`${previous.name}\0${technique.name}`) ?? 0;
         return {
           value: technique,

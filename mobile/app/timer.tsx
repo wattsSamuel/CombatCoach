@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Alert, Linking, StatusBar, Text, View, useWindowDimensions } from 'react-native';
-import { router, Stack, useFocusEffect, usePathname } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams, usePathname } from 'expo-router';
 
 import {
   Button,
@@ -18,6 +18,7 @@ import { Entry, list, remove, save } from '../repositories/records';
 import { createSchedule } from '../utils/timer';
 import { useTimer } from '../contexts/TimerContext';
 import { readTimerSoundSettings } from '../utils/timerSounds';
+import { getCombos } from '../repositories/comboRepository';
 
 const quickPresets = [
   { name: '3 × 3', rounds: '3', work: '3', rest: '1' },
@@ -132,7 +133,10 @@ function formatMinutesAsClock(minutes: string) {
 export default function Timer() {
   const { width, height } = useWindowDimensions();
   const pathname = usePathname();
+  const { comboId: comboIdParam, rounds: roundsParam, work: workParam, rest: restParam } =
+    useLocalSearchParams<{ comboId?: string; rounds?: string; work?: string; rest?: string }>();
   const isLandscape = width > height;
+  const [practiceCombo, setPracticeCombo] = useState('');
 
   const {
     rounds, setRounds, work, setWork, rest, setRest, setSound, setSoundSettings, setVibrate,
@@ -161,6 +165,16 @@ export default function Timer() {
         .catch(e => {
           if (active) setError(String(e));
         });
+      if (typeof comboIdParam === 'string') {
+        void getCombos()
+          .then(rows => {
+            const combo = rows.find(row => row.id === comboIdParam);
+            if (active && combo) {
+              setPracticeCombo(`${combo.name}: ${combo.techniques.join(' · ')}`);
+            }
+          })
+          .catch(e => active && setError(String(e)));
+      }
 
       void list('settings')
         .then(rows => {
@@ -171,17 +185,23 @@ export default function Timer() {
           setVibrate(value.vibration !== 'off');
           if (schedule.length > 0) return;
 
-          setRounds(value.rounds || '5');
+          setRounds(
+            typeof roundsParam === 'string' ? roundsParam : value.rounds || '5'
+          );
 
           // Saved settings are in seconds.
           // Convert to minutes for display.
 
           setWork(
-            String(Number(value.work || 180) / 60)
+            String(
+              (typeof workParam === 'string' ? Number(workParam) : Number(value.work || 180)) / 60
+            )
           );
 
           setRest(
-            String(Number(value.rest || 60) / 60)
+            String(
+              (typeof restParam === 'string' ? Number(restParam) : Number(value.rest || 60)) / 60
+            )
           );
         })
         .catch(e => {
@@ -193,7 +213,20 @@ export default function Timer() {
       return () => {
         active = false;
       };
-    }, [schedule.length, setRounds, setWork, setRest, setSound, setSoundSettings, setVibrate, setError])
+    }, [
+      comboIdParam,
+      restParam,
+      roundsParam,
+      schedule.length,
+      setError,
+      setRest,
+      setRounds,
+      setSound,
+      setSoundSettings,
+      setVibrate,
+      setWork,
+      workParam,
+    ])
   );
 
   const savePreset = async () => {
@@ -326,6 +359,11 @@ export default function Timer() {
 
       {schedule.length === 0 ? (
         <Card flat>
+          {practiceCombo !== '' && (
+            <FormSection title="Practice combination">
+              <Label>{practiceCombo}</Label>
+            </FormSection>
+          )}
           <FormSection title="Quick start" description="Start immediately, or customize a timer below.">
           <View style={s.row}>
             {quickPresets.map(preset => (

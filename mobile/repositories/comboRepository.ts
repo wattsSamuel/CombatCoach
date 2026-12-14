@@ -10,6 +10,13 @@ export interface Combo {
   difficulty: string;
   style: string;
   favourite: number;
+  tags?: string[];
+  stance?: string;
+  tempo?: string;
+  equipment?: string;
+  confidence?: number;
+  useCount?: number;
+  lastUsedAt?: string;
   createdAt: string;
 }
 
@@ -19,6 +26,11 @@ export type ComboBuilderDraft = {
   notes: string;
   difficulty: string;
   style: string;
+  tags?: string[];
+  stance?: string;
+  tempo?: string;
+  equipment?: string;
+  confidence?: number;
   editingId?: string;
   favoriteTechniques: string[];
   recentTechniques: string[];
@@ -36,8 +48,9 @@ type CustomTechniqueRow = Omit<CustomTechnique, "styles"> & {
   styles: string;
 };
 
-type ComboRow = Omit<Combo, "techniques"> & {
+type ComboRow = Omit<Combo, "techniques" | "tags"> & {
   techniques: string;
+  tags: string | null;
 };
 
 const comboDraftId = "current";
@@ -67,6 +80,11 @@ export async function getComboBuilderDraft(): Promise<ComboBuilderDraft | undefi
     typeof parsed.notes !== "string" ||
     typeof parsed.difficulty !== "string" ||
     typeof parsed.style !== "string" ||
+    (parsed.tags !== undefined && !isStringArray(parsed.tags)) ||
+    (parsed.stance !== undefined && typeof parsed.stance !== "string") ||
+    (parsed.tempo !== undefined && typeof parsed.tempo !== "string") ||
+    (parsed.equipment !== undefined && typeof parsed.equipment !== "string") ||
+    (parsed.confidence !== undefined && typeof parsed.confidence !== "number") ||
     (parsed.editingId !== undefined && typeof parsed.editingId !== "string") ||
     !isStringArray(parsed.favoriteTechniques) ||
     !isStringArray(parsed.recentTechniques)
@@ -80,6 +98,11 @@ export async function getComboBuilderDraft(): Promise<ComboBuilderDraft | undefi
     notes: parsed.notes,
     difficulty: parsed.difficulty,
     style: parsed.style,
+    tags: parsed.tags ?? [],
+    stance: parsed.stance ?? "Any",
+    tempo: parsed.tempo ?? "Technical",
+    equipment: parsed.equipment ?? "Any",
+    confidence: parsed.confidence ?? 0,
     editingId: parsed.editingId,
     favoriteTechniques: parsed.favoriteTechniques,
     recentTechniques: parsed.recentTechniques,
@@ -103,7 +126,8 @@ export async function saveCombo(
   techniques: string[],
   notes: string,
   difficulty: string,
-  style: string
+  style: string,
+  details: Partial<Pick<Combo, "tags" | "stance" | "tempo" | "equipment" | "confidence">> = {}
 ) {
   const db = await getDatabase();
 
@@ -112,8 +136,8 @@ export async function saveCombo(
   await db.runAsync(
     `INSERT INTO combos
       (id, name, techniques, notes,
-       difficulty, favourite, createdAt, style)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       difficulty, favourite, tags, stance, tempo, equipment, confidence, useCount, lastUsedAt, createdAt, style)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       name,
@@ -121,6 +145,13 @@ export async function saveCombo(
       notes,
       difficulty,
       0,
+      JSON.stringify(details.tags ?? []),
+      details.stance ?? "Any",
+      details.tempo ?? "Technical",
+      details.equipment ?? "Any",
+      details.confidence ?? 0,
+      0,
+      null,
       new Date().toISOString(),
       style,
     ]
@@ -175,6 +206,13 @@ export async function getCombos(): Promise<Combo[]> {
   return rows.map((row) => ({
     ...row,
     style: row.style ?? 'All styles',
+    tags: parseStringArray(row.tags),
+    stance: row.stance ?? 'Any',
+    tempo: row.tempo ?? 'Technical',
+    equipment: row.equipment ?? 'Any',
+    confidence: row.confidence ?? 0,
+    useCount: row.useCount ?? 0,
+    lastUsedAt: row.lastUsedAt ?? undefined,
     techniques: JSON.parse(row.techniques),
   }));
 }
@@ -189,5 +227,44 @@ export async function deleteCombo(id: string) {
 }
 export async function updateCombo(combo: Combo) {
   const db = await getDatabase();
-  await db.runAsync('UPDATE combos SET name=?, techniques=?, notes=?, difficulty=?, style=?, favourite=? WHERE id=?', [combo.name,JSON.stringify(combo.techniques),combo.notes,combo.difficulty,combo.style,combo.favourite,combo.id]);
+  await db.runAsync(
+    `UPDATE combos
+     SET name=?, techniques=?, notes=?, difficulty=?, style=?, favourite=?,
+         tags=?, stance=?, tempo=?, equipment=?, confidence=?, useCount=?, lastUsedAt=?
+     WHERE id=?`,
+    [
+      combo.name,
+      JSON.stringify(combo.techniques),
+      combo.notes,
+      combo.difficulty,
+      combo.style,
+      combo.favourite,
+      JSON.stringify(combo.tags ?? []),
+      combo.stance ?? "Any",
+      combo.tempo ?? "Technical",
+      combo.equipment ?? "Any",
+      combo.confidence ?? 0,
+      combo.useCount ?? 0,
+      combo.lastUsedAt ?? null,
+      combo.id,
+    ]
+  );
+}
+
+export async function markComboUsed(id: string) {
+  const db = await getDatabase();
+  await db.runAsync(
+    "UPDATE combos SET useCount = COALESCE(useCount, 0) + 1, lastUsedAt = ? WHERE id = ?",
+    [new Date().toISOString(), id]
+  );
+}
+
+function parseStringArray(value: string | null) {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return isStringArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }

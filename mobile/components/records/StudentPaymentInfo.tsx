@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
@@ -211,24 +211,32 @@ export function StudentPaymentInfo({
             <Text style={[styles.paymentHeading, { color: colors.text }]}>PAYMENT LEDGER</Text>
             {ledger.map(item => (
               <View key={item.id} style={[styles.ledgerRow, { borderTopColor: colors.border }]}>
-                <View style={{ flex: 1 }}>
+                <View style={styles.ledgerMain}>
                   <Text style={[styles.ledgerLabel, { color: colors.text }]}>{item.label}</Text>
                   <Text style={[styles.paymentSubtext, { color: colors.secondaryText }]}>
                     {item.date || "Date not set"} · {item.paid ? "Paid" : "Outstanding"}
                   </Text>
                 </View>
-                <View style={{ alignItems: "flex-end", gap: 4 }}>
-                  <Text style={{ color: item.paid ? colors.success : colors.warning, fontWeight: "800" }}>
+                <View style={styles.ledgerAmount}>
+                  <Text
+                    style={{
+                      color: item.paid ? colors.success : colors.warning,
+                      fontWeight: "800",
+                      textAlign: "right",
+                    }}
+                  >
                     {item.amount > 0 ? formatCurrency(item.amount, currencyCode) : "Rate needed"}
                   </Text>
                   {item.package && !item.paid && onMarkPackagePaid && (
-                    <Text
+                    <TouchableOpacity
                       accessibilityRole="button"
                       onPress={() => void onMarkPackagePaid(item.id)}
-                      style={{ color: colors.primary, fontWeight: "800" }}
+                      style={styles.ledgerAction}
                     >
-                      Mark package paid
-                    </Text>
+                      <Text style={{ color: colors.primary, fontWeight: "800" }}>
+                        Mark package paid
+                      </Text>
+                    </TouchableOpacity>
                   )}
                 </View>
               </View>
@@ -278,7 +286,8 @@ const styles = StyleSheet.create({
   },
   paymentItemBox: {
     flex: 1,
-    minWidth: "30%",
+    minWidth: 145,
+    flexBasis: 145,
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
@@ -339,8 +348,24 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingVertical: 9,
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 12,
+  },
+  ledgerMain: {
+    flexGrow: 1,
+    flexBasis: 150,
+    minWidth: 150,
+  },
+  ledgerAmount: {
+    flexGrow: 1,
+    flexBasis: 100,
+    alignItems: "flex-end",
+    gap: 4,
+  },
+  ledgerAction: {
+    minHeight: 44,
+    justifyContent: "center",
   },
   ledgerLabel: { fontSize: 14, fontWeight: "700" },
 });

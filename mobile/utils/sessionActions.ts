@@ -96,11 +96,24 @@ export async function setMissingPtRates(ids: string[], rate: string) {
 }
 
 export async function markPtAttendance(entry: Session, attendance: PtAttendance) {
-  // Completing a booking consumes a package credit and cancels its obsolete reminder.
+  // Completing a booking consumes a package credit and records the attendance outcome.
   const fields: Fields = { ...entry.fields, status: "Completed", attendance };
   await cancelBookingReminder(entry.fields.notificationId).catch(() => undefined);
   delete fields.notificationId;
   await save("bookings", fields, entry.id);
+  if (attendance === "Attended") {
+    await save(
+      "history",
+      {
+        ...fields,
+        name: entry.fields.client || "PT session",
+        date: entry.fields.date || new Date().toISOString(),
+        source: "PT",
+        bookingId: entry.id,
+      },
+      `pt-${entry.id}`
+    );
+  }
 }
 
 export async function undoPtCompletion(entry: Session) {
@@ -116,6 +129,7 @@ export async function undoPtCompletion(entry: Session) {
     if (id) fields.notificationId = id;
   }
   await save("bookings", fields, entry.id);
+  await remove("history", `pt-${entry.id}`);
 }
 
 export async function undoClassCompletion(entry: Session) {

@@ -267,6 +267,7 @@ export default function RecordsScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [expandedStudentId, setExpandedStudentId] = useState("");
   const [bookingRows, setBookingRows] = useState<Entry[]>();
   const [purchaseRows, setPurchaseRows] = useState<Entry[]>([]);
   const [bookingError, setBookingError] = useState("");
@@ -512,7 +513,11 @@ export default function RecordsScreen({
               today
             )
           )
-      : [...selectedRows].sort((left, right) =>
+      : kind === "students"
+        ? [...selectedRows].sort((left, right) =>
+            (left.fields.name ?? "").localeCompare(right.fields.name ?? "")
+          )
+        : [...selectedRows].sort((left, right) =>
           compareUpcomingDate(
             left.fields.date,
             left.fields.time,
@@ -1747,10 +1752,15 @@ export default function RecordsScreen({
         </Text>
       )}
       <Field
-        label="Search records"
+        label={kind === "students" ? `Search ${rows.length} students` : "Search records"}
         value={search}
         onChange={setSearch}
       />
+      {kind === "students" && search.trim() !== "" && (
+        <Label>
+          {visibleRows.length} matching student{visibleRows.length === 1 ? "" : "s"}
+        </Label>
+      )}
       {recentlyDeleted && (
         <Card>
           <Label>{`Deleted ${recentlyDeleted.fields.name ?? "record"}.`}</Label>
@@ -1826,6 +1836,11 @@ export default function RecordsScreen({
       )}
 
       {visibleRows.map((row) => {
+        const autoExpandStudents = kind === "students" && visibleRows.length <= 2;
+        const studentExpanded =
+          kind !== "students" ||
+          expandedStudentId === row.id ||
+          (autoExpandStudents && expandedStudentId === "");
         const rowRoster =
           kind === "classes" ? readRosterIds(row.fields.rosterStudentIds) : undefined;
         const rowRosterNames = rowRoster?.ids.map(
@@ -1834,7 +1849,34 @@ export default function RecordsScreen({
         );
         return (
           <Card key={row.id}>
-            {kind === "students" && <StudentProfileHeader student={row} />}
+            {kind === "students" && (
+              <>
+                <StudentProfileHeader student={row} />
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`${studentExpanded ? "Hide" : "Show"} details for ${row.fields.name ?? "student"}`}
+                  accessibilityState={{ expanded: studentExpanded }}
+                  activeOpacity={0.75}
+                  onPress={() => setExpandedStudentId(current => {
+                    if (current === row.id) return autoExpandStudents ? "none" : "";
+                    if (autoExpandStudents && current === "") return "none";
+                    return row.id;
+                  })}
+                  style={[styles.studentToggle, { backgroundColor: colors.secondaryButton }]}
+                >
+                  <Text style={{ color: colors.text, fontWeight: "800" }}>
+                    {studentExpanded ? "Hide details" : "View attendance, payments and booking history"}
+                  </Text>
+                  <Ionicons
+                    name={studentExpanded ? "chevron-up" : "chevron-down"}
+                    size={18}
+                    color={colors.text}
+                  />
+                </TouchableOpacity>
+              </>
+            )}
+            {studentExpanded && (
+              <>
             {specs
               .filter(field =>
                 kind !== "students" ||
@@ -2029,6 +2071,8 @@ export default function RecordsScreen({
                 <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
               </TouchableOpacity>
             </View>
+              </>
+            )}
           </Card>
         );
       })}
@@ -2066,6 +2110,15 @@ const styles = StyleSheet.create({
   },
   studentProfile: {
     gap: 14,
+  },
+  studentToggle: {
+    minHeight: 44,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
   },
   studentHeader: {
     flexDirection: "row",

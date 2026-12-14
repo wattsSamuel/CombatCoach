@@ -27,8 +27,9 @@ export async function mergeBackupData(
     for (const combo of combos) {
       await db.runAsync(
         `INSERT INTO combos
-          (id, name, techniques, notes, difficulty, style, favourite, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          (id, name, techniques, notes, difficulty, style, favourite,
+           tags, stance, tempo, equipment, confidence, useCount, lastUsedAt, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
           name=excluded.name,
           techniques=excluded.techniques,
@@ -36,6 +37,13 @@ export async function mergeBackupData(
           difficulty=excluded.difficulty,
           style=excluded.style,
           favourite=excluded.favourite,
+          tags=excluded.tags,
+          stance=excluded.stance,
+          tempo=excluded.tempo,
+          equipment=excluded.equipment,
+          confidence=excluded.confidence,
+          useCount=excluded.useCount,
+          lastUsedAt=excluded.lastUsedAt,
           createdAt=excluded.createdAt`,
         [
           combo.id,
@@ -45,6 +53,13 @@ export async function mergeBackupData(
           combo.difficulty,
           combo.style,
           combo.favourite,
+          JSON.stringify(combo.tags ?? []),
+          combo.stance ?? "Any",
+          combo.tempo ?? "Technical",
+          combo.equipment ?? "Any",
+          combo.confidence ?? 0,
+          combo.useCount ?? 0,
+          combo.lastUsedAt ?? null,
           combo.createdAt,
         ]
       );

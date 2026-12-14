@@ -1,5 +1,10 @@
-import { restoreScheduleEntry, undoClassCompletion } from '../../utils/sessionActions';
-import { save } from '../../repositories/records';
+import {
+  markPtAttendance,
+  restoreScheduleEntry,
+  undoClassCompletion,
+  undoPtCompletion,
+} from '../../utils/sessionActions';
+import { remove, save } from '../../repositories/records';
 import { scheduleClassReminder, scheduleOneHourReminder } from '../../utils/bookingReminders';
 
 jest.mock('../../repositories/records', () => ({
@@ -9,7 +14,7 @@ jest.mock('../../repositories/records', () => ({
   remove: jest.fn(),
 }));
 jest.mock('../../utils/bookingReminders', () => ({
-  cancelBookingReminder: jest.fn(),
+  cancelBookingReminder: jest.fn().mockResolvedValue(undefined),
   scheduleOneHourReminder: jest.fn(),
   scheduleClassReminder: jest.fn(),
 }));
@@ -17,6 +22,7 @@ jest.mock('../../utils/bookingReminders', () => ({
 const mockSave = jest.mocked(save);
 const mockBookingReminder = jest.mocked(scheduleOneHourReminder);
 const mockClassReminder = jest.mocked(scheduleClassReminder);
+const mockRemove = jest.mocked(remove);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -67,4 +73,33 @@ it('recreates a class reminder when undoing completion', async () => {
     }),
     'class-1'
   );
+});
+
+it('adds attended PT sessions to history and removes the entry on undo', async () => {
+  const entry = {
+    id: 'booking-1',
+    fields: {
+      client: 'Alex',
+      date: '2026-12-14',
+      time: '10:00',
+      duration: '60',
+      paymentStatus: 'Unpaid',
+    },
+  };
+
+  await markPtAttendance(entry, 'Attended');
+
+  expect(mockSave).toHaveBeenCalledWith(
+    'history',
+    expect.objectContaining({
+      name: 'Alex',
+      source: 'PT',
+      bookingId: 'booking-1',
+      attendance: 'Attended',
+    }),
+    'pt-booking-1'
+  );
+
+  await undoPtCompletion(entry);
+  expect(mockRemove).toHaveBeenCalledWith('history', 'pt-booking-1');
 });
