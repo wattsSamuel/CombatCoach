@@ -12,6 +12,7 @@ import { runAutoBackup } from "../utils/autoBackup";
 import { TimerProvider, useTimer } from "../contexts/TimerContext";
 import { FeedbackProvider } from "../contexts/FeedbackContext";
 import WelcomeTutorial from "../components/WelcomeTutorial";
+import { notificationRoute } from "../utils/navigation";
 
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
@@ -114,13 +115,20 @@ function RootStack() {
 
   useEffect(() => {
     if (Platform.OS === "web") return;
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data;
-      if (data?.timerId === "active-round-timer") router.push("/timer");
-      else if (typeof data?.bookingId === "string") router.push({ pathname: "/bookings", params: { id: data.bookingId } });
-      else if (typeof data?.classId === "string") router.push({ pathname: "/classes", params: { id: data.classId } });
-      else router.push("/");
-    });
+    const handled = new Set<string>();
+    const openResponse = (response: Notifications.NotificationResponse) => {
+      const identifier = response.notification.request.identifier;
+      if (handled.has(identifier)) return;
+      handled.add(identifier);
+      router.push(notificationRoute(response.notification.request.content.data ?? {}));
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener(openResponse);
+    if (typeof Notifications.getLastNotificationResponseAsync === "function") {
+      void Notifications.getLastNotificationResponseAsync()
+        .then(response => {
+          if (response) openResponse(response);
+        });
+    }
     return () => subscription.remove();
   }, []);
 

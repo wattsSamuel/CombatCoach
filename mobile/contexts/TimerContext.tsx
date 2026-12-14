@@ -239,6 +239,10 @@ function useTimerState() {
 
   const start = (preset?: { rounds?: string; work?: string; rest?: string }) => {
     if (active.current) return;
+    if (!ready) {
+      setError('The timer is still restoring. Try again in a moment.');
+      return;
+    }
     try {
       const nextRounds = preset?.rounds ?? rounds;
       const nextWork = preset?.work ?? work;
@@ -293,7 +297,7 @@ function useTimerState() {
   return {
     rounds, setRounds, work, setWork, rest, setRest, sound, setSound, soundSettings, setSoundSettings, vibrate, setVibrate,
     schedule, elapsed, running, position, done, logged, setLogged, error, setError,
-    start, pause, resume, reset,
+    start, pause, resume, reset, ready,
   };
 }
 

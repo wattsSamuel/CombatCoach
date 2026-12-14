@@ -96,7 +96,7 @@ export function SelectionModal({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <View style={[styles.modal, { backgroundColor: colors.card }]}>
+        <View accessibilityViewIsModal style={[styles.modal, { backgroundColor: colors.card }]}>
           <Text accessibilityRole="header" style={[styles.modalTitle, { color: colors.text }]}>{title}</Text>
           {children}
           <View style={s.row}>

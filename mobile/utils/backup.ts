@@ -5,11 +5,12 @@ import { createSchedule } from './timer';
 import { weeklyDates } from './bookingSchedule';
 import { DATA_VERSION, migrateFields } from './migrations';
 import { backupKinds as kinds } from './recordKinds';
+import { isValidDateKey, isValidTime } from './dates';
 
 export type ParsedBackup = {
   combos: Combo[];
   customTechniques: CustomTechnique[];
-  records: Array<{ kind: Kind; entry: Entry }>;
+  records: { kind: Kind; entry: Entry }[];
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -60,6 +61,10 @@ export function parseBackup(contents: string): ParsedBackup {
     ) {
       throw new Error(`Combo ${index + 1} in the backup is invalid.`);
     }
+    if (!item.id.trim() || !item.name.trim() || item.techniques.length === 0 ||
+        item.techniques.some(technique => !technique.trim())) {
+      throw new Error(`Combo ${index + 1} in the backup is invalid.`);
+    }
 
     return {
       id: item.id,
@@ -72,11 +77,19 @@ export function parseBackup(contents: string): ParsedBackup {
       createdAt: item.createdAt,
     };
   });
+  const comboIds = new Set(combos.map(combo => combo.id));
+  if (comboIds.size !== combos.length) {
+    throw new Error('The backup contains duplicate combo IDs.');
+  }
 
   const customTechniques: CustomTechnique[] = [];
   if (value.customTechniques !== undefined) {
     if (!Array.isArray(value.customTechniques)) {
       throw new Error('The custom techniques section in the backup is invalid.');
+    }
+    const techniqueIds = new Set(customTechniques.map(item => item.id));
+    if (techniqueIds.size !== customTechniques.length) {
+      throw new Error('The backup contains duplicate custom technique IDs.');
     }
     const validStyles = new Set<string>(combatStyles.filter(style => style !== 'All styles'));
     value.customTechniques.forEach((item, index) => {
@@ -120,7 +133,13 @@ export function parseBackup(contents: string): ParsedBackup {
     }
 
     items.forEach((item, index) => {
-      if (!isObject(item) || typeof item.id !== 'string' || typeof item.createdAt !== 'string') {
+      if (
+        !isObject(item) ||
+        typeof item.id !== 'string' ||
+        !item.id.trim() ||
+        typeof item.createdAt !== 'string' ||
+        !item.createdAt.trim()
+      ) {
         throw new Error(`Record ${index + 1} in "${kind}" is invalid.`);
       }
       if (recordIds.has(item.id)) {
@@ -150,6 +169,20 @@ export function parseBackup(contents: string): ParsedBackup {
       }
       if (kind === 'classes') {
         delete fields.classNotificationId;
+        if (
+          !fields.name?.trim() ||
+          (fields.date !== undefined && !isValidDateKey(fields.date)) ||
+          !isValidTime(fields.startTime ?? fields.time ?? '') ||
+          (fields.endTime !== undefined && !isValidTime(fields.endTime))
+        ) {
+          throw new Error(`Class ${index + 1} in the backup is invalid.`);
+        }
+        if (
+          fields.endTime !== undefined &&
+          fields.endTime <= (fields.startTime ?? fields.time ?? '')
+        ) {
+          throw new Error(`Class ${index + 1} has an invalid time range.`);
+        }
         const reminderMinutes = Number(fields.classReminderMinutes ?? '60');
         if (
           fields.classReminderEnabled === 'true' &&

@@ -1,5 +1,9 @@
 import { list, save } from '../../repositories/records';
-import { completeWelcomeTutorial, welcomeTutorialCompleted } from '../../utils/onboarding';
+import {
+  completeWelcomeTutorial,
+  dismissDashboardSetupGuide,
+  welcomeTutorialCompleted,
+} from '../../utils/onboarding';
 
 jest.mock('../../repositories/records', () => ({
   list: jest.fn(),
@@ -41,4 +45,20 @@ it('reads completion from saved settings', async () => {
   }]);
 
   await expect(welcomeTutorialCompleted()).resolves.toBe(true);
+});
+
+it('preserves settings when dismissing the dashboard setup guide', async () => {
+  mockList.mockResolvedValue([{
+    id: 'profile',
+    createdAt: '',
+    fields: { coachName: 'Taylor' },
+  }]);
+
+  await dismissDashboardSetupGuide();
+
+  expect(mockSave).toHaveBeenCalledWith(
+    'settings',
+    { coachName: 'Taylor', dashboardSetupGuideDismissed: 'true' },
+    'profile'
+  );
 });

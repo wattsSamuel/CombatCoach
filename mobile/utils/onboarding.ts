@@ -12,12 +12,22 @@ export async function welcomeTutorialCompleted(): Promise<boolean> {
 }
 
 export async function completeWelcomeTutorial(): Promise<void> {
+  await updateOnboardingSetting('welcomeTutorialComplete');
+}
+
+export async function dismissDashboardSetupGuide(): Promise<void> {
+  await updateOnboardingSetting('dashboardSetupGuideDismissed');
+}
+
+async function updateOnboardingSetting(
+  key: 'welcomeTutorialComplete' | 'dashboardSetupGuideDismissed'
+): Promise<void> {
   const settings = appSettings(await list('settings'));
   await save(
     'settings',
     {
       ...(settings?.fields ?? {}),
-      welcomeTutorialComplete: 'true',
+      [key]: 'true',
     },
     settings?.id ?? SETTINGS_ID
   );

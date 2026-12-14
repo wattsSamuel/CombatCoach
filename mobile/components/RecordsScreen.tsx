@@ -62,6 +62,7 @@ import {
   findClassConflict,
   weeklyDates,
 } from "../utils/bookingSchedule";
+import AsyncState from "./AsyncState";
 
 const calendarColors = [
   "#3B82F6",
@@ -92,6 +93,25 @@ function reminderIsTooLate(date: string, time: string, minutesBefore: number) {
     startsAt > Date.now() &&
     startsAt - minutesBefore * 60 * 1000 <= Date.now()
   );
+}
+
+function defaultRecordFields(kind: Kind, today: string, classDate = today): Fields {
+  return kind === "classes"
+    ? {
+        date: classDate,
+        classReminderEnabled: "false",
+        classReminderMinutes: "60",
+        rosterStudentIds: "[]",
+      }
+    : kind === "students"
+      ? { status: "Active" }
+      : kind === "progress" || kind === "journal" || kind === "history" || kind === "packages" || kind === "gradings"
+        ? {
+            date: today,
+            ...(kind === "progress" ? { rating: "3" } : {}),
+            ...(kind === "packages" ? { paid: "Paid" } : {}),
+          }
+        : {};
 }
 
 function readRosterIds(value: string | undefined) {
@@ -230,23 +250,16 @@ export default function RecordsScreen({
   const { colors } = useAppTheme();
   const showFeedback = useFeedback();
   const today = dateKey(new Date());
-  const initialFields: Fields =
-    kind === "classes"
-        ? {
-            date: today,
-            classReminderEnabled: "false",
-            classReminderMinutes: "60",
-            rosterStudentIds: "[]",
-          }
-      : kind === "students"
-        ? { status: "Active" }
-        : kind === "progress" || kind === "journal" || kind === "history" || kind === "packages" || kind === "gradings"
-          ? { date: today, ...(kind === "progress" ? { rating: "3" } : {}), ...(kind === "packages" ? { paid: "Paid" } : {}) }
-          : {};
+  const initialFields = defaultRecordFields(kind, today);
   const [rows, setRows] = useState<Entry[]>([]);
-  const { id: recordIdParam, comboId: comboIdParam } = useLocalSearchParams<{ id?: string; comboId?: string }>();
+  const {
+    id: recordIdParam,
+    comboId: comboIdParam,
+    create: createParam,
+  } = useLocalSearchParams<{ id?: string; comboId?: string; create?: string }>();
   const recordId = typeof recordIdParam === "string" ? recordIdParam : "";
   const comboId = typeof comboIdParam === "string" ? comboIdParam : "";
+  const openCreateForm = createParam === "true";
   const [recordsLoaded, setRecordsLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [fields, setFields] = useState<Fields>(initialFields);
@@ -266,6 +279,7 @@ export default function RecordsScreen({
   const [applyClassCostToSeries, setApplyClassCostToSeries] = useState(false);
   const [reusableTemplates, setReusableTemplates] = useState<ReusableTemplate[]>([]);
   const [selectedReusableTemplate, setSelectedReusableTemplate] = useState("");
+  const [baselineFields, setBaselineFields] = useState<Fields>(initialFields);
   const [planLibrary, setPlanLibrary] = useState<
     { value: string; label: string; line: string }[]
   >([]);
@@ -286,11 +300,10 @@ export default function RecordsScreen({
   const [recentlyDeleted, setRecentlyDeleted] = useState<Entry>();
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
-  const hasUnsavedChanges = Boolean(editing) ||
-    specs.some((spec) =>
-      spec.key !== "date" &&
-      Boolean(fields[spec.key]?.trim())
-    );
+  const hasUnsavedChanges =
+    JSON.stringify(fields) !== JSON.stringify(baselineFields) ||
+    repeatWeekly ||
+    applyClassCostToSeries;
   usePreventRemove(hasUnsavedChanges, ({ repeat }) => {
     Alert.alert(
       "Discard record changes?",
@@ -415,6 +428,7 @@ export default function RecordsScreen({
       }
     } catch (cause) {
       setError(String(cause));
+      setRecordsLoaded(true);
     }
   }, [kind, specs]);
 
@@ -559,16 +573,9 @@ export default function RecordsScreen({
   };
 
   const reset = (classDate = selectedClassDate) => {
-    setFields(
-      kind === "classes"
-        ? {
-            date: classDate,
-            classReminderEnabled: "false",
-            classReminderMinutes: "60",
-            rosterStudentIds: "[]",
-          }
-        : {}
-    );
+    const nextFields = defaultRecordFields(kind, today, classDate);
+    setFields(nextFields);
+    setBaselineFields(nextFields);
     setEditing(undefined);
     setRepeatWeekly(false);
     setRepeatCount("4");
@@ -1093,6 +1100,7 @@ export default function RecordsScreen({
           ? { ...row.fields, date: normaliseDateKey(row.fields.date) ?? row.fields.date ?? "" }
           : row.fields;
     setFields(editFields);
+    setBaselineFields(editFields);
     setEditing(row.id);
     setError("");
     setStatusMessage("");
@@ -1168,11 +1176,20 @@ export default function RecordsScreen({
   useEffect(() => {
     if (kind === "classes" && recordsLoaded) refreshDailySummaries();
   }, [kind, recordsLoaded, rows]);
+  const openedCreateForm = useRef(false);
+  useEffect(() => {
+    if (!openCreateForm || !recordsLoaded || openedCreateForm.current) return;
+    openedCreateForm.current = true;
+    requestAnimationFrame(() => {
+      pageRef.current?.scrollTo({ y: formOffset.current, animated: false });
+    });
+  }, [openCreateForm, recordsLoaded]);
   useEffect(() => {
     if (!recordId || !recordsLoaded || openedRecordId.current === recordId) return;
     const row = rows.find((entry) => entry.id === recordId);
     openedRecordId.current = recordId;
     if (row) setTimeout(() => edit(row), 0);
+    else setTimeout(() => setError("The selected record could not be found."), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordId, recordsLoaded, rows]);
   const openedComboId = useRef("");
@@ -1227,7 +1244,25 @@ export default function RecordsScreen({
     if (!recentlyDeleted) return;
     setBusy(true);
     try {
-      await save(kind, { ...recentlyDeleted.fields }, recentlyDeleted.id);
+      const restored = { ...recentlyDeleted.fields };
+      delete restored.classNotificationId;
+      if (
+        kind === "classes" &&
+        restored.classReminderEnabled === "true" &&
+        restored.date &&
+        (restored.startTime || restored.time) &&
+        restored.status !== "Completed"
+      ) {
+        const notificationId = await scheduleClassReminder({
+          id: recentlyDeleted.id,
+          name: restored.name || "Class",
+          date: restored.date,
+          time: (restored.startTime || restored.time) as string,
+          minutesBefore: Number(restored.classReminderMinutes || "60"),
+        });
+        if (notificationId) restored.classNotificationId = notificationId;
+      }
+      await save(kind, restored, recentlyDeleted.id);
       setRecentlyDeleted(undefined);
       await refresh();
       setStatusMessage("Record restored.");
@@ -1678,8 +1713,22 @@ export default function RecordsScreen({
           {specs.filter(field => field.required && fields[field.key]?.trim()).length} of{' '}
           {specs.filter(field => field.required).length} required fields complete
         </FormSummary>
-        {editing && (
-          <Button title="Cancel" secondary compact onPress={reset} />
+        {hasUnsavedChanges && (
+          <Button
+            title="Cancel"
+            secondary
+            compact
+            onPress={() => {
+              Alert.alert(
+                "Discard changes?",
+                "Your unsaved record changes will be lost.",
+                [
+                  { text: "Keep editing", style: "cancel" },
+                  { text: "Discard", style: "destructive", onPress: () => reset() },
+                ]
+              );
+            }}
+          />
         )}
       </Card>
       </View>
@@ -1710,14 +1759,29 @@ export default function RecordsScreen({
       )}
 
       {kind === "classes" && visibleRows.length === 0 && (
-        <Label>
-          {search
-            ? "No classes match this search on the selected date."
-            : "No classes planned for this date."}
-        </Label>
+        <AsyncState
+          loading={!recordsLoaded}
+          error={error}
+          empty
+          onRetry={() => void refresh()}
+        >
+          <Label>
+            {search
+              ? "No classes match this search on the selected date."
+              : "No classes planned for this date."}
+          </Label>
+        </AsyncState>
       )}
       {kind !== "classes" && rows.length === 0 && (
-        <Label>{recordsLoaded ? `No ${title.toLowerCase()} records yet. Add the first one above.` : `Loading ${title.toLowerCase()}…`}</Label>
+        <AsyncState
+          loading={!recordsLoaded}
+          error={error}
+          empty
+          onRetry={() => void refresh()}
+          loadingLabel={`Loading ${title.toLowerCase()}…`}
+        >
+          <Label>{`No ${title.toLowerCase()} records yet. Add the first one above.`}</Label>
+        </AsyncState>
       )}
 
       {kind === "students" && (

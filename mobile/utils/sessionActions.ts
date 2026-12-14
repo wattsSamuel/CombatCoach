@@ -1,5 +1,9 @@
 import { Entry, Fields, list, remove, save, saveMany } from "../repositories/records";
-import { cancelBookingReminder, scheduleOneHourReminder } from "./bookingReminders";
+import {
+  cancelBookingReminder,
+  scheduleClassReminder,
+  scheduleOneHourReminder,
+} from "./bookingReminders";
 import { parsePaymentAmount } from "./currency";
 
 type Session = Pick<Entry, "id" | "fields">;
@@ -19,6 +23,31 @@ export async function cancelScheduleEntry(kind: "bookings" | "classes", entry: S
 
 export async function restoreScheduleEntry(kind: "bookings" | "classes", entry: Session) {
   const fields: Fields = { ...entry.fields, status: "Planned" };
+  delete fields.notificationId;
+  delete fields.classNotificationId;
+  if (kind === "bookings" && entry.fields.client && entry.fields.date && entry.fields.time) {
+    const notificationId = await scheduleOneHourReminder({
+      id: entry.id,
+      client: entry.fields.client,
+      date: entry.fields.date,
+      time: entry.fields.time,
+    });
+    if (notificationId) fields.notificationId = notificationId;
+  } else if (
+    kind === "classes" &&
+    entry.fields.classReminderEnabled === "true" &&
+    entry.fields.date &&
+    (entry.fields.startTime || entry.fields.time)
+  ) {
+    const notificationId = await scheduleClassReminder({
+      id: entry.id,
+      name: entry.fields.name || "Class",
+      date: entry.fields.date,
+      time: (entry.fields.startTime || entry.fields.time) as string,
+      minutesBefore: Number(entry.fields.classReminderMinutes || "60"),
+    });
+    if (notificationId) fields.classNotificationId = notificationId;
+  }
   await save(kind, fields, entry.id);
   return { ...entry, fields };
 }
@@ -92,6 +121,21 @@ export async function undoPtCompletion(entry: Session) {
 export async function undoClassCompletion(entry: Session) {
   const fields: Fields = { ...entry.fields };
   delete fields.status;
+  delete fields.classNotificationId;
+  if (
+    fields.classReminderEnabled === "true" &&
+    fields.date &&
+    (fields.startTime || fields.time)
+  ) {
+    const notificationId = await scheduleClassReminder({
+      id: entry.id,
+      name: fields.name || "Class",
+      date: fields.date,
+      time: (fields.startTime || fields.time) as string,
+      minutesBefore: Number(fields.classReminderMinutes || "60"),
+    });
+    if (notificationId) fields.classNotificationId = notificationId;
+  }
   await remove("history", `class-${entry.id}`);
   await save("classes", fields, entry.id);
 }
