@@ -144,11 +144,36 @@ it('summarises all historic package payments on a student profile', async () => 
           },
         },
       ]}
+      bookings={[
+        {
+          id: 'paid-session',
+          createdAt: '',
+          fields: {
+            clientId: 'student-1',
+            date: '2025-04-01',
+            rate: '30',
+            paymentStatus: 'Paid',
+          },
+        },
+        {
+          id: 'unpaid-session',
+          createdAt: '',
+          fields: {
+            client: 'Alex',
+            date: '2025-04-02',
+            rate: '30',
+            paymentStatus: 'Unpaid',
+          },
+        },
+      ]}
     />
   );
 
   expect(screen.getByText('£120.00')).toBeTruthy();
   expect(screen.getByText('6 sessions across 2 package purchases')).toBeTruthy();
+  expect(screen.getByText('£30.00')).toBeTruthy();
+  expect(screen.getByText('1 paid session')).toBeTruthy();
+  expect(screen.getByText('£30.00 outstanding across 1')).toBeTruthy();
   expect(screen.getByText('Unpaid')).toBeTruthy();
-  expect(screen.getByText('2025-03-01')).toBeTruthy();
+  expect(screen.getByText('2025-04-01')).toBeTruthy();
 });
