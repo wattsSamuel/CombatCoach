@@ -9,7 +9,12 @@
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "environment": "preview"
+    },
+    "ipa": {
+      "extends": "production",
+      "environment": "preview"
     },
     "production": {
       "autoIncrement": true
