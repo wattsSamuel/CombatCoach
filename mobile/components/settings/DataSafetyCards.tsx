@@ -22,11 +22,15 @@ export default function DataSafetyCards({
   onBackedUp,
   onMessage,
   onWiped,
+  prepareForWipe,
+  finishWipe,
 }: {
   lastBackupAt?: string;
   onBackedUp: (iso: string) => void;
   onMessage: (message: string) => void;
   onWiped: () => void;
+  prepareForWipe?: () => Promise<void>;
+  finishWipe?: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [errorCount, setErrorCount] = useState(0);
@@ -122,21 +126,26 @@ export default function DataSafetyCards({
 
   const wipe = () =>
     run(async () => {
-      await Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
-      await clearAllData();
-      await deleteAutoBackups().catch(() => undefined);
-      await deleteAllAttachments().catch(() => undefined);
-      setPendingBackup(undefined);
-      setBackupPreview(undefined);
-      setErrorCount(0);
-      onWiped();
-      onMessage("All data was deleted from this device.");
+      await prepareForWipe?.();
+      try {
+        await Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+        await clearAllData();
+        await deleteAutoBackups().catch(() => undefined);
+        await deleteAllAttachments().catch(() => undefined);
+        setPendingBackup(undefined);
+        setBackupPreview(undefined);
+        setErrorCount(0);
+        onWiped();
+        onMessage("All data was deleted from this device.");
+      } finally {
+        await finishWipe?.();
+      }
     });
 
   const confirmWipe = () =>
     Alert.alert(
       "Delete all data?",
-      "This permanently removes every student, booking, class, drill, combo and automatic backup from this device. Share a backup first if you may need it.",
+      "This permanently removes every student, booking, class, drill, combo and automatic backup from this device. Unsynced changes will be lost. Cloud records are not deleted. Share a backup first if you may need it.",
       [
         { text: "Cancel", style: "cancel" },
         { text: "Delete everything", style: "destructive", onPress: () => void wipe() },
@@ -182,7 +191,7 @@ export default function DataSafetyCards({
 
       <Card>
         <Label>Privacy</Label>
-        <Label>Remove all data stored by this app from this device.</Label>
+        <Label>Remove this device&apos;s data and disconnect sync. Cloud records are not deleted.</Label>
         <Button title="Delete all data" secondary disabled={busy} onPress={confirmWipe} />
       </Card>
 

@@ -5,6 +5,7 @@
   "dependencies": {
     "@expo/ui": "~58.1.0",
     "@expo/vector-icons": "^15.0.2",
+    "@supabase/supabase-js": "^2.120.0",
     "expo": "~58.1.1",
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
@@ -33,17 +34,23 @@
     "expo-system-ui": "~58.0.7",
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",
+    "fast-text-encoding": "^1.0.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
+    "react-native-nitro-modules": "^0.37.2",
+    "react-native-quick-base64": "^3.0.3",
+    "react-native-quick-crypto": "^1.1.11",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
+    "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
@@ -71,13 +78,15 @@
     "test:roster": "tsc utils/roster.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/roster.test.cjs",
     "test:lock": "tsc utils/appLock.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/appLock.test.cjs",
     "test:attachments": "tsc utils/attachments.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig && node tests/attachments.test.cjs",
+    "test:cloud-sync": "tsc utils/cloudSync.ts utils/cloudSyncEngine.ts --outDir .test-build --module commonjs --target es2020 --ignoreConfig --skipLibCheck && node tests/cloudSync.test.cjs && node tests/cloudSyncSql.test.cjs",
     "test:components": "jest",
-    "test": "npm run test:timer && npm run test:bookings && npm run test:backup && npm run test:dates && npm run test:coaching && npm run test:combo-generator && npm run test:payment-messaging && npm run test:roster && npm run test:lock && npm run test:attachments && npm run test:components"
+    "test": "npm run test:timer && npm run test:bookings && npm run test:backup && npm run test:dates && npm run test:coaching && npm run test:combo-generator && npm run test:payment-messaging && npm run test:roster && npm run test:lock && npm run test:attachments && npm run test:cloud-sync && npm run test:components"
   },
   "jest": {
     "preset": "jest-expo",
     "testMatch": [
-      "<rootDir>/tests/components/**/*.test.tsx"
+      "<rootDir>/tests/components/**/*.test.tsx",
+      "<rootDir>/tests/components/**/*.test.cjs"
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",

@@ -93,6 +93,22 @@ async function initializeDatabase() {
   await db.execAsync(`
     CREATE INDEX IF NOT EXISTS idx_coach_records_kind_created
       ON coach_records(kind, createdAt DESC);
+    CREATE TABLE IF NOT EXISTS cloud_sync_owner (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+      owner_id TEXT NOT NULL,
+      project_url TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS cloud_sync_baselines (
+      collection TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      document TEXT,
+      PRIMARY KEY (collection, record_id)
+    );
+    CREATE TABLE IF NOT EXISTS cloud_sync_reminders (
+      record_id TEXT PRIMARY KEY NOT NULL,
+      old_notification_id TEXT
+    );
   `);
   return db;
 }

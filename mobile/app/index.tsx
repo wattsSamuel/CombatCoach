@@ -10,7 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Entry, Fields, completeClass, list, remove, save } from "../repositories/records";
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
@@ -26,6 +26,7 @@ import { hapticSelection, hapticSuccess } from "../utils/haptics";
 import { EarningsReport } from "../components/records/EarningsReport";
 import { dismissDashboardSetupGuide } from "../utils/onboarding";
 import { getRecordsRevision } from "../utils/recordRevision";
+import { useCloudSync } from "../contexts/cloudSyncState";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -441,6 +442,9 @@ export default function HomeScreen() {
   const [studentFilter, setStudentFilter] = useState("all");
   const [dashboardPreferencesLoaded, setDashboardPreferencesLoaded] = useState(false);
   const loadedRevision = useRef<number | undefined>(undefined);
+  const cloud = useCloudSync();
+  const cloudRevision = useRef(cloud?.revision ?? 0);
+  const currentCloudRevision = cloud?.revision;
   const now = new Date(currentTime);
   const today = toDateKey(currentTime);
 
@@ -539,6 +543,16 @@ export default function HomeScreen() {
         }),
     ]);
   }, [dashboardPreferencesLoaded]);
+
+  useEffect(() => {
+    if (currentCloudRevision === undefined || currentCloudRevision === cloudRevision.current) return;
+    cloudRevision.current = currentCloudRevision;
+    let active = true;
+    void load(() => active).then(() => {
+      if (active) loadedRevision.current = getRecordsRevision();
+    });
+    return () => { active = false; };
+  }, [currentCloudRevision, load]);
 
   useFocusEffect(
     useCallback(() => {

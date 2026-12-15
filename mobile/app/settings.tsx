@@ -1,10 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useFocusEffect } from "expo-router";
 
 import { Button, Card, Field, FormSection, Label, Page, Title } from "../components/CoachUI";
 import DataSafetyCards from "../components/settings/DataSafetyCards";
+import CloudSyncCard from "../components/settings/CloudSyncCard";
 import TimerSoundSettings from "../components/settings/TimerSoundSettings";
 import { ClockTimePicker, DurationPicker, OptionPicker } from "../components/TimePickers";
 import { ThemePreference, useAppTheme } from "../contexts/ThemeContext";
@@ -13,6 +14,7 @@ import { phases } from "../utils/timer";
 import { syncDailySummaries } from "../utils/dailySummary";
 import { readTimerSoundSettings } from "../utils/timerSounds";
 import { useTimer } from "../contexts/TimerContext";
+import { useCloudSync } from "../contexts/cloudSyncState";
 
 export default function Settings() {
   const [values, setValues] = useState<Fields>({
@@ -27,6 +29,8 @@ export default function Settings() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [themeBusy, setThemeBusy] = useState(false);
+  const cloud = useCloudSync();
+  const syncRevision = useRef(cloud?.revision ?? 0);
   const { setSound, setSoundSettings, setVibrate } = useTimer();
   const {
     colors,
@@ -59,6 +63,18 @@ export default function Settings() {
       };
     }, [])
   );
+
+  useEffect(() => {
+    if (!cloud || cloud.revision === syncRevision.current) return;
+    syncRevision.current = cloud.revision;
+    void list("settings").then(rows => {
+      const current = rows.find(row => row.id === "timer-defaults") ?? rows[0];
+      setValues({
+        rounds: "5", work: "180", rest: "60", sound: "on", vibration: "on", currency: "GBP",
+        ...current?.fields,
+      });
+    }).catch(cause => setMessage(String(cause)));
+  }, [cloud, cloud?.revision]);
 
   const set = (key: string, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
@@ -265,6 +281,8 @@ export default function Settings() {
         </FormSection>
       </Card>
 
+      <CloudSyncCard />
+
       <DataSafetyCards
         lastBackupAt={values.lastBackupAt}
         onBackedUp={(iso) => set("lastBackupAt", iso)}
@@ -272,6 +290,8 @@ export default function Settings() {
         onWiped={() => {
           setValues({ rounds: "5", work: "180", rest: "60", sound: "on", vibration: "on" });
         }}
+        prepareForWipe={cloud?.prepareForWipe}
+        finishWipe={cloud?.finishWipe}
       />
 
       {message !== "" && (

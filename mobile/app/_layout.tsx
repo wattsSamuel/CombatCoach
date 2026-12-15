@@ -13,6 +13,7 @@ import { TimerProvider, useTimer } from "../contexts/TimerContext";
 import { FeedbackProvider } from "../contexts/FeedbackContext";
 import WelcomeTutorial from "../components/WelcomeTutorial";
 import { notificationRoute } from "../utils/navigation";
+import { CloudSyncProvider } from "../contexts/CloudSyncContext";
 
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
@@ -189,6 +190,7 @@ function RootStack() {
       <Stack.Screen name="journal" options={{title:"Training Journal"}} />
       <Stack.Screen name="history" options={{title:"Session History"}} />
       <Stack.Screen name="settings" options={{title:"Settings"}} />
+      <Stack.Screen name="auth/callback" options={{headerShown:false}} />
       <Stack.Screen name="training" options={{title:"Training"}} />
       <Stack.Screen name="drills" options={{title:"Drill Library"}} />
       <Stack.Screen name="padwork" options={{title:"Pad Work"}} />
@@ -229,7 +231,9 @@ export default function RootLayout() {
         <FeedbackProvider>
           <TimerProvider>
             <AppLockGate>
-              <RootStack />
+              <CloudSyncProvider>
+                <RootStack />
+              </CloudSyncProvider>
             </AppLockGate>
           </TimerProvider>
         </FeedbackProvider>

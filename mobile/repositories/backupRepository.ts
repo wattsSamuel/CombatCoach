@@ -12,6 +12,9 @@ export async function clearAllData() {
     await db.runAsync('DELETE FROM sessions');
     await db.runAsync('DELETE FROM combo_builder_drafts');
     await db.runAsync('DELETE FROM custom_techniques');
+    await db.runAsync('DELETE FROM cloud_sync_reminders');
+    await db.runAsync('DELETE FROM cloud_sync_baselines');
+    await db.runAsync('DELETE FROM cloud_sync_owner');
   });
   markRecordsChanged();
 }

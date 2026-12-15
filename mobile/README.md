@@ -52,6 +52,28 @@ Drafts save automatically on the device and are restored when the builder is reo
 
 PT booking rates and payment statuses are included in the earnings report. Older bookings may be missing their rates; add them from the student's PT booking history or the PT booking editor. Sessions without a valid rate appear in the breakdown but are excluded from monetary totals.
 
+## Cloud sync
+
+Cloud sync is optional and available in rebuilt Android and iOS apps. In Settings, request an email sign-in link on the device, open the link on that same device, then choose **Connect this device**. Use the same email account on each device. Your local records are linked to that account; sign back in to the same account after signing out.
+
+Coaching records, combinations, custom techniques and the combo builder draft sync through Supabase. Photos and videos remain on their original device. Device preferences, app lock, reminders, diagnostics and the active timer are device-specific. Booking and class reminders are recreated on each device.
+
+The app remains usable offline. Sync runs on Home when the app is active and periodically while it remains there; it waits while the round timer is running. You can also use **Sync now** in Settings. Sync briefly blocks interaction while applying changes. Errors and conflicting offline edits are shown in Settings; choose which version to keep for each conflict.
+
+Deleting an individual record syncs that deletion to your other devices. **Delete all data** in Settings disconnects and clears this device only; it does not delete cloud records. Unsynced changes on the device are lost. Sync is not a replacement for keeping separate backups. To switch to a different cloud account, back up any data you need and delete this device's data first. Cloud records are not end-to-end encrypted and are accessible to the project operator.
+
+### Supabase setup
+
+An administrator must complete these steps before connecting real data:
+
+1. In the Supabase SQL editor, run [the cloud sync schema](../backend/cloud-sync.sql) once on the intended project. It enables row-level security and restricts each account to its own records.
+2. In **Authentication → URL Configuration**, add `com.srlwatts.mobile://auth/callback` to the redirect URLs. Keep the email magic-link template enabled.
+3. Configure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using [the example](./.env.example). These values are public app configuration; never put the secret/service-role key in the app. For EAS builds, configure the same variables in the build environment; the ignored `.env.local` file is not sent by default.
+4. Configure custom SMTP before production. Supabase's default email service is restricted to project team addresses and is rate-limited; see [Supabase SMTP documentation](https://supabase.com/docs/guides/auth/auth-smtp).
+5. Rebuild the app for Android or iOS. The new native cryptography module and link scheme require a development or production build; Expo Go is not supported.
+
+Before using client information, test sign-in, offline edits, conflict resolution, deletion and reinstall on two devices using synthetic records. Use a second account to verify isolation. The schema and app have local automated tests, but live project and native-device verification must be completed for each deployment.
+
 ## Round timer
 
 Three quick-start presets provide one-tap access to common timers: **3 × 3**, **5 × 3** and **10 × 2**. Custom rounds, work and rest durations can still be configured, saved, renamed and selected as presets.

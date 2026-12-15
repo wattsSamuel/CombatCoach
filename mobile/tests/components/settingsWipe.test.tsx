@@ -35,6 +35,8 @@ jest.mock('../../utils/errorLog', () => ({
 jest.mock('../../utils/exportBackup', () => ({ shareBackup: jest.fn() }));
 
 describe('Delete all data', () => {
+  beforeEach(() => jest.clearAllMocks());
+
   it('asks for confirmation and then wipes data, reminders and backups', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     const onWiped = jest.fn();
@@ -51,5 +53,21 @@ describe('Delete all data', () => {
     expect(mockCancel).toHaveBeenCalled();
     expect(mockDeleteBackups).toHaveBeenCalled();
     expect(mockDeleteMedia).toHaveBeenCalled();
+  });
+
+  it('pauses syncing before wiping and finishes the wipe afterwards', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const prepare = jest.fn().mockResolvedValue(undefined);
+    const finish = jest.fn().mockResolvedValue(undefined);
+    await render(
+      <DataSafetyCards onBackedUp={jest.fn()} onMessage={jest.fn()} onWiped={jest.fn()}
+        prepareForWipe={prepare} finishWipe={finish} />
+    );
+    await fireEvent.press(screen.getByText('Delete all data'));
+    await (alert.mock.calls[0][2] ?? []).find(button => button.text === 'Delete everything')?.onPress?.();
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(mockClear.mock.invocationCallOrder[0]);
+    expect(mockClear.mock.invocationCallOrder[0]).toBeLessThan(finish.mock.invocationCallOrder[0]);
+    alert.mockRestore();
   });
 });

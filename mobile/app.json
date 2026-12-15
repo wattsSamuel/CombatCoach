@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/images/combat-coach-logo-new.jpeg",
-    "scheme": "mobile",
+    "scheme": ["mobile", "com.srlwatts.mobile"],
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.srlwatts.mobile",
@@ -76,7 +76,8 @@
           "cameraPermission": "Take photos and videos to attach to student records.",
           "microphonePermission": "Record sound with videos attached to student records."
         }
-      ]
+      ],
+      "react-native-quick-crypto"
     ],
     "experiments": {
       "typedRoutes": true,
