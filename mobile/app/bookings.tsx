@@ -43,6 +43,7 @@ import {
   ReusableTemplate,
   saveTemplate,
 } from '../repositories/templateRepository';
+import { getCombos } from '../repositories/comboRepository';
 
 function startsWithinOneHour(booking: { date: string; time: string }) {
   const startsAt = startTimestamp(booking.date, booking.time);
@@ -108,6 +109,10 @@ export default function Bookings() {
   const [bookingTemplates, setBookingTemplates] = useState<ReusableTemplate[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState('');
   const [clientColourFilter, setClientColourFilter] = useState('all');
+  const [planLibrary, setPlanLibrary] = useState<
+    { value: string; label: string; line: string }[]
+  >([]);
+  const [planLibraryError, setPlanLibraryError] = useState('');
   const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const formOffset = useRef(0);
   const hasUnsavedChanges =
@@ -169,6 +174,30 @@ export default function Bookings() {
     } catch (e) {
       setError(String(e));
     }
+    try {
+      const [savedDrills, savedCombos] = await Promise.all([
+        list('drills'),
+        getCombos(),
+      ]);
+      setPlanLibrary([
+        ...savedDrills.flatMap(drill => drill.fields.name
+          ? [{
+              value: `drill:${drill.id}`,
+              label: `Drill: ${drill.fields.name}`,
+              line: `${drill.fields.name}${drill.fields.duration ? ` (${drill.fields.duration} min)` : ''}`,
+            }]
+          : []),
+        ...savedCombos.map(combo => ({
+          value: `combo:${combo.id}`,
+          label: `Combo: ${combo.name}`,
+          line: `${combo.name}: ${combo.techniques.join(' - ')}`,
+        })),
+      ]);
+      setPlanLibraryError('');
+    } catch (cause) {
+      setPlanLibrary([]);
+      setPlanLibraryError(String(cause));
+    }
   }, []);
 
   useFocusEffect(useCallback(() => {
@@ -205,7 +234,7 @@ export default function Bookings() {
   }, {}), [classes]);
   const bookingColorsPerDay = useMemo(() => {
     const result: Record<string, string[]> = {};
-    bookings.forEach(booking => {
+    bookings.filter(booking => booking.fields.status !== 'Cancelled').forEach(booking => {
       const date = booking.fields.date;
       if (!date) return;
       const student = students.find(row =>
@@ -213,7 +242,7 @@ export default function Bookings() {
         row.fields.name?.trim().toLowerCase() === booking.fields.client?.trim().toLowerCase()
       );
       const color = booking.fields.calendarColor || student?.fields.calendarColor || '#3B82F6';
-      result[date] = [...new Set([...(result[date] ?? []), color])];
+      result[date] = [...(result[date] ?? []), color];
     });
     return result;
   }, [bookings, students]);
@@ -473,6 +502,10 @@ export default function Bookings() {
         time,
         duration: String(duration),
         notes: fields.notes?.trim() ?? '',
+        sessionGoal: fields.sessionGoal?.trim() ?? '',
+        warmup: fields.warmup?.trim() ?? '',
+        drills: fields.drills?.trim() ?? '',
+        sparring: fields.sparring?.trim() ?? '',
         ...(fields.rate?.trim() ? { rate: fields.rate.trim() } : {}),
         ...(fields.paymentStatus ? { paymentStatus: fields.paymentStatus } : {}),
         ...(fields.paymentSource ? { paymentSource: fields.paymentSource } : {}),
@@ -788,6 +821,15 @@ export default function Bookings() {
     setRepeatWeekly(false);
     setStatusMessage('Booking copied. Choose a date and time, then save it.');
     requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
+  };
+
+  const addToPtPlan = (value: string) => {
+    const item = planLibrary.find(entry => entry.value === value);
+    if (!item) return;
+    setFields(current => ({
+      ...current,
+      drills: `${current.drills ? `${current.drills}\n` : ''}- ${value.startsWith('combo:') ? 'Combo: ' : ''}${item.line}`,
+    }));
   };
 
   const openedBookingId = useRef('');
@@ -1474,6 +1516,49 @@ export default function Bookings() {
           value={fields.duration ?? ''}
           onChange={value => setFields(current => ({ ...current, duration: value }))}
         />
+        </FormSection>
+        <FormSection title="PT session plan" collapsedSummary="Warm-up, drills & cool-down" defaultOpen={false}>
+          <Field
+            label="Session goal"
+            multiline
+            value={fields.sessionGoal ?? ''}
+            onChange={sessionGoal => setFields(current => ({ ...current, sessionGoal }))}
+          />
+          <Field
+            label="Warm-up"
+            multiline
+            value={fields.warmup ?? ''}
+            onChange={warmup => setFields(current => ({ ...current, warmup }))}
+          />
+          <Field
+            label="Drills and combinations"
+            multiline
+            value={fields.drills ?? ''}
+            onChange={drills => setFields(current => ({ ...current, drills }))}
+          />
+          <OptionPicker
+            label="Add a saved drill or combination"
+            title="Add to PT session plan"
+            placeholder={planLibrary.length > 0 ? 'Choose from your library' : 'No saved drills or combos yet'}
+            value=""
+            options={planLibrary.map(({ value, label }) => ({
+              label,
+              value,
+              ...(value.startsWith('combo:') ? { badge: 'COMBO' } : {}),
+            }))}
+            onChange={addToPtPlan}
+          />
+          {planLibraryError !== '' && (
+            <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
+              Drill library could not load: {planLibraryError}
+            </Text>
+          )}
+          <Field
+            label="Conditioning, sparring and cool-down"
+            multiline
+            value={fields.sparring ?? ''}
+            onChange={sparring => setFields(current => ({ ...current, sparring }))}
+          />
         </FormSection>
         <FormSection key={`booking-advanced-${editing ?? 'new'}`} title="Payment, notes & repeat" collapsedSummary="Optional" defaultOpen={advancedOpen}>
             <Field

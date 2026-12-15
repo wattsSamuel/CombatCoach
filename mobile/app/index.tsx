@@ -22,6 +22,7 @@ import { useAppTheme } from "../contexts/ThemeContext";
 import { Palette } from "../constants/colours";
 import { primaryTools, secondaryTools } from "../constants/tools";
 import ToolGrid from "../components/ToolGrid";
+import { OptionPicker } from "../components/TimePickers";
 import { hapticSelection, hapticSuccess } from "../utils/haptics";
 import { EarningsReport } from "../components/records/EarningsReport";
 import { dismissDashboardSetupGuide } from "../utils/onboarding";
@@ -1130,34 +1131,20 @@ export default function HomeScreen() {
             ))}
           </View>
           {students.length > 0 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.studentFilters}>
-              {[{ id: "all", fields: { name: "All students" } }, ...students].map(student => (
-                <TouchableOpacity
-                  key={student.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: studentFilter === student.id }}
-                  onPress={() => changeStudentFilter(student.id)}
-                  style={[
-                    styles.filterChip,
-                    {
-                      backgroundColor: studentFilter === student.id
-                        ? colors.primary
-                        : colors.secondaryButton,
-                    },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      color: studentFilter === student.id ? "#FFFFFF" : colors.text,
-                      fontWeight: "800",
-                    }}
-                  >
-                    {student.fields.name || "Unnamed student"}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+            <OptionPicker
+              label="Student filter"
+              title="Filter by student"
+              placeholder="All students"
+              value={studentFilter}
+              options={[
+                { label: "All students", value: "all" },
+                ...students.map(student => ({
+                  label: student.fields.name || "Unnamed student",
+                  value: student.id,
+                })),
+              ]}
+              onChange={changeStudentFilter}
+            />
           )}
         </View>
 
@@ -1561,7 +1548,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  studentFilters: { gap: 8, paddingVertical: 2 },
   nextSession: {
     flexDirection: "row",
     alignItems: "center",

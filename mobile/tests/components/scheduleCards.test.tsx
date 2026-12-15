@@ -28,6 +28,27 @@ const handlers = () => ({
 });
 
 describe('PtSessionCard', () => {
+  it('shows a saved PT session plan on the booking card', async () => {
+    await render(
+      <PtSessionCard
+        booking={booking({
+          sessionGoal: 'Improve defence',
+          warmup: 'Mobility',
+          drills: 'Slip and counter',
+          sparring: 'Three light rounds',
+        })}
+        today="2025-01-10"
+        busy={false}
+        {...handlers()}
+      />
+    );
+
+    expect(screen.getByText('Focus: Improve defence')).toBeTruthy();
+    expect(screen.getByText('Warm-up: Mobility')).toBeTruthy();
+    expect(screen.getByText('Drills: Slip and counter')).toBeTruthy();
+    expect(screen.getByText('Finish: Three light rounds')).toBeTruthy();
+  });
+
   it('records attendance for a session that has already happened', async () => {
     const props = handlers();
     await render(<PtSessionCard booking={booking({})} today="2025-01-10" busy={false} {...props} />);
@@ -178,6 +199,21 @@ describe('MonthCalendar', () => {
     await fireEvent.press(screen.getByLabelText('2025-01-10, 2 PT sessions'));
     expect(calendar.onChooseDate).toHaveBeenCalledWith(new Date(2025, 0, 10));
     expect(screen.getByLabelText('2025-01-11, 1 class')).toBeTruthy();
+  });
+
+  it('shows one PT colour dot for every booking on the day', async () => {
+    const calendar = props();
+    await render(
+      <MonthCalendar
+        {...calendar}
+        bookingColorsPerDay={{
+          '2025-01-10': ['#3B82F6', '#3B82F6', '#22C55E', '#EAB308'],
+        }}
+        bookingsPerDay={{ '2025-01-10': 4 }}
+      />
+    );
+
+    expect(screen.getAllByTestId(/^pt-booking-dot-2025-01-10-/)).toHaveLength(4);
   });
 
   it('moves between months', async () => {

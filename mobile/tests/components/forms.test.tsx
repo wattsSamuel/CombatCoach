@@ -14,6 +14,7 @@ import { list, save, saveMany } from '../../repositories/records';
 import { getCombos } from '../../repositories/comboRepository';
 import { toDateKey } from '../../utils/dates';
 import { scheduleOneHourReminder } from '../../utils/bookingReminders';
+import CalendarColorPicker from '../../components/CalendarColorPicker';
 
 const mockNavigate = jest.fn();
 
@@ -77,6 +78,23 @@ describe('date and time pickers', () => {
 
     expect(screen.getByLabelText(/^Date: .*2025/)).toBeTruthy();
     expect(screen.getByLabelText('Start time: 09:30')).toBeTruthy();
+  });
+});
+
+describe('CalendarColorPicker', () => {
+  it('offers a visual colour wheel and shade choices', async () => {
+    const onChange = jest.fn();
+    await render(
+      <CalendarColorPicker label="Calendar colour" value="#3B82F6" onChange={onChange} />
+    );
+
+    await fireEvent.press(screen.getByLabelText('More calendar colours: #3B82F6'));
+    await fireEvent.press(screen.getByLabelText('Choose pink'));
+    await fireEvent.press(screen.getAllByLabelText('Lighter shade')[0]);
+    await fireEvent.press(screen.getByText('Use this colour'));
+
+    expect(onChange).toHaveBeenCalledWith(expect.stringMatching(/^#[0-9A-F]{6}$/));
+    expect(screen.queryByLabelText('Custom calendar colour hex code')).toBeNull();
   });
 });
 
@@ -528,6 +546,35 @@ describe('Training journal form', () => {
       await fireEvent.press(screen.getByText('Book session'));
       await waitFor(() => expect(saveMany).toHaveBeenCalledWith(
         'bookings', [expect.objectContaining({ fields: expect.objectContaining({ client: 'Alex', coach: 'Taylor', rate: '35.50', paymentStatus: 'Paid' }) })]
+      ));
+    });
+
+    it('saves a structured PT session plan with the booking', async () => {
+      await render(<BookingsScreen />);
+      await waitFor(() => expect(list).toHaveBeenCalledWith('settings'));
+
+      await fireEvent.changeText(screen.getByLabelText('Client name (or enter a new client)'), 'Alex');
+      await fireEvent.press(screen.getByLabelText('Expand PT session plan'));
+      await fireEvent.changeText(screen.getByLabelText('Session goal'), 'Improve jab accuracy');
+      await fireEvent.changeText(screen.getByLabelText('Warm-up'), 'Jump rope and mobility');
+      await fireEvent.changeText(screen.getByLabelText('Drills and combinations'), 'Jab-cross ladder');
+      await fireEvent.changeText(
+        screen.getByLabelText('Conditioning, sparring and cool-down'),
+        'Three light rounds, then stretch'
+      );
+      await fireEvent.press(screen.getByText('Book session'));
+
+      await waitFor(() => expect(saveMany).toHaveBeenCalledWith(
+        'bookings',
+        [expect.objectContaining({
+          fields: expect.objectContaining({
+            client: 'Alex',
+            sessionGoal: 'Improve jab accuracy',
+            warmup: 'Jump rope and mobility',
+            drills: 'Jab-cross ladder',
+            sparring: 'Three light rounds, then stretch',
+          }),
+        })]
       ));
     });
 

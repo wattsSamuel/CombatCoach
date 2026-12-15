@@ -91,7 +91,11 @@ export default function MonthCalendar({
             const isSelected = key === selectedDate;
             const count = bookingsPerDay[key] ?? 0;
             const classCount = classesPerDay[key] ?? 0;
-            const bookingColors = bookingColorsPerDay[key] ?? (count ? [colors.primary] : []);
+            const configuredBookingColors = bookingColorsPerDay[key] ?? [];
+            const bookingColors = Array.from(
+              { length: count },
+              (_, index) => configuredBookingColors[index] ?? colors.primary
+            );
             return (
               <TouchableOpacity
                 key={key}
@@ -119,9 +123,10 @@ export default function MonthCalendar({
                 </Text>
                 {(count > 0 || classCount > 0) && (
                   <View style={styles.bookingMarkers}>
-                    {bookingColors.slice(0, 3).map((color, index) => (
+                    {bookingColors.map((color, index) => (
                       <View
                         key={`${color}-${index}`}
+                        testID={`pt-booking-dot-${key}-${index}`}
                         style={[
                           styles.bookingDot,
                           {
@@ -185,7 +190,14 @@ const styles = StyleSheet.create({
   dayButton: { borderRadius: 8 },
   dayText: { fontSize: 15 },
   selectedDayText: { fontWeight: 'bold' },
-  bookingMarkers: { flexDirection: 'row', gap: 3, marginTop: 2 },
+  bookingMarkers: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 2,
+    maxWidth: 36,
+    marginTop: 2,
+  },
   calendarLegend: {
     flexDirection: 'row',
     justifyContent: 'center',
