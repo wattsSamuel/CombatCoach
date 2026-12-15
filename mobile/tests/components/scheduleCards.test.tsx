@@ -28,6 +28,27 @@ const handlers = () => ({
 });
 
 describe('PtSessionCard', () => {
+  it('shows a saved PT session plan on the booking card', async () => {
+    await render(
+      <PtSessionCard
+        booking={booking({
+          sessionGoal: 'Improve defence',
+          warmup: 'Mobility',
+          drills: 'Slip and counter',
+          sparring: 'Three light rounds',
+        })}
+        today="2025-01-10"
+        busy={false}
+        {...handlers()}
+      />
+    );
+
+    expect(screen.getByText('Focus: Improve defence')).toBeTruthy();
+    expect(screen.getByText('Warm-up: Mobility')).toBeTruthy();
+    expect(screen.getByText('Drills: Slip and counter')).toBeTruthy();
+    expect(screen.getByText('Finish: Three light rounds')).toBeTruthy();
+  });
+
   it('records attendance for a session that has already happened', async () => {
     const props = handlers();
     await render(<PtSessionCard booking={booking({})} today="2025-01-10" busy={false} {...props} />);

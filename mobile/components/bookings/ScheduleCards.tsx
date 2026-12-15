@@ -149,6 +149,10 @@ export function PtSessionCard({
       {fields.seriesId && (
         <Label>Weekly session {fields.seriesIndex} of {fields.seriesCount}</Label>
       )}
+      {fields.sessionGoal ? <Label>Focus: {fields.sessionGoal}</Label> : null}
+      {fields.warmup ? <Label>Warm-up: {fields.warmup}</Label> : null}
+      {fields.drills ? <Label>Drills: {fields.drills}</Label> : null}
+      {fields.sparring ? <Label>Finish: {fields.sparring}</Label> : null}
       {fields.notes ? <Label>{fields.notes}</Label> : null}
       {canMark && (
         <View style={s.row}>

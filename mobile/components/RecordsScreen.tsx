@@ -63,17 +63,8 @@ import {
   weeklyDates,
 } from "../utils/bookingSchedule";
 import AsyncState from "./AsyncState";
-
-const calendarColors = [
-  "#3B82F6",
-  "#22C55E",
-  "#EAB308",
-  "#F97316",
-  "#EF4444",
-  "#A855F7",
-  "#EC4899",
-  "#14B8A6",
-];
+import CalendarColorPicker from "./CalendarColorPicker";
+import { calendarColors } from "../constants/calendarColors";
 
 function monthStart(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
@@ -1284,30 +1275,8 @@ export default function RecordsScreen({
     const onChange = (nextValue: string) => setField(field.key, nextValue);
 
     if (field.type === "color") {
-      const choices = ["#3B82F6", "#22C55E", "#EAB308", "#F97316", "#EF4444", "#A855F7", "#EC4899", "#14B8A6"];
       return (
-        <View>
-          <Label>{label}</Label>
-          <View style={s.row}>
-            {choices.map(color => (
-              <TouchableOpacity
-                key={color}
-                accessibilityRole="button"
-                accessibilityLabel={`Set calendar colour ${color}`}
-                accessibilityState={{ selected: value === color }}
-                onPress={() => onChange(color)}
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
-                  backgroundColor: color,
-                  borderWidth: value === color ? 4 : 2,
-                  borderColor: value === color ? colors.text : colors.border,
-                }}
-              />
-            ))}
-          </View>
-        </View>
+        <CalendarColorPicker label={label} value={value} onChange={onChange} />
       );
     }
     if (field.type === "media") {
