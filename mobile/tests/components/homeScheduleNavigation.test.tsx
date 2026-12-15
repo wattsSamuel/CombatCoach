@@ -202,6 +202,28 @@ it('remembers dashboard filters and restores them on launch', async () => {
   );
 });
 
+it('uses a compact student selector instead of a long row of filter buttons', async () => {
+  jest.mocked(list).mockImplementation(async (kind) => {
+    if (kind === 'students') return [
+      { id: 'student-1', createdAt: '', fields: { name: 'Alex' } },
+      { id: 'student-2', createdAt: '', fields: { name: 'Blair' } },
+      { id: 'student-3', createdAt: '', fields: { name: 'Casey' } },
+    ];
+    return [];
+  });
+
+  await render(<HomeScreen />);
+
+  const selector = await screen.findByLabelText('Student filter: All students');
+  expect(selector).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Alex' })).toBeNull();
+
+  await fireEvent.press(selector);
+  expect(await screen.findByRole('button', { name: 'Alex' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Blair' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Casey' })).toBeTruthy();
+});
+
 it('shows the next session with package context and actionable follow-ups', async () => {
   const tomorrow = addDays(mockToday, 1);
   jest.mocked(list).mockImplementation(async (kind) => {

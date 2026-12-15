@@ -180,6 +180,21 @@ describe('MonthCalendar', () => {
     expect(screen.getByLabelText('2025-01-11, 1 class')).toBeTruthy();
   });
 
+  it('shows one PT colour dot for every booking on the day', async () => {
+    const calendar = props();
+    await render(
+      <MonthCalendar
+        {...calendar}
+        bookingColorsPerDay={{
+          '2025-01-10': ['#3B82F6', '#3B82F6', '#22C55E', '#EAB308'],
+        }}
+        bookingsPerDay={{ '2025-01-10': 4 }}
+      />
+    );
+
+    expect(screen.getAllByTestId(/^pt-booking-dot-2025-01-10-/)).toHaveLength(4);
+  });
+
   it('moves between months', async () => {
     const calendar = props();
     await render(<MonthCalendar {...calendar} />);

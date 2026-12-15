@@ -205,7 +205,7 @@ export default function Bookings() {
   }, {}), [classes]);
   const bookingColorsPerDay = useMemo(() => {
     const result: Record<string, string[]> = {};
-    bookings.forEach(booking => {
+    bookings.filter(booking => booking.fields.status !== 'Cancelled').forEach(booking => {
       const date = booking.fields.date;
       if (!date) return;
       const student = students.find(row =>
@@ -213,7 +213,7 @@ export default function Bookings() {
         row.fields.name?.trim().toLowerCase() === booking.fields.client?.trim().toLowerCase()
       );
       const color = booking.fields.calendarColor || student?.fields.calendarColor || '#3B82F6';
-      result[date] = [...new Set([...(result[date] ?? []), color])];
+      result[date] = [...(result[date] ?? []), color];
     });
     return result;
   }, [bookings, students]);
