@@ -1,5 +1,18 @@
 # Welcome to your Expo app 👋
 
+## iOS TestFlight pull request builds
+
+Pull requests from this repository run `.github/workflows/ios-ipa.yml`, create an App Store production `.ipa`, and submit the latest build to TestFlight. The IPA is also uploaded as a GitHub Actions artifact for reference.
+
+The workflow requires:
+
+- An Expo access token stored as the `EXPO_TOKEN` GitHub Actions repository secret.
+- Apple App Store distribution and submission credentials configured in EAS for `com.srlwatts.mobile`.
+- The Combat Coach app record created in App Store Connect.
+- Testers added to an internal or external TestFlight group.
+
+Production TestFlight builds auto-increment their build number. TestFlight installation does not require an ad-hoc device provisioning profile.
+
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
 ## Get started

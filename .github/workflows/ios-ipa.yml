@@ -1,0 +1,95 @@
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ios-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Verify EAS token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN is required. Add an Expo access token as a GitHub Actions repository secret."
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Build iOS IPA with EAS
+        working-directory: mobile
+        run: |
+          npx eas-cli@latest build \
+            --platform ios \
+            --profile production \
+            --non-interactive \
+            --wait \
+            --json > ../eas-ios-build.json
+
+      - name: Submit latest build to TestFlight
+        working-directory: mobile
+        if: env.EXPO_TOKEN != ''
+        run: |
+          build_id="$(
+            node -e '
+              const fs = require("fs");
+              const value = JSON.parse(fs.readFileSync("../eas-ios-build.json", "utf8"));
+              const build = Array.isArray(value) ? value[0] : value;
+              if (!build?.id) process.exit(1);
+              process.stdout.write(build.id);
+            '
+          )"
+          npx eas-cli@latest submit \
+            --platform ios \
+            --profile production \
+            --id "$build_id" \
+            --non-interactive
+
+      - name: Download IPA
+        shell: bash
+        run: |
+          artifact_url="$(
+            node -e '
+              const fs = require("fs");
+              const value = JSON.parse(fs.readFileSync("../eas-ios-build.json", "utf8"));
+              const build = Array.isArray(value) ? value[0] : value;
+              const url = build?.artifacts?.buildUrl || build?.artifacts?.applicationArchiveUrl;
+              if (!url) {
+                console.error("EAS did not return an IPA artifact URL.");
+                process.exit(1);
+              }
+              process.stdout.write(url);
+            '
+          )"
+          curl --fail --location --retry 3 "$artifact_url" --output coach-tracker.ipa
+          test -s coach-tracker.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coach-tracker-ios-testflight-${{ github.event.pull_request.number || github.run_number }}
+          path: mobile/coach-tracker.ipa
+          if-no-files-found: error
+          retention-days: 14
