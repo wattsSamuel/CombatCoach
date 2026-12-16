@@ -403,6 +403,33 @@ describe('Training journal form', () => {
 
     afterEach(() => jest.mocked(list).mockResolvedValue([]));
 
+    it('keeps student creation collapsed and provides a searchable student picker', async () => {
+      jest.mocked(list).mockImplementation(async (kind) =>
+        kind === 'students'
+          ? [
+              student,
+              { id: 's2', createdAt: '', fields: { name: 'Bo' } },
+            ]
+          : []
+      );
+
+      await render(<StudentsScreen />);
+
+      const studentPicker = await screen.findByLabelText('View a student: All students');
+      expect(screen.queryByLabelText('Name *')).toBeNull();
+      await fireEvent.press(studentPicker);
+      await fireEvent.changeText(screen.getByLabelText('Search students'), 'Bo');
+      await fireEvent.press(screen.getByRole('button', { name: 'Bo' }));
+
+      expect(screen.getByLabelText('View a student: Bo')).toBeTruthy();
+      expect(screen.queryByText('Alex')).toBeNull();
+      expect(screen.getByLabelText('Hide details for Bo')).toBeTruthy();
+
+      await fireEvent.press(screen.getByText('Add a student'));
+      expect(screen.getByLabelText('Name *')).toBeTruthy();
+      expect(screen.getByText('Save')).toBeTruthy();
+    });
+
     it('loads and saves a selected student in a PT package', async () => {
       await render(<PackagesScreen />);
       await waitFor(() => expect(list).toHaveBeenCalledWith('students'));

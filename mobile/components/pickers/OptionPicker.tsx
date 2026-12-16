@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { Button, Label } from '../CoachUI';
 import { useAppTheme } from '../../contexts/ThemeContext';
@@ -13,6 +13,8 @@ export function OptionPicker({
   value,
   options,
   onChange,
+  searchable = false,
+  searchLabel = 'Search options',
 }: {
   label: string;
   title: string;
@@ -20,10 +22,18 @@ export function OptionPicker({
   value: string;
   options: { label: string; value: string; badge?: string }[];
   onChange: (value: string) => void;
+  searchable?: boolean;
+  searchLabel?: string;
 }) {
   const [visible, setVisible] = useState(false);
+  const [query, setQuery] = useState('');
   const { colors } = useAppTheme();
   const selectedLabel = options.find(option => option.value === value)?.label ?? placeholder;
+  const visibleOptions = searchable
+    ? options.filter(option =>
+        option.label.toLowerCase().includes(query.trim().toLowerCase())
+      )
+    : options;
 
   return (
     <View>
@@ -34,7 +44,10 @@ export function OptionPicker({
         accessibilityLabel={`${label}: ${selectedLabel}`}
         accessibilityHint="Opens the available options."
         accessibilityState={{ expanded: visible }}
-        onPress={() => setVisible(true)}
+        onPress={() => {
+          setQuery('');
+          setVisible(true);
+        }}
       />
       <Modal
         visible={visible}
@@ -43,8 +56,29 @@ export function OptionPicker({
         onRequestClose={() => setVisible(false)}
       >
         <View style={styles.backdrop}>
-          <View style={[styles.modal, { backgroundColor: colors.card }]}>
+          <View accessibilityViewIsModal style={[styles.modal, { backgroundColor: colors.card }]}>
             <Text style={[styles.modalTitle, { color: colors.text }]}>{title}</Text>
+            {searchable && (
+              <TextInput
+                accessibilityLabel={searchLabel}
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={query}
+                onChangeText={setQuery}
+                placeholder={searchLabel}
+                placeholderTextColor={colors.secondaryText}
+                clearButtonMode="while-editing"
+                style={{
+                  minHeight: 44,
+                  paddingHorizontal: 12,
+                  borderWidth: 1,
+                  borderRadius: 8,
+                  color: colors.text,
+                  backgroundColor: colors.input,
+                  borderColor: colors.border,
+                }}
+              />
+            )}
             <ScrollView
               style={[
                 styles.studentOptionList,
@@ -53,7 +87,7 @@ export function OptionPicker({
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator
             >
-              {options.map(option => {
+              {visibleOptions.map(option => {
                 const selected = option.value === value;
                 return (
                   <TouchableOpacity
@@ -91,6 +125,11 @@ export function OptionPicker({
                   </TouchableOpacity>
                 );
               })}
+              {visibleOptions.length === 0 && (
+                <Text style={{ padding: 16, color: colors.secondaryText, textAlign: 'center' }}>
+                  No matching options.
+                </Text>
+              )}
             </ScrollView>
             <Button title="Cancel" secondary onPress={() => setVisible(false)} />
           </View>
