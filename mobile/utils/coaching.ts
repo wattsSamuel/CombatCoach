@@ -94,6 +94,27 @@ export function ptAttendanceCounts(bookings: Row[]) {
   };
 }
 
+export function attendanceTotals(
+  bookings: Row[],
+  classes: Row[],
+  start: string,
+  end: string
+) {
+  const inRange = (row: Row) => {
+    const date = row.fields.date ?? "";
+    return date >= start && date <= end;
+  };
+  const pt = ptAttendanceCounts(bookings.filter(inRange));
+  const classTotals = classAttendanceTotals(classes.filter(inRange));
+  const attended = pt.attended + classTotals.attended;
+  const completed = pt.attended + pt.noShow + classTotals.rostered;
+  return {
+    attended,
+    completed,
+    rate: completed ? Math.round((attended / completed) * 100) : undefined,
+  };
+}
+
 export type StudentRef = { id: string; name?: string };
 
 function bookingsFor(bookings: Row[], student: StudentRef) {
