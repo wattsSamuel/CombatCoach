@@ -258,6 +258,7 @@ export default function RecordsScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [studentView, setStudentView] = useState<"students" | "earnings">("students");
   const [selectedStudentId, setSelectedStudentId] = useState("all");
   const [studentFormOpen, setStudentFormOpen] = useState(openCreateForm);
   const [expandedStudentId, setExpandedStudentId] = useState("");
@@ -1126,7 +1127,10 @@ export default function RecordsScreen({
     setFields(editFields);
     setBaselineFields(editFields);
     setEditing(row.id);
-    if (kind === "students") setStudentFormOpen(true);
+    if (kind === "students") {
+      setStudentView("students");
+      setStudentFormOpen(true);
+    }
     setError("");
     setStatusMessage("");
     setRepeatWeekly(false);
@@ -1377,12 +1381,46 @@ export default function RecordsScreen({
       refreshing={refreshing}
       onRefresh={pullToRefresh}
       footer={
-        kind === "students" && !studentFormOpen
+        kind === "students" && (studentView === "earnings" || !studentFormOpen)
           ? undefined
           : <Button title={busy ? "Saving on this device…" : editing ? "Update" : "Save"} onPress={submit} disabled={busy} accessibilityState={{ busy }} />
       }
     >
       {kind === "students" && (
+        <View accessibilityRole="tablist" style={styles.studentTabs}>
+          {([
+            { value: "students", label: "Students" },
+            { value: "earnings", label: "Earnings" },
+          ] as const).map(tab => {
+            const selected = studentView === tab.value;
+            return (
+              <TouchableOpacity
+                key={tab.value}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                onPress={() => setStudentView(tab.value)}
+                style={[
+                  styles.studentTab,
+                  {
+                    backgroundColor: selected ? colors.primary : colors.secondaryButton,
+                    borderColor: selected ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: selected ? "#FFFFFF" : colors.text,
+                    fontWeight: "800",
+                  }}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+      {kind === "students" && studentView === "students" && (
         <Card>
           <View style={styles.studentBrowserHeading}>
             <View style={{ flex: 1 }}>
@@ -1492,7 +1530,7 @@ export default function RecordsScreen({
         </Card>
       )}
 
-      {(kind !== "students" || studentFormOpen) && (
+      {(kind !== "students" || (studentView === "students" && studentFormOpen)) && (
       <View onLayout={(event) => { formOffset.current = event.nativeEvent.layout.y; }}>
       <Card flat>
         {kind === "classes" && (
@@ -1810,7 +1848,7 @@ export default function RecordsScreen({
           onChange={setSearch}
         />
       )}
-      {kind === "students" && search.trim() !== "" && (
+      {kind === "students" && studentView === "students" && search.trim() !== "" && (
         <Label>
           {visibleRows.length} matching student{visibleRows.length === 1 ? "" : "s"}
         </Label>
@@ -1836,7 +1874,7 @@ export default function RecordsScreen({
           </Label>
         </AsyncState>
       )}
-      {kind !== "classes" && rows.length === 0 && (
+      {kind !== "classes" && rows.length === 0 && (kind !== "students" || studentView === "students") && (
         <AsyncState
           loading={!recordsLoaded}
           error={error}
@@ -1852,7 +1890,7 @@ export default function RecordsScreen({
         </AsyncState>
       )}
 
-      {kind === "students" && (
+      {kind === "students" && studentView === "earnings" && (
         <Card>
           <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>EARNINGS</Text>
           {bookingError !== "" && <Label>Could not load PT earnings data: {bookingError}</Label>}
@@ -1893,7 +1931,7 @@ export default function RecordsScreen({
         </Card>
       )}
 
-      {visibleRows.map((row) => {
+      {(kind !== "students" || studentView === "students") && visibleRows.map((row) => {
         const autoExpandStudents = kind === "students" && visibleRows.length <= 2;
         const studentExpanded =
           kind !== "students" ||
@@ -2178,6 +2216,19 @@ const styles = StyleSheet.create({
     marginTop: 3,
     fontSize: 13,
     fontWeight: "700",
+  },
+  studentTabs: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  studentTab: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
   },
   studentToggle: {
     minHeight: 44,
