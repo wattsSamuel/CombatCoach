@@ -351,6 +351,21 @@ export function EarningsReport({
             <Text style={[styles.breakdownTitle, { color: colors.text }]}>Payment Breakdown</Text>
             <Text style={{ color: colors.secondaryText }}>{visibleBreakdown.length} shown</Text>
           </View>
+          <Text
+            accessibilityRole="button"
+            accessibilityHint="Exports the currently filtered payment breakdown."
+            onPress={() => void exportCsv()}
+            style={[
+              styles.exportButton,
+              {
+                color: colors.text,
+                backgroundColor: colors.secondaryButton,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            Export CSV
+          </Text>
           <View style={styles.filterRow}>
             {(["all", "outstanding", "month"] as const).map(value => (
               <Text
@@ -388,13 +403,6 @@ export function EarningsReport({
                 {value === "all" ? "All time" : `Last ${value} days`}
               </Text>
             ))}
-            <Text
-              accessibilityRole="button"
-              onPress={() => void exportCsv()}
-              style={[styles.filter, { color: colors.text, backgroundColor: colors.secondaryButton }]}
-            >
-              Export CSV
-            </Text>
           </View>
           <ScrollView
             accessibilityLabel="Payment breakdown"
@@ -519,7 +527,24 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   breakdownHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  filterRow: { flexDirection: "row", gap: 6, marginBottom: 10 },
+  filterRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginBottom: 10,
+  },
+  exportButton: {
+    alignSelf: "flex-start",
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 10,
+    overflow: "hidden",
+    fontSize: 12,
+    fontWeight: "800",
+  },
   filter: {
     minHeight: 40,
     borderRadius: 20,
