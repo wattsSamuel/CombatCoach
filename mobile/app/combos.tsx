@@ -1546,9 +1546,10 @@ const styles = StyleSheet.create({
     savedSequence: { borderRadius: 10, padding: 12 },
     savedSequenceText: { fontSize: 15, lineHeight: 22, fontWeight: '700' },
     savedNotes: { fontSize: 14, lineHeight: 20, fontStyle: 'italic' },
-    savedActions: { flexDirection: 'row', gap: 8 },
+    savedActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     savedPrimaryAction: {
-        flex: 1,
+        flexGrow: 1,
+        flexBasis: 112,
         minHeight: 48,
         borderRadius: 10,
         flexDirection: 'row',
@@ -1557,6 +1558,8 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     savedSecondaryAction: {
+        flexGrow: 1,
+        flexBasis: 112,
         minHeight: 48,
         borderRadius: 10,
         paddingHorizontal: 12,
