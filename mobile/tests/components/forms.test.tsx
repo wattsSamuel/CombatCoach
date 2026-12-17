@@ -301,7 +301,7 @@ describe('Training journal form', () => {
       await render(<StudentsScreen />);
       const markPaid = await screen.findByRole('button', { name: 'Mark PT session paid: Alex, 2025-01-15 09:00' });
       expect(screen.getByText(/2025-01-10 · 10:00 · 60 min · Past · Payment: Paid/)).toBeTruthy();
-      expect(screen.getAllByText('£35.00').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText('£35.00').length).toBeGreaterThanOrEqual(1);
       await fireEvent.press(markPaid);
       expect(await screen.findByText(/Could not update payment:.*database unavailable/)).toBeTruthy();
       expect(screen.getByText(/2025-01-15 · 09:00 · 60 min · Past · Payment: Unpaid/)).toBeTruthy();
@@ -309,6 +309,7 @@ describe('Training journal form', () => {
       await fireEvent.press(markPaid);
       expect(await screen.findByText(/2025-01-15 · 09:00 · 60 min · Past · Payment: Paid/)).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Mark PT session paid: Alex, 2025-01-15 09:00' })).toBeNull();
+      await fireEvent.press(screen.getByRole('tab', { name: 'Earnings' }));
       expect(screen.getAllByText('£50.00').length).toBeGreaterThan(0);
       expect(screen.getAllByText('£0.00').length).toBeGreaterThan(0);
       expect(save).toHaveBeenLastCalledWith('bookings', { ...booking.fields, paymentStatus: 'Paid' }, 'past-pt');
@@ -415,6 +416,9 @@ describe('Training journal form', () => {
 
       await render(<StudentsScreen />);
 
+      expect(screen.getByRole('tab', { name: 'Students' })).toBeSelected();
+      expect(screen.getByRole('tab', { name: 'Earnings' })).not.toBeSelected();
+      expect(screen.queryByText('EARNINGS')).toBeNull();
       const studentPicker = await screen.findByLabelText('View a student: All students');
       expect(screen.queryByLabelText('Name *')).toBeNull();
       await fireEvent.press(studentPicker);
@@ -428,6 +432,12 @@ describe('Training journal form', () => {
       await fireEvent.press(screen.getByText('Add a student'));
       expect(screen.getByLabelText('Name *')).toBeTruthy();
       expect(screen.getByText('Save')).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole('tab', { name: 'Earnings' }));
+      expect(screen.getByRole('tab', { name: 'Earnings' })).toBeSelected();
+      expect(screen.getByText('EARNINGS')).toBeTruthy();
+      expect(screen.queryByLabelText('Name *')).toBeNull();
+      expect(screen.queryByText('Save')).toBeNull();
     });
 
     it('loads and saves a selected student in a PT package', async () => {
