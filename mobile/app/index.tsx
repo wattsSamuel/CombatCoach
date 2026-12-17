@@ -15,7 +15,7 @@ import { Entry, Fields, completeClass, list, remove, save } from "../repositorie
 import { cancelBookingReminder } from "../utils/bookingReminders";
 import { markPtAttendance, PtAttendance, undoClassCompletion, undoPtCompletion } from "../utils/sessionActions";
 import { refreshDailySummaries, syncDailySummaries } from "../utils/dailySummary";
-import { addDays, coachAttention, packageStudent, ptPackageStatus, toDateKey } from "../utils/coaching";
+import { addDays, attendanceTotals, coachAttention, packageStudent, ptPackageStatus, toDateKey } from "../utils/coaching";
 import { backupIsDue } from "../utils/dates";
 import { shareBackup } from "../utils/exportBackup";
 import { useAppTheme } from "../contexts/ThemeContext";
@@ -762,17 +762,10 @@ export default function HomeScreen() {
   );
   const pendingPayments = unpaidBookings.length + unpaidClasses.length + unpaidPurchases.length;
   const last30Days = toDateKey(currentTime - 30 * 24 * 60 * 60 * 1000);
-  const attendanceSessions = [
-    ...(bookings ?? []).filter(booking => booking.fields.status === "Completed" && booking.fields.date >= last30Days),
-    ...(classes ?? []).filter(classEntry => classEntry.fields.status === "Completed" && classEntry.fields.date >= last30Days),
-  ];
-  const attendedSessions = attendanceSessions.filter(item =>
-    item.fields.attendance === "Attended" ||
-    readIds(item.fields.attendedStudentIds).length > 0
-  ).length;
-  const attendanceRate = attendanceSessions.length === 0
+  const recentAttendance = attendanceTotals(bookings ?? [], classes ?? [], last30Days, today);
+  const attendanceRate = recentAttendance.rate === undefined
     ? "—"
-    : `${Math.round(attendedSessions / attendanceSessions.length * 100)}%`;
+    : `${recentAttendance.rate}%`;
   const scheduleLoading =
     (bookings === undefined && !bookingError) ||
     (classes === undefined && !classError);
@@ -854,6 +847,9 @@ export default function HomeScreen() {
           status: "Completed",
           classReminderEnabled: "false",
         };
+        if (entry.fields.attendedStudentIds === undefined) {
+          completedFields.attendedStudentIds = entry.fields.rosterStudentIds ?? "[]";
+        }
         delete completedFields.classNotificationId;
         await completeClass(entry.id, completedFields, `class-${entry.id}`, historyFields);
         await cancelBookingReminder(entry.fields.classNotificationId).catch(() => undefined);
