@@ -5,6 +5,8 @@ import {
   scheduleOneHourReminder,
 } from "./bookingReminders";
 import { parsePaymentAmount } from "./currency";
+import { removeScheduleCalendarEvent, syncScheduleCalendarEvent } from "./calendarIntegration";
+import { applyCancellationPolicy, loadCoachSettings } from "./schedulingPolicies";
 
 type Session = Pick<Entry, "id" | "fields">;
 export type PtAttendance = "Attended" | "No-show";
@@ -12,11 +14,17 @@ export type ScheduleStatus = "Planned" | "Completed" | "Cancelled";
 
 export async function cancelScheduleEntry(kind: "bookings" | "classes", entry: Session) {
   // Cancellation retains financial and attendance data so the record remains visible for reporting.
-  const fields: Fields = { ...entry.fields, status: "Cancelled" };
+  const policy = kind === "bookings"
+    ? applyCancellationPolicy(entry, await loadCoachSettings())
+    : {};
+  const fields: Fields = { ...entry.fields, ...policy, status: "Cancelled" };
   if (kind === "bookings") await cancelBookingReminder(entry.fields.notificationId).catch(() => undefined);
   else await cancelBookingReminder(entry.fields.classNotificationId).catch(() => undefined);
   delete fields.notificationId;
   delete fields.classNotificationId;
+  await removeScheduleCalendarEvent(entry);
+  delete fields.calendarEventId;
+  delete fields.calendarId;
   await save(kind, fields, entry.id);
   return { ...entry, fields };
 }
@@ -49,6 +57,13 @@ export async function restoreScheduleEntry(kind: "bookings" | "classes", entry: 
     if (notificationId) fields.classNotificationId = notificationId;
   }
   await save(kind, fields, entry.id);
+  if (fields.calendarEventId) {
+    const eventId = await syncScheduleCalendarEvent(
+      { id: entry.id, fields },
+      kind === "bookings" ? "PT" : "Class"
+    );
+    if (eventId) fields.calendarEventId = eventId;
+  }
   return { ...entry, fields };
 }
 
@@ -101,6 +116,7 @@ export async function markPtAttendance(entry: Session, attendance: PtAttendance)
   await cancelBookingReminder(entry.fields.notificationId).catch(() => undefined);
   delete fields.notificationId;
   await save("bookings", fields, entry.id);
+  await syncScheduleCalendarEvent({ id: entry.id, fields }, "PT");
   if (attendance === "Attended") {
     await save(
       "history",
@@ -129,6 +145,7 @@ export async function undoPtCompletion(entry: Session) {
     if (id) fields.notificationId = id;
   }
   await save("bookings", fields, entry.id);
+  await syncScheduleCalendarEvent({ id: entry.id, fields }, "PT");
   await remove("history", `pt-${entry.id}`);
 }
 
@@ -152,4 +169,5 @@ export async function undoClassCompletion(entry: Session) {
   }
   await remove("history", `class-${entry.id}`);
   await save("classes", fields, entry.id);
+  await syncScheduleCalendarEvent({ id: entry.id, fields }, "Class");
 }

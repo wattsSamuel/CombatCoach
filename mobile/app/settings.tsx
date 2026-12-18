@@ -15,6 +15,7 @@ import { syncDailySummaries } from "../utils/dailySummary";
 import { readTimerSoundSettings } from "../utils/timerSounds";
 import { useTimer } from "../contexts/TimerContext";
 import { useCloudSync } from "../contexts/cloudSyncState";
+import { weekDays } from "../utils/schedulingPolicies";
 
 export default function Settings() {
   const [values, setValues] = useState<Fields>({
@@ -195,6 +196,80 @@ export default function Settings() {
             onChange={(value) => set("dailyReminderTime", value)}
           />
         )}
+        </FormSection>
+      </Card>
+
+      <Card flat>
+        <FormSection
+          title="Booking policies"
+          description="Apply cancellation and notice rules to PT bookings and self-booking requests."
+          collapsedSummary={`Cancel: ${values.cancellationNoticeHours || "24"}h · Notice: ${values.minimumBookingNoticeHours || "0"}h`}
+          defaultOpen={false}
+        >
+          <Field
+            label="Minimum booking notice (hours)"
+            numeric
+            value={values.minimumBookingNoticeHours ?? "0"}
+            onChange={value => set("minimumBookingNoticeHours", value)}
+          />
+          <Field
+            label="Cancellation notice (hours)"
+            numeric
+            value={values.cancellationNoticeHours ?? "24"}
+            onChange={value => set("cancellationNoticeHours", value)}
+          />
+          <Field
+            label="Late cancellation fee"
+            decimal
+            value={values.lateCancellationFee ?? "0"}
+            onChange={value => set("lateCancellationFee", value)}
+          />
+          <Button
+            title={`Restore package credit after on-time cancellation: ${values.restoreCreditOnTimeCancellation === "true" ? "On" : "Off"}`}
+            secondary={values.restoreCreditOnTimeCancellation !== "true"}
+            onPress={() => set("restoreCreditOnTimeCancellation", values.restoreCreditOnTimeCancellation === "true" ? "false" : "true")}
+          />
+        </FormSection>
+      </Card>
+
+      <Card flat>
+        <FormSection
+          title="Coach availability"
+          description="Enforce working hours for staff-created and self-booked sessions."
+          collapsedSummary={values.coachAvailabilityEnabled === "true" ? "Enabled" : "Off"}
+          defaultOpen={values.coachAvailabilityEnabled === "true"}
+        >
+          <Button
+            title={`Enforce availability: ${values.coachAvailabilityEnabled === "true" ? "On" : "Off"}`}
+            secondary={values.coachAvailabilityEnabled !== "true"}
+            onPress={() => set("coachAvailabilityEnabled", values.coachAvailabilityEnabled === "true" ? "false" : "true")}
+          />
+          {weekDays.map((day, index) => {
+            const enabled = values[`availability${index}Enabled`] !== "false";
+            return (
+              <Card key={day} flat>
+                <Button
+                  title={`${day}: ${enabled ? "Available" : "Unavailable"}`}
+                  secondary={!enabled}
+                  onPress={() => set(`availability${index}Enabled`, enabled ? "false" : "true")}
+                />
+                {enabled && (
+                  <>
+                    <ClockTimePicker
+                      label={`${day} start`}
+                      value={values[`availability${index}Start`] ?? "09:00"}
+                      onChange={value => set(`availability${index}Start`, value)}
+                    />
+                    <ClockTimePicker
+                      label={`${day} end`}
+                      value={values[`availability${index}End`] ?? "17:00"}
+                      onChange={value => set(`availability${index}End`, value)}
+                    />
+                  </>
+                )}
+              </Card>
+            );
+          })}
         </FormSection>
       </Card>
 

@@ -64,8 +64,8 @@
       [
         "expo-calendar",
         {
-          "writeOnlyAccess": true,
-          "writeOnlyCalendarPermission": "Allow Combat Coach to add your coaching sessions to your calendar."
+          "calendarPermission": "Allow Combat Coach to keep your coaching sessions in sync with your device calendar.",
+          "writeOnlyAccess": false
         }
       ],
       "expo-asset",

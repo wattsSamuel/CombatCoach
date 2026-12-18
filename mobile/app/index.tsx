@@ -28,7 +28,7 @@ import { EarningsReport } from "../components/records/EarningsReport";
 import { dismissDashboardSetupGuide } from "../utils/onboarding";
 import { getRecordsRevision } from "../utils/recordRevision";
 import { useCloudSync } from "../contexts/cloudSyncState";
-import { addScheduleEntryToCalendar } from "../utils/calendarIntegration";
+import { addScheduleEntryToCalendar, removeScheduleCalendarEvent } from "../utils/calendarIntegration";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -921,6 +921,7 @@ export default function HomeScreen() {
                 text: "Delete",
                 style: "destructive",
                 onPress: () => void runAction(item.id, async () => {
+                  await removeScheduleCalendarEvent(item.entry);
                   await remove("classes", item.entry.id);
                   await cancelBookingReminder(item.entry.fields.classNotificationId);
                 }),
@@ -930,7 +931,12 @@ export default function HomeScreen() {
         }}
         onAddToCalendar={() => void runAction(item.id, async () => {
           const result = await addScheduleEntryToCalendar(item.entry, item.type, coachName);
-          if (result.action !== "canceled") hapticSuccess();
+          await save(item.type === "PT" ? "bookings" : "classes", {
+            ...item.entry.fields,
+            calendarEventId: result.id,
+            calendarId: result.calendarId,
+          }, item.entry.id);
+          hapticSuccess();
         })}
       />
     ));

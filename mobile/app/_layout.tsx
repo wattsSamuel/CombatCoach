@@ -173,6 +173,7 @@ function RootStack() {
           title: "Training Schedule",
         }}
       />
+      <Stack.Screen name="booking-request" options={{ title: "Request a Session" }} />
 
       <Stack.Screen
         name="students"

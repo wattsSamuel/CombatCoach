@@ -377,6 +377,7 @@ export function ptPackageStatus(bookings: Row[], student: PackageStudent) {
   const used = bookingsFor(bookings, student).filter(
     (row) =>
       (row.fields.paymentSource === "package" || ptOutcome(row) !== undefined) &&
+        row.fields.packageCreditRestored !== "true" &&
       (!student.packageStart || (row.fields.date ?? "") >= student.packageStart)
   ).length;
   return { credits: student.credits, used, remaining: student.credits - used };

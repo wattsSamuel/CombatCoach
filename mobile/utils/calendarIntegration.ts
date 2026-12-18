@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import * as Calendar from "expo-calendar";
 
 import { Entry } from "../repositories/records";
-import { parseDateKey, isValidTime } from "./dates";
+import { parseDateKey, isValidTime, toDateKey } from "./dates";
 
 export type ScheduleEntryType = "PT" | "Class";
 type ScheduleCalendarEntry = Pick<Entry, "id" | "fields">;
@@ -65,7 +65,7 @@ export async function addScheduleEntryToCalendar(
     throw new Error("Device calendar integration is not available on this platform.");
   }
 
-  const permission = await Calendar.requestCalendarPermissions(true);
+  const permission = await Calendar.requestCalendarPermissions();
   if (permission.status !== "granted") {
     throw new Error("Calendar permission is required. Allow calendar access in your device settings and try again.");
   }
@@ -80,5 +80,72 @@ export async function addScheduleEntryToCalendar(
     throw new Error("No writable device calendar was found.");
   }
 
-  return target.addEventWithForm(calendarEventForEntry(entry, type, coachName));
+  const event = await target.createEvent({
+    ...calendarEventForEntry(entry, type, coachName),
+  });
+  return { id: event.id, calendarId: target.id };
+}
+
+export async function syncScheduleCalendarEvent(
+  entry: ScheduleCalendarEntry,
+  type: ScheduleEntryType,
+  coachName?: string
+) {
+  if (!entry.fields.calendarEventId) return undefined;
+  const permission = await Calendar.getCalendarPermissions();
+  if (permission.status !== "granted") {
+    throw new Error("The linked calendar event could not be updated because calendar access is no longer allowed.");
+  }
+  const event = await Calendar.ExpoCalendarEvent.get(entry.fields.calendarEventId);
+  await event.update(calendarEventForEntry(entry, type, coachName));
+  return entry.fields.calendarEventId;
+}
+
+export async function removeScheduleCalendarEvent(entry: ScheduleCalendarEntry) {
+  if (!entry.fields.calendarEventId) return;
+  const permission = await Calendar.getCalendarPermissions();
+  if (permission.status !== "granted") {
+    throw new Error("The linked calendar event could not be removed because calendar access is no longer allowed.");
+  }
+  try {
+    const event = await Calendar.ExpoCalendarEvent.get(entry.fields.calendarEventId);
+    await event.delete();
+  } catch (cause) {
+    if (!String(cause).includes("not found")) throw cause;
+  }
+}
+
+export async function readScheduleCalendarEvent(entry: ScheduleCalendarEntry) {
+  if (!entry.fields.calendarEventId) return undefined;
+  const permission = await Calendar.getCalendarPermissions();
+  if (permission.status !== "granted") {
+    throw new Error("Calendar access is needed to refresh linked sessions.");
+  }
+  const event = await Calendar.ExpoCalendarEvent.get(entry.fields.calendarEventId);
+  const start = new Date(event.startDate);
+  const end = new Date(event.endDate);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    throw new Error("A linked calendar event has an invalid start or end time.");
+  }
+  return { start, end };
+}
+
+export async function pullScheduleCalendarChanges(
+  entry: ScheduleCalendarEntry,
+  type: ScheduleEntryType
+) {
+  const eventDates = await readScheduleCalendarEvent(entry);
+  if (!eventDates) return undefined;
+  const { start, end } = eventDates;
+  const fields = {
+    ...entry.fields,
+    date: toDateKey(start),
+    [type === "PT" ? "time" : "startTime"]: `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`,
+  };
+  if (type === "PT") {
+    fields.duration = String(Math.round((end.getTime() - start.getTime()) / 60_000));
+  } else {
+    fields.endTime = `${String(end.getHours()).padStart(2, "0")}:${String(end.getMinutes()).padStart(2, "0")}`;
+  }
+  return fields;
 }

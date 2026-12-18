@@ -3,7 +3,7 @@ import { Alert, ScrollView, Share, Text, TouchableOpacity, View } from 'react-na
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 
-import { Button, Card, FormSection, Field, Label, Page } from '../components/CoachUI';
+import { Button, Card, FormSection, Field, Label, Page, s } from '../components/CoachUI';
 import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar';
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, DatePicker, OptionPicker } from '../components/TimePickers';
@@ -24,6 +24,7 @@ import { cancelScheduleEntry, markPtAttendance, markPtPaid, restoreScheduleEntry
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from '../utils/currency';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import * as Linking from 'expo-linking';
 import { buildIcs, scheduleEvents } from '../utils/ics';
 import {
   findBookingClassConflict,
@@ -44,7 +45,8 @@ import {
   saveTemplate,
 } from '../repositories/templateRepository';
 import { getCombos } from '../repositories/comboRepository';
-import { addScheduleEntryToCalendar, ScheduleEntryType } from '../utils/calendarIntegration';
+import { addScheduleEntryToCalendar, ScheduleEntryType, syncScheduleCalendarEvent, removeScheduleCalendarEvent, pullScheduleCalendarChanges } from '../utils/calendarIntegration';
+import { validateAvailability } from '../utils/schedulingPolicies';
 
 function startsWithinOneHour(booking: { date: string; time: string }) {
   const startsAt = startTimestamp(booking.date, booking.time);
@@ -90,6 +92,8 @@ export default function Bookings() {
   const [coachProfileLoaded, setCoachProfileLoaded] = useState(false);
   const [coachProfileError, setCoachProfileError] = useState('');
   const [currency, setCurrency] = useState('GBP');
+  const [coachSettings, setCoachSettings] = useState<Fields>({});
+  const [bookingRequests, setBookingRequests] = useState<Entry[]>([]);
   const [classesLoaded, setClassesLoaded] = useState(false);
   const [selectedDate, setSelectedDate] = useState(today);
   const [month, setMonth] = useState(() => monthStart(new Date()));
@@ -134,16 +138,28 @@ export default function Bookings() {
   const refresh = useCallback(async () => {
     setBookingsLoaded(false);
     setClassesLoaded(false);
+    setError('');
     try {
       const [savedBookings, savedStudents, savedPackages] = await Promise.all([
         list('bookings'),
         list('students'),
         list('packages'),
       ]);
-      setBookings(savedBookings);
+      const calendarUpdatedBookings = await Promise.all(savedBookings.map(async booking => {
+        if (!booking.fields.calendarEventId || ['Completed', 'Cancelled'].includes(booking.fields.status ?? '')) return booking;
+        try {
+          const fields = await pullScheduleCalendarChanges(booking, 'PT');
+          if (!fields || JSON.stringify(fields) === JSON.stringify(booking.fields)) return booking;
+          await save('bookings', fields, booking.id);
+          return { ...booking, fields };
+        } catch (cause) {
+          setError(current => current || `Could not refresh a linked calendar event: ${String(cause)}`);
+          return booking;
+        }
+      }));
+      setBookings(calendarUpdatedBookings);
       setStudents(savedStudents);
       setPackages(savedPackages);
-      setError('');
       setBookingsLoaded(true);
     } catch (e) {
       setError(String(e));
@@ -155,6 +171,7 @@ export default function Bookings() {
       const profile = rows.find(row => row.id === 'timer-defaults') ?? rows[0];
       setCoachName(profile?.fields.coachName?.trim() ?? '');
       setCurrency(profile?.fields.currency ?? 'GBP');
+      setCoachSettings(profile?.fields ?? {});
       setCoachProfileError('');
       setCoachProfileLoaded(true);
     } catch (e) {
@@ -162,8 +179,20 @@ export default function Bookings() {
       setCoachProfileError(String(e));
     }
     try {
-      setClasses(await list('classes'));
       setClassError('');
+      const savedClasses = await list('classes');
+      setClasses(await Promise.all(savedClasses.map(async classEntry => {
+        if (!classEntry.fields.calendarEventId || ['Completed', 'Cancelled'].includes(classEntry.fields.status ?? '')) return classEntry;
+        try {
+          const fields = await pullScheduleCalendarChanges(classEntry, 'Class');
+          if (!fields || JSON.stringify(fields) === JSON.stringify(classEntry.fields)) return classEntry;
+          await save('classes', fields, classEntry.id);
+          return { ...classEntry, fields };
+        } catch (cause) {
+          setClassError(`Could not refresh a linked calendar event: ${String(cause)}`);
+          return classEntry;
+        }
+      })));
     } catch (e) {
       setClasses([]);
       setClassError(String(e));
@@ -198,6 +227,11 @@ export default function Bookings() {
     } catch (cause) {
       setPlanLibrary([]);
       setPlanLibraryError(String(cause));
+    }
+    try {
+      setBookingRequests(await list('booking-requests'));
+    } catch (cause) {
+      setError(String(cause));
     }
   }, []);
 
@@ -548,6 +582,19 @@ export default function Bookings() {
       );
       return;
     }
+    for (const occurrence of proposed) {
+      const availabilityError = validateAvailability(
+        occurrence.fields.date,
+        occurrence.fields.time,
+        new Date((startTimestamp(occurrence.fields.date, occurrence.fields.time) ?? 0) + duration * 60_000)
+          .toTimeString().slice(0, 5),
+        coachSettings
+      );
+      if (availabilityError) {
+        setError(availabilityError);
+        return;
+      }
+    }
 
     setBusy(true);
     void (async () => {
@@ -608,6 +655,9 @@ export default function Bookings() {
               }
         } else {
           await saveMany('bookings', proposed);
+        }
+        for (const entry of proposed) {
+          await syncScheduleCalendarEvent(entry, 'PT', coachName);
         }
         if (oldReminderId) {
           try {
@@ -700,11 +750,20 @@ export default function Bookings() {
         } : {}),
       },
     }));
+    entries.forEach(entry => {
+      delete entry.fields.calendarEventId;
+      delete entry.fields.calendarId;
+    });
     try {
       for (const entry of entries) {
         const classConflict = findClassConflict(classes, entry);
         if (classConflict) {
           setError(`This class overlaps ${classConflict.conflict.fields.name ?? 'another class'} on ${entry.fields.date}.`);
+          return;
+        }
+        const availabilityError = validateAvailability(date, startTime, endTime, coachSettings);
+        if (availabilityError) {
+          setError(availabilityError);
           return;
         }
         const bookingConflict = findClassBookingConflict(bookings, entry);
@@ -733,6 +792,7 @@ export default function Bookings() {
           }
         }
         await saveMany('classes', entries);
+        for (const entry of entries) await syncScheduleCalendarEvent(entry, 'Class', coachName);
         const nextFields = emptyClassFields(date);
         setFields(nextFields);
         setBaselineFields(nextFields);
@@ -793,9 +853,12 @@ export default function Bookings() {
             await Promise.all(series.map(entry =>
               cancelBookingReminder(entry.fields.notificationId).catch(() => undefined)
             ));
+            for (const entry of series) await removeScheduleCalendarEvent(entry);
             await saveMany('bookings', series.map(entry => {
               const next: Fields = { ...entry.fields, status: 'Cancelled' };
               delete next.notificationId;
+              delete next.calendarEventId;
+              delete next.calendarId;
               return { id: entry.id, fields: next };
             }));
             showFeedback({
@@ -818,7 +881,10 @@ export default function Bookings() {
   const duplicateBooking = (booking: Entry) => {
     setEditing(undefined);
     setAdvancedOpen(true);
-    setFields({ ...booking.fields, date: selectedDate });
+    const copied: Fields = { ...booking.fields, date: selectedDate };
+    delete copied.calendarEventId;
+    delete copied.calendarId;
+    setFields(copied);
     setRepeatWeekly(false);
     setStatusMessage('Booking copied. Choose a date and time, then save it.');
     requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
@@ -850,7 +916,8 @@ export default function Bookings() {
         style: 'destructive',
         onPress: () => {
           setBusy(true);
-          void remove('bookings', booking.id)
+          void removeScheduleCalendarEvent(booking)
+            .then(() => remove('bookings', booking.id))
             .then(async () => {
               let reminderError = '';
               try {
@@ -890,6 +957,8 @@ export default function Bookings() {
     setAdvancedOpen(true);
     const copied: Fields = { ...classEntry.fields, date: selectedDate, status: 'Planned' };
     delete copied.classNotificationId;
+    delete copied.calendarEventId;
+    delete copied.calendarId;
     setFields(copied);
     setStatusMessage('Class copied. Choose a date and time, then book it.');
     requestAnimationFrame(() => pageRef.current?.scrollTo({ y: formOffset.current, animated: true }));
@@ -902,6 +971,7 @@ export default function Bookings() {
         text: 'Delete',
         style: 'destructive',
         onPress: () => runSessionAction(async () => {
+          await removeScheduleCalendarEvent(classEntry);
           await remove('classes', classEntry.id);
           await cancelBookingReminder(classEntry.fields.classNotificationId);
           setRecentlyDeleted(classEntry);
@@ -942,6 +1012,8 @@ export default function Bookings() {
       const restored: Fields = { ...recentlyDeleted.fields };
       delete restored.notificationId;
       delete restored.classNotificationId;
+      delete restored.calendarEventId;
+      delete restored.calendarId;
       if (
         recentlyDeletedKind === 'bookings' &&
         restored.client &&
@@ -1026,6 +1098,7 @@ export default function Bookings() {
     delete nextFields.notificationId;
     if (notificationId) nextFields.notificationId = notificationId;
     await save('bookings', nextFields, booking.id);
+    await syncScheduleCalendarEvent({ id: booking.id, fields: nextFields }, 'PT', coachName);
   });
 
   const moveClassNextDay = (classEntry: Entry) => runSessionAction(async () => {
@@ -1057,6 +1130,7 @@ export default function Bookings() {
       if (notificationId) nextFields.classNotificationId = notificationId;
     }
     await save('classes', nextFields, classEntry.id);
+    await syncScheduleCalendarEvent({ id: classEntry.id, fields: nextFields }, 'Class', coachName);
   });
 
   const exportCalendar = async () => {
@@ -1086,15 +1160,26 @@ export default function Bookings() {
     setError('');
     try {
       const result = await addScheduleEntryToCalendar(entry, type, coachName);
-      if (result.action !== 'canceled') {
-        setStatusMessage('Session sent to your device calendar.');
-        hapticSuccess();
-      }
+      await save(type === 'PT' ? 'bookings' : 'classes', {
+        ...entry.fields,
+        calendarEventId: result.id,
+        calendarId: result.calendarId,
+      }, entry.id);
+      setStatusMessage('Session linked to your device calendar.');
+      hapticSuccess();
+      await refresh();
     } catch (cause) {
       setError(String(cause));
     } finally {
       setBusy(false);
     }
+  };
+
+  const shareSelfBookingLink = async () => {
+    await Share.share({
+      title: 'Request a coaching session',
+      message: `Choose a PT session time with your coach: ${Linking.createURL('/booking-request')}`,
+    });
   };
 
   return (
@@ -1244,6 +1329,37 @@ export default function Bookings() {
         </Card>
       )}
       <Button title="Export calendar (.ics)" secondary disabled={busy} onPress={() => void exportCalendar()} />
+      <Button title="Open self-booking form" secondary onPress={() => router.push('./booking-request')} />
+      <Button title="Share self-booking link" secondary onPress={() => void shareSelfBookingLink().catch(cause => setError(String(cause)))} />
+      {bookingRequests.filter(request => request.fields.status === 'Pending').map(request => (
+        <Card key={request.id}>
+          <Label>BOOKING REQUEST · {request.fields.client}</Label>
+          <Label>{request.fields.date} · {request.fields.time} · {request.fields.duration} minutes</Label>
+          {request.fields.notes ? <Label>{request.fields.notes}</Label> : null}
+          <View style={s.row}>
+            <Button title="Accept" disabled={busy} onPress={() => runSessionAction(async () => {
+              const end = new Date((startTimestamp(request.fields.date ?? '', request.fields.time ?? '') ?? 0) + Number(request.fields.duration || 60) * 60_000)
+                .toTimeString().slice(0, 5);
+              const availabilityError = validateAvailability(
+                request.fields.date ?? '',
+                request.fields.time ?? '',
+                end,
+                coachSettings
+              );
+              if (availabilityError) throw new Error(availabilityError);
+              const candidate = { id: `request-${request.id}`, fields: request.fields };
+              if (findBookingConflict(bookings, [candidate])) throw new Error('That request now conflicts with another PT session.');
+              if (findBookingClassConflict(classes, [candidate])) throw new Error('That request now conflicts with a class.');
+              const id = Crypto.randomUUID();
+              await save('bookings', { ...request.fields, status: 'Planned' }, id);
+              await save('booking-requests', { ...request.fields, status: 'Accepted', bookingId: id }, request.id);
+            })} />
+            <Button title="Decline" secondary disabled={busy} onPress={() => runSessionAction(async () => {
+              await save('booking-requests', { ...request.fields, status: 'Declined' }, request.id);
+            })} />
+          </View>
+        </Card>
+      ))}
       {classError !== '' && (
         <Text accessibilityRole="alert" style={{ color: colors.accentText }}>
           Could not load classes: {classError}
