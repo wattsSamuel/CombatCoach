@@ -41,6 +41,21 @@ const specs = [
     "multiline": true
   },
   {
+    "key": "goal",
+    "label": "Primary goal",
+    "multiline": false
+  },
+  {
+    "key": "goalTarget",
+    "label": "Goal target date",
+    "type": "date" as const
+  },
+  {
+    "key": "nextMilestone",
+    "label": "Next milestone",
+    "multiline": false
+  },
+  {
     "key": "ptCredits",
     "label": "PT package: sessions purchased",
     "required": false,

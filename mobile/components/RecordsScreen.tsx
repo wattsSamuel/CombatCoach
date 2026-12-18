@@ -65,6 +65,8 @@ import {
 import AsyncState from "./AsyncState";
 import CalendarColorPicker from "./CalendarColorPicker";
 import { calendarColors } from "../constants/calendarColors";
+import StudentProgress from "./records/StudentProgress";
+import { removeScheduleCalendarEvent, syncScheduleCalendarEvent } from "../utils/calendarIntegration";
 
 function monthStart(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
@@ -264,6 +266,7 @@ export default function RecordsScreen({
   const [expandedStudentId, setExpandedStudentId] = useState("");
   const [bookingRows, setBookingRows] = useState<Entry[]>();
   const [purchaseRows, setPurchaseRows] = useState<Entry[]>([]);
+  const [progressRows, setProgressRows] = useState<Entry[]>([]);
   const [bookingError, setBookingError] = useState("");
   const [classStudents, setClassStudents] = useState<Entry[]>([]);
   const [attendanceClasses, setAttendanceClasses] = useState<Entry[]>([]);
@@ -404,6 +407,7 @@ export default function RecordsScreen({
         setClassEarningsLoading(true);
         try {
           setAttendanceClasses(await list("classes"));
+          setProgressRows(await list("progress"));
           setClassEarningsError("");
         } catch (cause) {
           setAttendanceClasses([]);
@@ -935,6 +939,9 @@ export default function RecordsScreen({
           } else if (entries[0]) {
             await save("classes", entries[0].fields, entries[0].id);
           }
+          for (const entry of entries) {
+            await syncScheduleCalendarEvent(entry, "Class", profileCoachName);
+          }
           if (applyClassCostToSeries && editing && fields.seriesId && entries[0]) {
             const siblingUpdates = rows
               .filter(row =>
@@ -1020,6 +1027,11 @@ export default function RecordsScreen({
         completedFields,
         `class-${row.id}`,
         historyFields
+      );
+      await syncScheduleCalendarEvent(
+        { id: row.id, fields: completedFields },
+        "Class",
+        profileCoachName
       );
       try {
         await cancelBookingReminder(row.fields.classNotificationId);
@@ -1164,9 +1176,12 @@ export default function RecordsScreen({
             await Promise.all(series.map(row =>
               cancelBookingReminder(row.fields.classNotificationId).catch(() => undefined)
             ));
+            for (const row of series) await removeScheduleCalendarEvent(row);
             await saveMany("classes", series.map(row => {
               const next: Fields = { ...row.fields, status: "Cancelled" };
               delete next.classNotificationId;
+              delete next.calendarEventId;
+              delete next.calendarId;
               return { id: row.id, fields: next };
             }));
             showFeedback({
@@ -1193,6 +1208,8 @@ export default function RecordsScreen({
       rosterStudentIds: row.fields.rosterStudentIds ?? "[]",
     };
     delete duplicated.classNotificationId;
+    delete duplicated.calendarEventId;
+    delete duplicated.calendarId;
     delete duplicated.time;
     setFields(duplicated);
     setEditing(undefined);
@@ -1249,6 +1266,7 @@ export default function RecordsScreen({
         style: "destructive",
         onPress: () =>
           void perform(async () => {
+            if (kind === "classes") await removeScheduleCalendarEvent(row);
             await remove(kind, row.id);
             setRecentlyDeleted(row);
             const mediaKeys = specs.filter((field) => field.type === "media").map((field) => field.key);
@@ -1276,6 +1294,8 @@ export default function RecordsScreen({
     try {
       const restored = { ...recentlyDeleted.fields };
       delete restored.classNotificationId;
+      delete restored.calendarEventId;
+      delete restored.calendarId;
       if (
         kind === "classes" &&
         restored.classReminderEnabled === "true" &&
@@ -2088,6 +2108,13 @@ export default function RecordsScreen({
                   classes={attendanceClasses}
                   bookings={bookingRows ?? []}
                   student={packageStudent(row, purchaseRows)}
+                />
+                {row.fields.goal && <Label>Goal: {row.fields.goal}{row.fields.goalTarget ? ` by ${row.fields.goalTarget}` : ""}</Label>}
+                {row.fields.nextMilestone && <Label>Next milestone: {row.fields.nextMilestone}</Label>}
+                <StudentProgress
+                  studentId={row.id}
+                  studentName={row.fields.name}
+                  records={progressRows}
                 />
                 </View>
                 <StudentPaymentInfo

@@ -28,6 +28,7 @@ import { EarningsReport } from "../components/records/EarningsReport";
 import { dismissDashboardSetupGuide } from "../utils/onboarding";
 import { getRecordsRevision } from "../utils/recordRevision";
 import { useCloudSync } from "../contexts/cloudSyncState";
+import { addScheduleEntryToCalendar, removeScheduleCalendarEvent } from "../utils/calendarIntegration";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -187,6 +188,7 @@ function ScheduleCard({
   onComplete,
   onUndo,
   onDelete,
+  onAddToCalendar,
 }: {
   item: ScheduleItem;
   today: string;
@@ -199,6 +201,7 @@ function ScheduleCard({
   onComplete: (attendance?: string) => void;
   onUndo: () => void;
   onDelete: () => void;
+  onAddToCalendar: () => void;
 }) {
   const isClass = item.type === "Class";
   const timeLabel = item.time
@@ -350,6 +353,15 @@ function ScheduleCard({
           colors={colors}
           onPress={openEditor}
         />
+        {!item.completed && (
+          <ActionChip
+            icon="calendar-outline"
+            label="Add to calendar"
+            colors={colors}
+            disabled={busy}
+            onPress={onAddToCalendar}
+          />
+        )}
         {isClass && (
           <ActionChip
             icon="trash-outline"
@@ -905,6 +917,7 @@ export default function HomeScreen() {
                 text: "Delete",
                 style: "destructive",
                 onPress: () => void runAction(item.id, async () => {
+                  await removeScheduleCalendarEvent(item.entry);
                   await remove("classes", item.entry.id);
                   await cancelBookingReminder(item.entry.fields.classNotificationId);
                 }),
@@ -912,6 +925,15 @@ export default function HomeScreen() {
             ]
           );
         }}
+        onAddToCalendar={() => void runAction(item.id, async () => {
+          const result = await addScheduleEntryToCalendar(item.entry, item.type, coachName);
+          await save(item.type === "PT" ? "bookings" : "classes", {
+            ...item.entry.fields,
+            calendarEventId: result.id,
+            calendarId: result.calendarId,
+          }, item.entry.id);
+          hapticSuccess();
+        })}
       />
     ));
 

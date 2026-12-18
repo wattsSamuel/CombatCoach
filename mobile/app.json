@@ -64,6 +64,13 @@
         }
       ],
       "expo-sharing",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Allow Combat Coach to keep your coaching sessions in sync with your device calendar.",
+          "writeOnlyAccess": false
+        }
+      ],
       "expo-asset",
       [
         "expo-local-authentication",

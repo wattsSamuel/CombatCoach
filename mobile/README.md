@@ -52,6 +52,20 @@ Drafts save automatically on the device and are restored when the builder is reo
 
 PT booking rates and payment statuses are included in the earnings report. Older bookings may be missing their rates; add them from the student's PT booking history or the PT booking editor. Sessions without a valid rate appear in the breakdown but are excluded from monetary totals.
 
+## Calendar
+
+Planned PT sessions and classes can be linked to the device's calendar from the Home schedule or the Bookings screen. Combat Coach stores the event ID, updates linked events when session times change, removes them when sessions are cancelled or deleted, and refreshes linked PT times when the device calendar changes. The app requests calendar read/write access only to manage these linked events.
+
+The Bookings screen also retains the option to export all upcoming sessions as an `.ics` file for other calendar services.
+
+## Booking policies and requests
+
+Settings controls minimum booking notice, cancellation notice, late cancellation fees, package-credit restoration, and coach availability. The app enforces those rules for schedule creation and booking requests. A self-booking form can be opened from the schedule or shared as an app link; requests remain pending until accepted or declined by the coach.
+
+## Student progress
+
+Student profiles show goals, target dates, milestones, recent progress ratings, trend bars, and recent coach feedback from progress records.
+
 ## Cloud sync
 
 Cloud sync is optional and available in rebuilt Android and iOS apps. In Settings, request an email sign-in link on the device, open the link on that same device, then choose **Connect this device**. Use the same email account on each device. Your local records are linked to that account; sign back in to the same account after signing out.
@@ -79,6 +93,8 @@ Before using client information, test sign-in, offline edits, conflict resolutio
 Three quick-start presets provide one-tap access to common timers: **3 × 3**, **5 × 3** and **10 × 2**. Custom rounds, work and rest durations can still be configured, saved, renamed and selected as presets.
 
 The timer continues while navigating within the app. A draggable active-timer overlay appears on the Home screen; tap it to return to the timer, or drag it away from other controls. Pause, resume and reset remain available during the active session.
+
+While the Timer screen is open and the timer is running, the app prevents the phone screen from sleeping. The screen-sleep lock is released when the timer is paused or completed, or when the Timer screen is left.
 
 In landscape, an active timer becomes an edge-to-edge, non-scrolling display. The status bar, app header and navigation are hidden to maximise the clock; use **Back** to leave the immersive view. Rotating the device does not create a second timer.
 
