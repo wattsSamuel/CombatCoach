@@ -44,6 +44,7 @@ import {
   saveTemplate,
 } from '../repositories/templateRepository';
 import { getCombos } from '../repositories/comboRepository';
+import { addScheduleEntryToCalendar, ScheduleEntryType } from '../utils/calendarIntegration';
 
 function startsWithinOneHour(booking: { date: string; time: string }) {
   const startsAt = startTimestamp(booking.date, booking.time);
@@ -1080,6 +1081,22 @@ export default function Bookings() {
     }
   };
 
+  const addToCalendar = async (entry: Entry, type: ScheduleEntryType) => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await addScheduleEntryToCalendar(entry, type, coachName);
+      if (result.action !== 'canceled') {
+        setStatusMessage('Session sent to your device calendar.');
+        hapticSuccess();
+      }
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Page
       scrollRef={pageRef}
@@ -1256,6 +1273,7 @@ export default function Bookings() {
             showFeedback({ message: `Could not share receipt: ${String(cause)}`, tone: 'error' });
           })}
           onMoveNextDay={() => moveBookingNextDay(item.booking)}
+          onAddToCalendar={() => void addToCalendar(item.booking, 'PT')}
           onMarkPaid={() => runSessionAction(async () => {
             const updated = await markPtPaid(item.booking.id);
             if (editing === updated.id) {
@@ -1282,6 +1300,7 @@ export default function Bookings() {
             await restoreScheduleEntry('classes', item.classEntry);
           })}
           onMoveNextDay={() => moveClassNextDay(item.classEntry)}
+          onAddToCalendar={() => void addToCalendar(item.classEntry, 'Class')}
         />
       ))}
 

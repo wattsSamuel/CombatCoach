@@ -89,6 +89,7 @@ type PtProps = {
   onRestore: () => void;
   onShareReceipt: () => void;
   onMoveNextDay: () => void;
+  onAddToCalendar?: () => void;
   coachName?: string;
 };
 
@@ -105,6 +106,7 @@ export function PtSessionCard({
   onCancel,
   onRestore,
   onMoveNextDay,
+  onAddToCalendar,
   onShareReceipt,
   coachName,
 }: PtProps) {
@@ -169,6 +171,9 @@ export function PtSessionCard({
         <Button title="Share receipt" secondary disabled={busy} onPress={onShareReceipt} />
       )}
       <View style={s.row}>
+        {!completed && !cancelled && onAddToCalendar && (
+          <Button title="Add to calendar" secondary disabled={busy} onPress={onAddToCalendar} />
+        )}
         <Button title="Edit" secondary disabled={busy} onPress={onEdit} />
         {!completed && !cancelled && (
           <Button title="Move 1 day" secondary disabled={busy} onPress={onMoveNextDay} />
@@ -194,6 +199,7 @@ export function ClassScheduleCard({
   onCancel,
   onRestore,
   onMoveNextDay,
+  onAddToCalendar,
   coachName,
 }: {
   classEntry: Entry;
@@ -208,6 +214,7 @@ export function ClassScheduleCard({
   onRestore?: () => void;
   coachName?: string;
   onMoveNextDay?: () => void;
+  onAddToCalendar?: () => void;
 }) {
   const { colors } = useAppTheme();
   const { fields } = classEntry;
@@ -263,6 +270,9 @@ export function ClassScheduleCard({
         </View>
       )}
       <View style={s.row}>
+        {!completed && !cancelled && onAddToCalendar && (
+          <Button title="Add to calendar" secondary disabled={busy} onPress={onAddToCalendar} />
+        )}
         {!completed && !cancelled && onComplete && (fields.date ?? '') <= (today ?? '') && (
           <Button title="Complete class" disabled={busy} onPress={onComplete} />
         )}

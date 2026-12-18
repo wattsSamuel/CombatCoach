@@ -52,6 +52,12 @@ Drafts save automatically on the device and are restored when the builder is reo
 
 PT booking rates and payment statuses are included in the earnings report. Older bookings may be missing their rates; add them from the student's PT booking history or the PT booking editor. Sessions without a valid rate appear in the breakdown but are excluded from monetary totals.
 
+## Calendar
+
+Planned PT sessions and classes can be added to the device's calendar from the Home schedule or the Bookings screen. Combat Coach opens the system calendar form with the session details filled in; the user chooses the destination and confirms the event. The app requests write-only calendar access and does not read existing calendar events.
+
+The Bookings screen also retains the option to export all upcoming sessions as an `.ics` file for other calendar services.
+
 ## Cloud sync
 
 Cloud sync is optional and available in rebuilt Android and iOS apps. In Settings, request an email sign-in link on the device, open the link on that same device, then choose **Connect this device**. Use the same email account on each device. Your local records are linked to that account; sign back in to the same account after signing out.

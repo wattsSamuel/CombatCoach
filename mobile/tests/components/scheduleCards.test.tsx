@@ -25,6 +25,7 @@ const handlers = () => ({
   onRestore: jest.fn(),
   onShareReceipt: jest.fn(),
   onMoveNextDay: jest.fn(),
+  onAddToCalendar: jest.fn(),
 });
 
 describe('PtSessionCard', () => {
@@ -79,6 +80,14 @@ describe('PtSessionCard', () => {
     );
     await fireEvent.press(screen.getByText('Move 1 day'));
     expect(props.onMoveNextDay).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds an active session to the device calendar', async () => {
+    const props = handlers();
+    await render(<PtSessionCard booking={booking({})} today="2025-01-09" busy={false} {...props} />);
+
+    await fireEvent.press(screen.getByText('Add to calendar'));
+    expect(props.onAddToCalendar).toHaveBeenCalledTimes(1);
   });
 
   it('offers a receipt only for paid sessions and flags overdue payment', async () => {
@@ -178,6 +187,19 @@ describe('ClassScheduleCard', () => {
     );
     await fireEvent.press(screen.getByText('Edit class'));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/classes', params: { id: 'class-1' } });
+  });
+
+  it('adds a planned class to the device calendar', async () => {
+    const onAddToCalendar = jest.fn();
+    await render(
+      <ClassScheduleCard
+        classEntry={{ id: 'class-1', createdAt: '', fields: { name: 'Pads', date: '2025-01-10' } }}
+        onAddToCalendar={onAddToCalendar}
+      />
+    );
+
+    await fireEvent.press(screen.getByText('Add to calendar'));
+    expect(onAddToCalendar).toHaveBeenCalledTimes(1);
   });
 });
 

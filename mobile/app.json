@@ -61,6 +61,13 @@
         }
       ],
       "expo-sharing",
+      [
+        "expo-calendar",
+        {
+          "writeOnlyAccess": true,
+          "writeOnlyCalendarPermission": "Allow Combat Coach to add your coaching sessions to your calendar."
+        }
+      ],
       "expo-asset",
       [
         "expo-local-authentication",
