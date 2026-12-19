@@ -82,9 +82,11 @@ An administrator must complete these steps before connecting real data:
 
 1. In the Supabase SQL editor, run [the cloud sync schema](../backend/cloud-sync.sql) once on the intended project. It enables row-level security and restricts each account to its own records.
 2. In **Authentication → URL Configuration**, add `com.srlwatts.mobile://auth/callback` to the redirect URLs. Keep the email magic-link template enabled.
-3. Configure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using [the example](./.env.example). These values are public app configuration; never put the secret/service-role key in the app. For EAS builds, configure the same variables in the build environment; the ignored `.env.local` file is not sent by default.
+3. Configure encrypted GitHub Actions secrets named `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The build workflows inject them into the app at build time. For local development, use the ignored `.env.local` file described by [the example](./.env.example). Never put the secret/service-role key in the app.
 4. Configure custom SMTP before production. Supabase's default email service is restricted to project team addresses and is rate-limited; see [Supabase SMTP documentation](https://supabase.com/docs/guides/auth/auth-smtp).
 5. Rebuild the app for Android or iOS. The new native cryptography module and link scheme require a development or production build; Expo Go is not supported.
+6. For secure public booking, apply [the public booking schema](../backend/public-booking.sql), set the encrypted GitHub Actions secret `EXPO_PUBLIC_BOOKING_URL` to a hosted HTTPS copy of the web booking route, and publish availability from the Bookings screen. Never expose a Supabase service-role key to the app.
+7. For the optional coach assistant, run the **Deploy Coach Assistant** workflow. Configure encrypted GitHub Actions secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `OPENAI_API_KEY`, and optionally `OPENAI_MODEL`. The workflow writes the provider key to Supabase as an Edge Function secret; it is never a workflow command-line literal or mobile build variable. Require each coach to opt in before sending prompts.
 
 Before using client information, test sign-in, offline edits, conflict resolution, deletion and reinstall on two devices using synthetic records. Use a second account to verify isolation. The schema and app have local automated tests, but live project and native-device verification must be completed for each deployment.
 
@@ -95,6 +97,10 @@ Three quick-start presets provide one-tap access to common timers: **3 × 3**, *
 The timer continues while navigating within the app. A draggable active-timer overlay appears on the Home screen; tap it to return to the timer, or drag it away from other controls. Pause, resume and reset remain available during the active session.
 
 While the Timer screen is open and the timer is running, the app prevents the phone screen from sleeping. The screen-sleep lock is released when the timer is paused or completed, or when the Timer screen is left.
+
+An Android home-screen widget shows the active round, status and latest countdown. Tap it to open the timer. It requires a rebuilt Android app. iOS WidgetKit/Live Activity still requires an Apple Widget extension and a separate native EAS build configuration.
+
+Automatic local backups are encrypted with a device-protected key. Shared JSON exports remain portable plaintext by design, so store them only in a trusted location. Diagnostics redact common email, phone and token patterns before storage and sharing.
 
 In landscape, an active timer becomes an edge-to-edge, non-scrolling display. The status bar, app header and navigation are hidden to maximise the clock; use **Back** to leave the immersive view. Rotating the device does not create a second timer.
 

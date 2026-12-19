@@ -92,7 +92,12 @@ export function parsePersistedTimerSession(value: unknown): PersistedTimerSessio
 export async function loadTimerSession(): Promise<PersistedTimerSession | undefined> {
   const row = (await list('timer-session')).find(item => item.id === TIMER_SESSION_ID);
   if (!row?.fields.session) return undefined;
-  return parsePersistedTimerSession(JSON.parse(row.fields.session));
+  try {
+    return parsePersistedTimerSession(JSON.parse(row.fields.session));
+  } catch {
+    await remove('timer-session', TIMER_SESSION_ID);
+    return undefined;
+  }
 }
 
 export async function saveTimerSession(session: PersistedTimerSession): Promise<void> {

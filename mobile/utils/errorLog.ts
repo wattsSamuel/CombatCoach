@@ -3,8 +3,13 @@ import { list, remove, save } from "../repositories/records";
 const MAX_ENTRIES = 50;
 
 export function describeError(error: unknown) {
-  if (error instanceof Error) return { message: error.message, stack: (error.stack ?? "").slice(0, 2000) };
-  return { message: String(error), stack: "" };
+  const redact = (value: string) => value
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+    .replace(/\b(?:bearer\s+)?[A-Za-z0-9_-]{24,}\.?[A-Za-z0-9_-]*\b/gi, "[token]")
+    .replace(/\+?\d[\d ()-]{7,}\d/g, "[phone]")
+    .slice(0, 2000);
+  if (error instanceof Error) return { message: redact(error.message), stack: redact(error.stack ?? "") };
+  return { message: redact(String(error)), stack: "" };
 }
 
 // Keeps a capped local log and forwards to an optional reporter (e.g. Sentry) set via setReporter.

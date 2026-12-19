@@ -1,5 +1,5 @@
 import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, ScrollView, Text, TouchableOpacity, View, StyleSheet } from "react-native";
+import { Alert, ScrollView, Share, Text, TouchableOpacity, View, StyleSheet } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -66,6 +66,7 @@ import AsyncState from "./AsyncState";
 import CalendarColorPicker from "./CalendarColorPicker";
 import { calendarColors } from "../constants/calendarColors";
 import StudentProgress from "./records/StudentProgress";
+import StudentCommunications from "./records/StudentCommunications";
 import { removeScheduleCalendarEvent, syncScheduleCalendarEvent } from "../utils/calendarIntegration";
 
 function monthStart(date: Date) {
@@ -267,6 +268,7 @@ export default function RecordsScreen({
   const [bookingRows, setBookingRows] = useState<Entry[]>();
   const [purchaseRows, setPurchaseRows] = useState<Entry[]>([]);
   const [progressRows, setProgressRows] = useState<Entry[]>([]);
+  const [communicationSettings, setCommunicationSettings] = useState<Fields>({});
   const [bookingError, setBookingError] = useState("");
   const [classStudents, setClassStudents] = useState<Entry[]>([]);
   const [attendanceClasses, setAttendanceClasses] = useState<Entry[]>([]);
@@ -322,6 +324,7 @@ export default function RecordsScreen({
       try {
         const settings = await list("settings");
         const profile = settings.find((row) => row.id === "timer-defaults") ?? settings[0];
+        setCommunicationSettings(profile?.fields ?? {});
         setCurrency(profile?.fields.currency ?? "GBP");
         setProfileCoachName(profile?.fields.coachName?.trim() ?? "");
         const channel = profile?.fields.paymentChannel;
@@ -2089,6 +2092,36 @@ export default function RecordsScreen({
                     {rowRoster?.ids.length ?? 0} on roster
                   </Label>
                 )}
+                {(rowRoster?.ids.length ?? 0) > 0 && (
+                  <Button
+                    title="Share roster announcement"
+                    secondary
+                    disabled={busy}
+                    onPress={() => void (async () => {
+                      const template = communicationSettings.classAnnouncementTemplate
+                        ?? "Hi {{client}}, an update for {{class}}. {{coach}}";
+                      const message = template
+                        .replaceAll("{{client}}", "everyone")
+                        .replaceAll("{{class}}", row.fields.name ?? "class")
+                        .replaceAll("{{coach}}", profileCoachName);
+                      const result = await Share.share({ title: row.fields.name ?? "Class update", message });
+                      if (result.action === Share.dismissedAction) return;
+                      await saveMany("communications", rowRoster!.ids.map(studentId => ({
+                        id: Crypto.randomUUID(),
+                        fields: {
+                          studentId,
+                          studentName: classStudents.find(student => student.id === studentId)?.fields.name ?? "",
+                          subject: row.fields.name ?? "Class update",
+                          message,
+                          channel: "share",
+                          purpose: "announcement",
+                          sentAt: new Date().toISOString(),
+                          status: "Opened",
+                        },
+                      })));
+                    })().catch(cause => setError(String(cause)))}
+                  />
+                )}
                 {row.fields.seriesId && (
                   <Label>
                     Weekly series: {row.fields.seriesIndex} of {row.fields.seriesCount}
@@ -2115,6 +2148,7 @@ export default function RecordsScreen({
                   studentId={row.id}
                   studentName={row.fields.name}
                   records={progressRows}
+                  goal={row.fields.goal}
                 />
                 </View>
                 <StudentPaymentInfo
@@ -2155,6 +2189,11 @@ export default function RecordsScreen({
                     const byId = new Map(updated.map(booking => [booking.id, booking]));
                     setBookingRows(current => current?.map(booking => byId.get(booking.id) ?? booking));
                   }}
+                />
+                <StudentCommunications
+                  student={row}
+                  coachName={profileCoachName}
+                  settings={communicationSettings}
                 />
               </>
             )}

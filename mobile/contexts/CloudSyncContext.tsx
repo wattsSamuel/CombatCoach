@@ -269,6 +269,13 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     connectedRef.current = false;
     setConnected(false);
     setConflicts([]);
+    try {
+      const client = await getCloudClient();
+      const result = await client.auth.signOut({ scope: "local" });
+      if (result.error) throw result.error;
+    } catch (cause) {
+      report(new Error(`Local cloud credentials were not cleared: ${messageOf(cause)}`));
+    }
   }, [report]);
 
   const finishWipe = useCallback(async () => {

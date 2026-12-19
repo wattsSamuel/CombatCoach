@@ -94,3 +94,29 @@ $$;
 
 revoke all on function public.list_coach_sync_records(text, text, integer) from public, anon;
 grant execute on function public.list_coach_sync_records(text, text, integer) to authenticated;
+
+create or replace function public.delete_coach_cloud_data()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_owner uuid := auth.uid(); v_count integer;
+begin
+  if v_owner is null then raise exception 'Authentication required'; end if;
+  if to_regclass('public.coach_public_requests') is not null then
+    execute 'delete from public.coach_public_requests where owner_id = $1' using v_owner;
+  end if;
+  if to_regclass('public.coach_public_slots') is not null then
+    execute 'delete from public.coach_public_slots where owner_id = $1' using v_owner;
+  end if;
+  if to_regclass('public.coach_public_links') is not null then
+    execute 'delete from public.coach_public_links where owner_id = $1' using v_owner;
+  end if;
+  delete from public.coach_sync_records where owner_id = v_owner;
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke all on function public.delete_coach_cloud_data() from public, anon;
+grant execute on function public.delete_coach_cloud_data() to authenticated;

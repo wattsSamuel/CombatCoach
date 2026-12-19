@@ -16,6 +16,7 @@ import {
 } from "../../utils/backupRestore";
 import { clearErrorLog, formatErrorLog, readErrorLog } from "../../utils/errorLog";
 import { shareBackup } from "../../utils/exportBackup";
+import { clearDeviceBackupKey, deviceBackupPassword, decryptBackup, isEncryptedBackup } from "../../utils/encryptedBackup";
 
 export default function DataSafetyCards({
   lastBackupAt,
@@ -62,8 +63,11 @@ export default function DataSafetyCards({
   };
 
   const review = async (contents: string) => {
-    setBackupPreview(await previewBackupRestore(contents));
-    setPendingBackup(contents);
+    const readable = isEncryptedBackup(contents)
+      ? await decryptBackup(contents, await deviceBackupPassword())
+      : contents;
+    setBackupPreview(await previewBackupRestore(readable));
+    setPendingBackup(readable);
   };
 
   const importData = () =>
@@ -132,6 +136,8 @@ export default function DataSafetyCards({
         await clearAllData();
         await deleteAutoBackups().catch(() => undefined);
         await deleteAllAttachments().catch(() => undefined);
+        await clearErrorLog();
+        await clearDeviceBackupKey();
         setPendingBackup(undefined);
         setBackupPreview(undefined);
         setErrorCount(0);

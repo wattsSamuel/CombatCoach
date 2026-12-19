@@ -3,6 +3,7 @@ import * as Calendar from "expo-calendar";
 
 import { Entry } from "../repositories/records";
 import { parseDateKey, isValidTime, toDateKey } from "./dates";
+import { list } from "../repositories/records";
 
 export type ScheduleEntryType = "PT" | "Class";
 type ScheduleCalendarEntry = Pick<Entry, "id" | "fields">;
@@ -71,17 +72,33 @@ export async function addScheduleEntryToCalendar(
   }
 
   const calendars = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
-  const target = Platform.OS === "android"
+  const settingRows = await list("settings");
+  const settings = (settingRows.find(row => row.id === "timer-defaults") ?? settingRows[0])?.fields ?? {};
+  const preferred = calendars.find(calendar => calendar.id === settings.calendarId);
+  const target = preferred ?? (Platform.OS === "android"
     ? calendars.find(calendar => calendar.isPrimary && calendar.allowsModifications)
       ?? calendars.find(calendar => calendar.allowsModifications)
-    : calendars[0];
+    : calendars[0]);
 
   if (!target) {
     throw new Error("No writable device calendar was found.");
   }
+  const details = calendarEventForEntry(entry, type, coachName);
+  const overlap = await target.listEvents(
+    new Date(new Date(details.startDate as Date).getTime() - 1),
+    new Date(new Date(details.endDate as Date).getTime() + 1)
+  );
+  const start = new Date(details.startDate as Date).getTime();
+  const end = new Date(details.endDate as Date).getTime();
+  if (overlap.some(event =>
+    new Date(event.startDate).getTime() < end &&
+    new Date(event.endDate).getTime() > start
+  )) {
+    throw new Error(`Your selected calendar already has an event during this session. Choose another time or calendar.`);
+  }
 
   const event = await target.createEvent({
-    ...calendarEventForEntry(entry, type, coachName),
+    ...details,
   });
   return { id: event.id, calendarId: target.id };
 }

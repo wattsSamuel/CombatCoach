@@ -11,6 +11,7 @@ export const backupKinds: Kind[] = [
   'settings',
   'bookings',
   'booking-requests',
+  'communications',
   'timer-presets',
   'reusable-templates',
   'drills',

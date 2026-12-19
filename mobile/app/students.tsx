@@ -28,6 +28,8 @@ const specs = [
     "label": "Calendar colour",
     "type": "color" as const
   },
+  { "key": "phone", "label": "Phone number", "multiline": false },
+  { "key": "email", "label": "Email address", "multiline": false },
   {
     "key": "attendance",
     "label": "Attendance notes",

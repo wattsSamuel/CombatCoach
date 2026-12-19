@@ -5,6 +5,8 @@ import { useAppTheme } from "../../contexts/ThemeContext";
 import { useTimer } from "../../contexts/TimerContext";
 import type { SyncValue } from "../../utils/cloudSyncEngine";
 import { Button, Card, Field, Label } from "../CoachUI";
+import { getCloudClient } from "../../services/supabase";
+import { disconnectCloudOwner } from "../../repositories/cloudSyncRepository";
 
 function display(value: SyncValue) {
   return value === null ? "Deleted" : JSON.stringify(JSON.parse(value), null, 2);
@@ -55,6 +57,24 @@ export default function CloudSyncCard() {
       { text: "Continue", onPress: () => void run(action) },
     ]
   );
+  const confirmCloudDeletion = () => Alert.alert(
+    "Delete all cloud data?",
+    "This permanently deletes synced coaching records and disconnects this device from cloud sync. Local records remain on this device.",
+    [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete cloud data",
+        style: "destructive",
+        onPress: () => void run(async () => {
+          const client = await getCloudClient();
+          const response = await client.rpc("delete_coach_cloud_data");
+          if (response.error) throw response.error;
+          await disconnectCloudOwner();
+          await cloud.signOut();
+        }),
+      },
+    ]
+  );
 
   return (
     <Card>
@@ -82,6 +102,9 @@ export default function CloudSyncCard() {
             <Button title="Sync now" disabled={busy || cloud.syncing || timerRunning} onPress={confirmSync} />
           )}
           <Button title="Sign out" secondary disabled={busy || cloud.syncing} onPress={() => void run(cloud.signOut)} />
+          {cloud.connected && (
+            <Button title="Delete synced cloud data" secondary disabled={busy || cloud.syncing} onPress={confirmCloudDeletion} />
+          )}
         </>
       )}
       {cloud.message !== "" && <Label>{cloud.message}</Label>}

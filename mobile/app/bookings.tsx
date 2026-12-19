@@ -47,6 +47,8 @@ import {
 import { getCombos } from '../repositories/comboRepository';
 import { addScheduleEntryToCalendar, ScheduleEntryType, syncScheduleCalendarEvent, removeScheduleCalendarEvent, pullScheduleCalendarChanges } from '../utils/calendarIntegration';
 import { validateAvailability } from '../utils/schedulingPolicies';
+import { coachAssistant } from '../services/coachAssistant';
+import { buildPublicSlots, publishPublicSlots, publicBookingRequests, reviewPublicBookingRequest, rotatePublicBookingLink } from '../services/publicBooking';
 
 function startsWithinOneHour(booking: { date: string; time: string }) {
   const startsAt = startTimestamp(booking.date, booking.time);
@@ -229,7 +231,29 @@ export default function Bookings() {
       setPlanLibraryError(String(cause));
     }
     try {
-      setBookingRequests(await list('booking-requests'));
+      const localRequests = await list('booking-requests');
+      const remote = await publicBookingRequests().catch(() => []);
+      setBookingRequests([
+        ...localRequests,
+        ...remote.map(request => {
+          const start = new Date((request.slot as { starts_at: string }).starts_at);
+          const end = new Date((request.slot as { ends_at: string }).ends_at);
+          return {
+            id: String(request.id),
+            createdAt: String(request.created_at),
+            fields: {
+              client: String(request.client_name),
+              contact: String(request.contact),
+              notes: String(request.notes ?? ''),
+              date: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`,
+              time: `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`,
+              duration: String(Math.round((end.getTime() - start.getTime()) / 60_000)),
+              status: 'Pending',
+              publicRequest: 'true',
+            },
+          } satisfies Entry;
+        }),
+      ]);
     } catch (cause) {
       setError(String(cause));
     }
@@ -1175,11 +1199,21 @@ export default function Bookings() {
     }
   };
 
-  const shareSelfBookingLink = async () => {
-    await Share.share({
-      title: 'Request a coaching session',
-      message: `Choose a PT session time with your coach: ${Linking.createURL('/booking-request')}`,
-    });
+  const publishSelfBooking = async () => {
+    setBusy(true);
+    try {
+      const token = await rotatePublicBookingLink(coachName || 'Coach');
+      const slotCount = await publishPublicSlots(buildPublicSlots(coachSettings, bookings, classes));
+      const base = process.env.EXPO_PUBLIC_BOOKING_URL || Linking.createURL('/booking-request');
+      const separator = base.includes('?') ? '&' : '?';
+      const link = `${base}${separator}token=${encodeURIComponent(token)}`;
+      await Share.share({ title: 'Book a session', message: `${slotCount} times available: ${link}` });
+      setStatusMessage(`Published ${slotCount} self-booking times.`);
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -1329,8 +1363,8 @@ export default function Bookings() {
         </Card>
       )}
       <Button title="Export calendar (.ics)" secondary disabled={busy} onPress={() => void exportCalendar()} />
-      <Button title="Open self-booking form" secondary onPress={() => router.push('./booking-request')} />
-      <Button title="Share self-booking link" secondary onPress={() => void shareSelfBookingLink().catch(cause => setError(String(cause)))} />
+      <Button title="Open self-booking preview" secondary onPress={() => router.push('./booking-request')} />
+      <Button title="Publish secure online booking times" secondary disabled={busy} onPress={() => void publishSelfBooking()} />
       {bookingRequests.filter(request => request.fields.status === 'Pending').map(request => (
         <Card key={request.id}>
           <Label>BOOKING REQUEST · {request.fields.client}</Label>
@@ -1352,10 +1386,35 @@ export default function Bookings() {
               if (findBookingClassConflict(classes, [candidate])) throw new Error('That request now conflicts with a class.');
               const id = Crypto.randomUUID();
               await save('bookings', { ...request.fields, status: 'Planned' }, id);
-              await save('booking-requests', { ...request.fields, status: 'Accepted', bookingId: id }, request.id);
+              if (request.fields.publicRequest === 'true') {
+                await reviewPublicBookingRequest(request.id, 'accepted');
+              } else {
+                await save('booking-requests', { ...request.fields, status: 'Accepted', bookingId: id }, request.id);
+              }
+              const template = coachSettings.bookingConfirmationTemplate
+                ?? 'Hi {{client}}, your session with {{coach}} is confirmed for {{date}} at {{time}}.';
+              const message = template
+                .replaceAll('{{client}}', request.fields.client ?? 'there')
+                .replaceAll('{{coach}}', coachName)
+                .replaceAll('{{date}}', request.fields.date ?? '')
+                .replaceAll('{{time}}', request.fields.time ?? '');
+              await Share.share({ title: 'Session confirmed', message });
+              await save('communications', {
+                studentName: request.fields.client ?? '',
+                subject: 'Session confirmed',
+                message,
+                channel: 'share',
+                purpose: 'confirmation',
+                sentAt: new Date().toISOString(),
+                status: 'Opened',
+              });
             })} />
             <Button title="Decline" secondary disabled={busy} onPress={() => runSessionAction(async () => {
-              await save('booking-requests', { ...request.fields, status: 'Declined' }, request.id);
+              if (request.fields.publicRequest === 'true') {
+                await reviewPublicBookingRequest(request.id, 'declined');
+              } else {
+                await save('booking-requests', { ...request.fields, status: 'Declined' }, request.id);
+              }
             })} />
           </View>
         </Card>
@@ -1535,6 +1594,33 @@ export default function Bookings() {
               value={fields.notes ?? ''}
               onChange={notes => setFields(current => ({ ...current, notes }))}
             />
+            <Button
+              title={busy ? 'Drafting plan…' : 'Draft class with AI coach assistant'}
+              secondary
+              disabled={busy || !fields.name?.trim()}
+              onPress={() => {
+                setBusy(true);
+                setError('');
+                const start = Number(fields.startTime?.slice(0, 2) || 9) * 60 + Number(fields.startTime?.slice(3, 5) || 0);
+                const end = Number(fields.endTime?.slice(0, 2) || 10) * 60 + Number(fields.endTime?.slice(3, 5) || 0);
+                void coachAssistant({
+                  type: 'class-plan',
+                  className: fields.name ?? 'Class',
+                  durationMinutes: Math.max(15, end - start),
+                  goals: fields.notes,
+                }).then(result => {
+                  setFields(current => ({
+                    ...current,
+                    warmup: result.warmup ?? current.warmup,
+                    drills: result.drills ?? current.drills,
+                    sparring: result.sparring ?? current.sparring,
+                    notes: result.notes ?? current.notes,
+                  }));
+                  setStatusMessage('AI draft added. Review and edit it before saving.');
+                }).catch(cause => setError(String(cause))).finally(() => setBusy(false));
+              }}
+            />
+            <Label>AI suggestions are drafts for coach review, not safety or medical guidance.</Label>
             </FormSection>
             <FormSection key={`class-advanced-${editing ?? 'new'}`} title="Pay, repeat & reminders" collapsedSummary="Optional" defaultOpen={advancedOpen}>
                 <ClassPayFields

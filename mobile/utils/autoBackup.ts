@@ -4,6 +4,7 @@ import { backupIsDue } from "./dates";
 import { autoBackupName, backupsToPrune, latestBackupName } from "./backupFiles";
 import { buildBackupJson, updateSettings } from "./exportBackup";
 import { settings } from "../repositories/records";
+import { deviceBackupPassword, encryptBackup } from "./encryptedBackup";
 
 const dir = () => `${FileSystem.documentDirectory}backups/`;
 
@@ -18,8 +19,15 @@ export async function runAutoBackup() {
   const current = await settings();
   if (!backupIsDue(current.lastAutoBackupAt, now.getTime(), 1)) return;
   await ensureDir();
-  await FileSystem.writeAsStringAsync(dir() + autoBackupName(now), await buildBackupJson());
+  const password = await deviceBackupPassword();
+  await FileSystem.writeAsStringAsync(
+    dir() + autoBackupName(now).replace(/\.json$/, ".ccbackup"),
+    await encryptBackup(await buildBackupJson(), password)
+  );
   const names = await FileSystem.readDirectoryAsync(dir());
+  for (const name of names.filter(item => /^auto-\d{4}-\d{2}-\d{2}\.json$/.test(item))) {
+    await FileSystem.deleteAsync(dir() + name, { idempotent: true });
+  }
   for (const name of backupsToPrune(names)) {
     await FileSystem.deleteAsync(dir() + name, { idempotent: true });
   }

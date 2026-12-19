@@ -7,5 +7,15 @@
       android:name="expo.modules.roundtimer.RoundTimerService"
       android:exported="false"
       android:foregroundServiceType="mediaPlayback" />
+    <receiver
+      android:name="expo.modules.roundtimer.RoundTimerWidget"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/round_timer_widget_info" />
+    </receiver>
   </application>
 </manifest>

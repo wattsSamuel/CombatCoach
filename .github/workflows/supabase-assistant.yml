@@ -1,0 +1,54 @@
+name: Deploy Coach Assistant
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coach-assistant-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate deployment secrets
+        shell: bash
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_PROJECT_REF"
+          test -n "$OPENAI_API_KEY"
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Set Edge Function secrets
+        shell: bash
+        run: |
+          if [ -n "$OPENAI_MODEL" ]; then
+            supabase secrets set \
+              OPENAI_API_KEY="$OPENAI_API_KEY" \
+              OPENAI_MODEL="$OPENAI_MODEL" \
+              --project-ref "$SUPABASE_PROJECT_REF"
+          else
+            supabase secrets set \
+              OPENAI_API_KEY="$OPENAI_API_KEY" \
+              --project-ref "$SUPABASE_PROJECT_REF"
+          fi
+
+      - name: Deploy Coach Assistant
+        run: >-
+          supabase functions deploy coach-assistant
+          --entrypoint coach-assistant/index.ts
+          --project-ref "$SUPABASE_PROJECT_REF"
+        working-directory: backend

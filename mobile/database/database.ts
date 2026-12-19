@@ -1,6 +1,7 @@
 import { coachSchema } from "./migrations";
 import * as SQLite from "expo-sqlite";
 
+const SCHEMA_VERSION = 1;
 let databasePromise:
   Promise<SQLite.SQLiteDatabase> | undefined;
 
@@ -19,6 +20,13 @@ async function initializeDatabase() {
   const db = await SQLite.openDatabaseAsync(
     "muaythai.db"
   );
+  const schema = await db.getFirstAsync<{ user_version: number }>(
+    "PRAGMA user_version"
+  );
+  const currentSchemaVersion = schema?.user_version ?? 0;
+  if (currentSchemaVersion > SCHEMA_VERSION) {
+    throw new Error("This database was created by a newer Combat Coach version.");
+  }
 
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
@@ -110,5 +118,6 @@ async function initializeDatabase() {
       old_notification_id TEXT
     );
   `);
+  await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   return db;
 }

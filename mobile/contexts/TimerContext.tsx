@@ -7,6 +7,7 @@ import {
   getLockScreenTimerState,
   startLockScreenTimer,
   stopLockScreenTimer,
+  updateTimerWidget,
 } from '../utils/lockScreenTimer';
 import { countdownSound, phaseSound, readTimerSoundSettings, TimerSound, TimerSoundSettings } from '../utils/timerSounds';
 import { useTimerAudio } from '../hooks/use-timer-audio';
@@ -39,6 +40,16 @@ function useTimerState() {
   const playSound = useTimerAudio();
   const position = locate(schedule, elapsed);
   const done = schedule.length > 0 && !position.phase;
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    void updateTimerWidget(
+      position.phase?.rest ? 'Rest' : position.phase ? `Round ${position.phase.round}` : 'Combat Coach',
+      running ? 'Timer running' : done ? 'Session complete' : schedule.length ? 'Timer paused' : 'Open timer',
+      position.seconds ?? 0,
+      running
+    ).catch(cause => setError(`Timer widget unavailable: ${String(cause)}`));
+  }, [done, position.phase, position.seconds, running, schedule.length]);
 
   // Reconcile persisted elapsed time with the native Android timer after process or device restarts.
   useEffect(() => {
@@ -185,6 +196,27 @@ function useTimerState() {
     vibrate,
     work,
   ]);
+
+  useEffect(() => {
+    if (!ready || !schedule.length) return;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') return;
+      void saveTimerSession({
+        version: 1,
+        rounds,
+        work,
+        rest,
+        schedule,
+        elapsed: base.current,
+        startedAt: startAt.current,
+        running,
+        sound,
+        soundSettings,
+        vibrate,
+      }).catch(cause => setError(`Could not preserve timer state: ${String(cause)}`));
+    });
+    return () => subscription.remove();
+  }, [ready, rest, rounds, running, schedule, sound, soundSettings, vibrate, work]);
 
   useEffect(() => {
     // Android may continue the timer natively in the background, so sync its clock when returning.
