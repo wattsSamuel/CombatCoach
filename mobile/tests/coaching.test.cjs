@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const {
   addDays,
+  attendanceTotals,
   attendanceRatePerWeek,
   classAttendanceTotals,
   coachAttention,
@@ -48,6 +49,11 @@ const bookings = [
   row("b3", { date: "2025-01-11", time: "07:30", client: "Kim" }),
 ];
 assert.deepEqual(ptAttendanceCounts(bookings), { attended: 1, noShow: 1 });
+assert.deepEqual(
+  attendanceTotals(bookings, classes, "2025-01-01", "2025-01-31"),
+  { attended: 3, completed: 5, rate: 60 }
+);
+assert.equal(attendanceTotals([], [], "2025-01-01", "2025-01-31").rate, undefined);
 assert.equal(summariseDay("2025-01-11", classes, bookings), "1 class · 1 PT. First up: 07:30 Kim.");
 assert.equal(summariseDay("2025-01-12", classes, bookings), undefined);
 

@@ -2,6 +2,8 @@ name: iOS IPA Build
 
 on:
   workflow_dispatch:
+  pull_request:
+    types: [closed]
 
 concurrency:
   group: ios-ipa-${{ github.ref }}
@@ -9,6 +11,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     name: Build iOS IPA
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -21,6 +24,8 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
 
       - uses: actions/setup-node@v6
         with:
@@ -38,12 +43,15 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/.github/scripts/validate-supabase-env.sh"
         working-directory: .
 
+
       - name: Install dependencies
         run: npm ci
 
       - name: Build iOS IPA with EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: >-
-          eas build
+          npx eas-cli@latest build
           --platform ios
           --profile ipa
           --non-interactive

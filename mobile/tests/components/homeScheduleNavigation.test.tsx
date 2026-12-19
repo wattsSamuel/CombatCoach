@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 
 import HomeScreen from '../../app/index';
 import { toDateKey } from '../../utils/dates';
-import { list, save } from '../../repositories/records';
+import { completeClass, list, save } from '../../repositories/records';
 import { addDays } from '../../utils/coaching';
 
 const mockToday = toDateKey(new Date());
@@ -117,6 +117,36 @@ it('shows actionable attendance, plan, payment and template insights', async () 
   expect(screen.getByLabelText('30-day attendance: 100%')).toBeTruthy();
   expect(screen.getByLabelText('1 active plans: 50%')).toBeTruthy();
   expect(screen.getByLabelText('Reusable templates: 1')).toBeTruthy();
+});
+
+it('counts the roster as attended when a class is completed without attendance edits', async () => {
+  jest.mocked(list).mockImplementation(async (kind) => {
+    if (kind === 'classes') return [{
+      id: 'class-1',
+      createdAt: '',
+      fields: {
+        name: 'Boxing',
+        date: mockToday,
+        startTime: '10:00',
+        rosterStudentIds: '["s1","s2"]',
+      },
+    }];
+    return [];
+  });
+  jest.mocked(completeClass).mockClear();
+
+  await render(<HomeScreen />);
+  await fireEvent.press(await screen.findByText('Mark completed'));
+
+  expect(completeClass).toHaveBeenCalledWith(
+    'class-1',
+    expect.objectContaining({
+      status: 'Completed',
+      attendedStudentIds: '["s1","s2"]',
+    }),
+    'class-class-1',
+    expect.any(Object)
+  );
 });
 
 it('guides first-use setup from the dashboard and allows dismissal', async () => {
