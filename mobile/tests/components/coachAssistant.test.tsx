@@ -15,6 +15,10 @@ jest.mock("../../services/supabase", () => ({
 }));
 
 it("returns the useful non-2xx Edge Function message", async () => {
+  const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const originalKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  process.env.EXPO_PUBLIC_SUPABASE_URL = "https://project-ref.supabase.co";
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test-key";
   jest.mocked(getCloudClient).mockResolvedValue({
     auth: {
       getSession: jest.fn().mockResolvedValue({
@@ -36,7 +40,15 @@ it("returns the useful non-2xx Edge Function message", async () => {
       avoidRepeats: true,
       availableTechniques: ["Jab", "Cross"],
     })).rejects.toThrow("OpenAI rate or billing limit reached");
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://project-ref.supabase.co/functions/v1/coach-assistant",
+      expect.objectContaining({ method: "POST" })
+    );
   } finally {
     globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    else process.env.EXPO_PUBLIC_SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    else process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = originalKey;
   }
 });
