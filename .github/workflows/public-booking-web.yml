@@ -44,6 +44,10 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
+      - name: Validate Supabase public configuration
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/validate-supabase-env.sh"
+        working-directory: .
+
       - run: npm ci
 
       - name: Export web application

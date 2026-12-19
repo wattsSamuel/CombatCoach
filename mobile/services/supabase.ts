@@ -4,6 +4,7 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { validateSupabasePublicConfig } from "./supabaseConfig";
 
 type Manifest = { generation: string; count: number };
 const queues = new Map<string, Promise<unknown>>();
@@ -121,9 +122,7 @@ export function getCloudClient(): Promise<SupabaseClient> {
   if (!clientPromise) {
     clientPromise = (async () => {
       if (Platform.OS === "web") throw new Error("Cloud sync is available on Android and iOS only.");
-      const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-      const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-      if (!url || !key) throw new Error("Cloud sync is not configured in this build.");
+      const { url, key } = validateSupabasePublicConfig();
       await ensureSecurePkce();
       return createClient(url, key, {
         global: { fetch: timedFetch },
@@ -146,14 +145,12 @@ export function getCloudClient(): Promise<SupabaseClient> {
 export const cloudRedirect = "com.srlwatts.mobile://auth/callback";
 
 export function getCloudProjectUrl() {
-  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  if (!url) throw new Error("Cloud sync is not configured in this build.");
+  const { url } = validateSupabasePublicConfig();
   return url;
 }
 
 export function createSyncClient(accessToken: string) {
-  const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!key) throw new Error("Cloud sync is not configured in this build.");
+  const { key } = validateSupabasePublicConfig();
   return createClient(getCloudProjectUrl(), key, {
     global: {
       headers: { Authorization: `Bearer ${accessToken}` },

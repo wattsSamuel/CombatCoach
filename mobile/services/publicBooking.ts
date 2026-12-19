@@ -3,6 +3,7 @@ import { createSyncClient, getCloudClient, getCloudProjectUrl } from "./supabase
 import { Fields } from "../repositories/records";
 import { availabilityForDay } from "../utils/schedulingPolicies";
 import { findBookingClassConflict } from "../utils/bookingSchedule";
+import { validateSupabasePublicConfig } from "./supabaseConfig";
 
 export type PublicSlot = { id: string; coach: string; starts_at: string; ends_at: string };
 
@@ -11,9 +12,10 @@ function getPublicClient() {
   if (!process.env.EXPO_PUBLIC_SUPABASE_URL || !process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     throw new Error("Public booking is not configured. Contact your coach.");
   }
+  const config = validateSupabasePublicConfig();
   publicClient ??= createClient(
-    getCloudProjectUrl(),
-    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    config.url,
+    config.key,
     { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
   );
   return publicClient;

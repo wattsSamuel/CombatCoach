@@ -20,8 +20,8 @@ const originalKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 beforeAll(() => {
   Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
-  process.env.EXPO_PUBLIC_SUPABASE_URL = "https://project.example";
-  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "public-test-key";
+  process.env.EXPO_PUBLIC_SUPABASE_URL = "https://project-ref.supabase.co";
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test-key";
 });
 
 afterAll(() => {

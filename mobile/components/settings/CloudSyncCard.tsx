@@ -7,6 +7,7 @@ import type { SyncValue } from "../../utils/cloudSyncEngine";
 import { Button, Card, Field, Label } from "../CoachUI";
 import { getCloudClient } from "../../services/supabase";
 import { disconnectCloudOwner } from "../../repositories/cloudSyncRepository";
+import { testSupabasePublicConnection } from "../../services/supabaseConfig";
 
 function display(value: SyncValue) {
   return value === null ? "Deleted" : JSON.stringify(JSON.parse(value), null, 2);
@@ -19,6 +20,7 @@ export default function CloudSyncCard() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [configMessage, setConfigMessage] = useState("");
   if (!cloud) return null;
 
   const run = async (action: () => Promise<void>) => {
@@ -83,6 +85,20 @@ export default function CloudSyncCard() {
         Sync coaching records between your devices. Photos, videos and device preferences stay on this device.
         Automatic sync runs when you return to Home. An internet connection is required.
       </Label>
+      <Button
+        title="Test Supabase connection"
+        secondary
+        disabled={busy}
+        onPress={() => {
+          setConfigMessage("");
+          void testSupabasePublicConnection()
+            .then(summary => setConfigMessage(
+              `Connected to ${summary.projectRef} using a ${summary.keyType} client key.`
+            ))
+            .catch(cause => setConfigMessage(String(cause)));
+        }}
+      />
+      {configMessage !== "" && <Label>{configMessage}</Label>}
       {timerRunning && <Label>Sync is paused while the timer is running.</Label>}
       {!cloud.email ? (
         <>
