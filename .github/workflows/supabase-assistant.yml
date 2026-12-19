@@ -7,6 +7,10 @@ on:
         description: Supabase project reference (overrides configured values)
         required: false
         type: string
+  pull_request:
+    paths:
+      - .github/workflows/supabase-assistant.yml
+      - backend/coach-assistant/**
 
 permissions:
   contents: read
@@ -16,7 +20,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Coach Assistant
+        run: deno check backend/coach-assistant/index.ts
+
   deploy:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
