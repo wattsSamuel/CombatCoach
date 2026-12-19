@@ -22,24 +22,21 @@ it("returns the useful non-2xx Edge Function message", async () => {
         error: null,
       }),
     },
-    functions: {
-      invoke: jest.fn().mockResolvedValue({
-        data: null,
-        error: {
-          message: "Edge Function returned a non-2xx status code",
-          context: new Response(JSON.stringify({
-            error: "OpenAI rate or billing limit reached. Check your OpenAI usage and billing.",
-          }), { status: 429 }),
-        },
-      }),
-    },
   } as never);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({
+    error: "OpenAI rate or billing limit reached. Check your OpenAI usage and billing.",
+  }), { status: 429 }));
 
-  await expect(coachAssistant({
-    type: "combo",
-    style: "Boxing",
-    length: 5,
-    avoidRepeats: true,
-    availableTechniques: ["Jab", "Cross"],
-  })).rejects.toThrow("OpenAI rate or billing limit reached");
+  try {
+    await expect(coachAssistant({
+      type: "combo",
+      style: "Boxing",
+      length: 5,
+      avoidRepeats: true,
+      availableTechniques: ["Jab", "Cross"],
+    })).rejects.toThrow("OpenAI rate or billing limit reached");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

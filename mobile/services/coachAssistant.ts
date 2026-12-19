@@ -1,6 +1,7 @@
 import { getCloudClient } from "./supabase";
 import { list } from "../repositories/records";
 import { readUserAiApiKey } from "./aiCredentials";
+import { validateSupabasePublicConfig } from "./supabaseConfig";
 
 export type CoachAssistantTask =
   | { type: "class-plan"; className: string; durationMinutes: number; level?: string; goals?: string }
@@ -45,33 +46,52 @@ export async function coachAssistant(task: CoachAssistantTask) {
   if (!session.data.session) {
     throw new Error("Connect and sign in to Cloud sync in Settings before using the coach assistant.");
   }
-  const response = await client.functions.invoke("coach-assistant", {
-    body: { ...task, apiKey },
-    timeout: 60_000,
-  });
-  if (response.error) {
-    let detail = "";
-    const context = (response.error as { context?: unknown }).context;
-    if (context instanceof Response) {
-      try {
-        const body: unknown = await context.clone().json();
-        if (
-          body &&
-          typeof body === "object" &&
-          "error" in body &&
-          typeof body.error === "string"
-        ) {
-          detail = body.error;
-        } else {
-          detail = await context.clone().text();
-        }
-      } catch {
-        detail = "";
-      }
+  const { url, key } = validateSupabasePublicConfig();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60_000);
+  let response: Response;
+  try {
+    response = await fetch(`${url}/functions/v1/coach-assistant`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${session.data.session.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ...task, apiKey }),
+      signal: controller.signal,
+    });
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === "AbortError") {
+      throw new Error("The AI coach assistant timed out. Try again.");
     }
-    throw new Error(detail || response.error.message || "The AI coach assistant request failed.");
+    throw new Error(`Could not reach the AI coach assistant: ${String(cause)}`);
+  } finally {
+    clearTimeout(timeout);
   }
-  const result: unknown = response.data;
+  let result: unknown;
+  const raw = await response.text();
+  try {
+    result = raw ? JSON.parse(raw) : undefined;
+  } catch {
+    result = undefined;
+  }
+  if (!response.ok) {
+    const detail =
+      result &&
+      typeof result === "object" &&
+      "error" in result &&
+      typeof result.error === "string"
+        ? result.error
+        : raw;
+    if (response.status === 404) {
+      throw new Error("The coach assistant function is not deployed. Run the Deploy Coach Assistant GitHub workflow.");
+    }
+    if (response.status === 401 && detail.toLowerCase().includes("jwt")) {
+      throw new Error("Your cloud session expired. Sign in to Cloud sync again.");
+    }
+    throw new Error(detail || `AI coach assistant failed with HTTP ${response.status}.`);
+  }
   if (!result || typeof result !== "object") {
     throw new Error("The coach assistant returned an invalid response.");
   }
