@@ -15,5 +15,16 @@ gradle.beforeProject { project ->
     }
     project.repositories {
         maven { url = uri(mavenCentralMirror) }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "MavenCentralGoogleMirror"
+                    url = uri(mavenCentralMirror)
+                }
+            }
+            filter {
+                includeGroup("io.github.ronickg")
+            }
+        }
     }
 }

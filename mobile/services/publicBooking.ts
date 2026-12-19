@@ -3,6 +3,7 @@ import { createSyncClient, getCloudClient, getCloudProjectUrl } from "./supabase
 import { Fields } from "../repositories/records";
 import { availabilityForDay } from "../utils/schedulingPolicies";
 import { findBookingClassConflict } from "../utils/bookingSchedule";
+import { validateSupabasePublicConfig } from "./supabaseConfig";
 
 export type PublicSlot = { id: string; coach: string; starts_at: string; ends_at: string };
 
@@ -11,9 +12,10 @@ function getPublicClient() {
   if (!process.env.EXPO_PUBLIC_SUPABASE_URL || !process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     throw new Error("Public booking is not configured. Contact your coach.");
   }
+  const config = validateSupabasePublicConfig();
   publicClient ??= createClient(
-    getCloudProjectUrl(),
-    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    config.url,
+    config.key,
     { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
   );
   return publicClient;
@@ -87,7 +89,8 @@ export function buildPublicSlots(
   settings: Fields,
   bookings: { id: string; fields: Fields }[],
   classes: { id: string; fields: Fields }[],
-  now = new Date()
+  now = new Date(),
+  explicitAvailability: { id: string; fields: Fields }[] = []
 ) {
   const duration = Math.max(15, Number(settings.publicBookingDurationMinutes) || 60);
   const increment = Math.max(15, Number(settings.publicBookingIncrementMinutes) || 30);
@@ -97,10 +100,21 @@ export function buildPublicSlots(
   const endDate = new Date(now);
   endDate.setDate(endDate.getDate() + days);
   for (const day = new Date(now.getFullYear(), now.getMonth(), now.getDate()); day < endDate; day.setDate(day.getDate() + 1)) {
+    const dateKey = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    const explicitWindows = explicitAvailability
+      .filter(window => window.fields.date === dateKey && window.fields.status !== "Cancelled")
+      .map(window => ({
+        start: window.fields.startTime ?? "",
+        end: window.fields.endTime ?? "",
+      }))
+      .filter(window => /^\d{2}:\d{2}$/.test(window.start) && /^\d{2}:\d{2}$/.test(window.end));
     const availability = availabilityForDay(settings, day.getDay());
-    if (!availability.enabled) continue;
-    const [startHour, startMinute] = availability.start.split(":").map(Number);
-    const [endHour, endMinute] = availability.end.split(":").map(Number);
+    const windows = explicitWindows.length > 0
+      ? explicitWindows
+      : availability.enabled ? [{ start: availability.start, end: availability.end }] : [];
+    for (const window of windows) {
+    const [startHour, startMinute] = window.start.split(":").map(Number);
+    const [endHour, endMinute] = window.end.split(":").map(Number);
     for (
       let minute = startHour * 60 + startMinute;
       minute + duration <= endHour * 60 + endMinute;
@@ -129,6 +143,7 @@ export function buildPublicSlots(
       });
       if (bookedPt) continue;
       slots.push({ startsAt: start.toISOString(), endsAt: end.toISOString() });
+    }
     }
   }
   return slots;

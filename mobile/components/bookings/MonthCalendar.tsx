@@ -17,6 +17,7 @@ type Props = {
   bookingsPerDay: Record<string, number>;
   bookingColorsPerDay?: Record<string, string[]>;
   classesPerDay: Record<string, number>;
+  availabilityPerDay?: Record<string, number>;
   onMoveMonth: (amount: number) => void;
   onToday: () => void;
   onChooseDate: (date: Date) => void;
@@ -28,6 +29,7 @@ export default function MonthCalendar({
   bookingsPerDay,
   bookingColorsPerDay = {},
   classesPerDay,
+  availabilityPerDay = {},
   onMoveMonth,
   onToday,
   onChooseDate,
@@ -91,6 +93,7 @@ export default function MonthCalendar({
             const isSelected = key === selectedDate;
             const count = bookingsPerDay[key] ?? 0;
             const classCount = classesPerDay[key] ?? 0;
+            const availabilityCount = availabilityPerDay[key] ?? 0;
             const configuredBookingColors = bookingColorsPerDay[key] ?? [];
             const bookingColors = Array.from(
               { length: count },
@@ -104,6 +107,7 @@ export default function MonthCalendar({
                   key,
                   count ? `${count} PT ${count === 1 ? 'session' : 'sessions'}` : '',
                   classCount ? `${classCount} ${classCount === 1 ? 'class' : 'classes'}` : '',
+                  availabilityCount ? `${availabilityCount} PT availability ${availabilityCount === 1 ? 'block' : 'blocks'}` : '',
                 ].filter(Boolean).join(', ')}
                 accessibilityState={{ selected: isSelected }}
                 onPress={() => onChooseDate(date)}
@@ -121,7 +125,7 @@ export default function MonthCalendar({
                 ]}>
                   {date.getDate()}
                 </Text>
-                {(count > 0 || classCount > 0) && (
+                {(count > 0 || classCount > 0 || availabilityCount > 0) && (
                   <View style={styles.bookingMarkers}>
                     {bookingColors.map((color, index) => (
                       <View
@@ -140,6 +144,12 @@ export default function MonthCalendar({
                     {classCount > 0 && (
                       <View style={[styles.bookingDot, { backgroundColor: colors.gold }]} />
                     )}
+                    {availabilityCount > 0 && (
+                      <View
+                        testID={`pt-availability-dot-${key}`}
+                        style={[styles.bookingDot, { backgroundColor: colors.success }]}
+                      />
+                    )}
                   </View>
                 )}
               </TouchableOpacity>
@@ -155,6 +165,10 @@ export default function MonthCalendar({
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: colors.gold }]} />
           <Text style={{ color: colors.secondaryText }}>Classes</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: colors.success }]} />
+          <Text style={{ color: colors.secondaryText }}>PT availability</Text>
         </View>
       </View>
     </Card>
