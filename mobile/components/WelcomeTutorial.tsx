@@ -7,7 +7,8 @@ import { useAppTheme } from '../contexts/ThemeContext';
 import { useReducedMotion } from '../hooks/use-reduced-motion';
 import { completeWelcomeTutorial, welcomeTutorialCompleted } from '../utils/onboarding';
 import { logError } from '../utils/errorLog';
-import { Button } from './CoachUI';
+import { Button, Field } from './CoachUI';
+import { saveUserAiApiKey } from '../services/aiCredentials';
 
 const steps: {
   title: string;
@@ -21,13 +22,28 @@ const steps: {
   },
   {
     title: 'Run your day',
-    description: 'Use the home schedule for bookings and classes. Quick add is always nearby for common tasks.',
+    description: 'Schedule PT sessions and classes, set date-specific PT availability, sync events with your device calendar, and publish public booking times.',
     icon: 'calendar-outline',
   },
   {
     title: 'Train and track',
-    description: 'Start a round timer, plan sessions, record attendance, and review progress as you coach.',
+    description: 'Start the keep-awake timer, use the Android timer widget, plan sessions, record attendance, and review student goals and progress.',
     icon: 'stopwatch-outline',
+  },
+  {
+    title: 'Stay connected',
+    description: 'Use WhatsApp, SMS, email or the share sheet for booking confirmations, schedule changes and class announcements. Communication history stays with student profiles.',
+    icon: 'chatbubbles-outline',
+  },
+  {
+    title: 'Cloud sync and safety',
+    description: 'Cloud sync keeps approved records between devices. Automatic backups are encrypted, diagnostics redact common personal details, and app lock protects local coaching data.',
+    icon: 'cloud-done-outline',
+  },
+  {
+    title: 'Optional AI coaching',
+    description: 'Add your own OpenAI API key to draft class plans and progress summaries. Your key stays in the device secure keystore, and every suggestion requires coach review.',
+    icon: 'sparkles-outline',
   },
 ];
 
@@ -39,6 +55,7 @@ export default function WelcomeTutorial() {
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [aiApiKey, setAiApiKey] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -58,7 +75,8 @@ export default function WelcomeTutorial() {
     setSaving(true);
     setError('');
     try {
-      await completeWelcomeTutorial();
+      if (aiApiKey.trim()) await saveUserAiApiKey(aiApiKey);
+      await completeWelcomeTutorial(Boolean(aiApiKey.trim()));
       setVisible(false);
     } catch (cause) {
       setError('The tutorial could not be saved. Try again.');
@@ -112,6 +130,16 @@ export default function WelcomeTutorial() {
               {current.description}
             </Text>
           </View>
+
+          {current.title === 'Optional AI coaching' && (
+            <Field
+              label="Your OpenAI API key (optional)"
+              value={aiApiKey}
+              secureTextEntry
+              helper="Stored securely on this device. You can add, replace, or remove it later in Settings."
+              onChange={setAiApiKey}
+            />
+          )}
 
           <View
             accessibilityLabel={`Welcome tutorial step ${step + 1} of ${steps.length}`}

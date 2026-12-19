@@ -1,21 +1,26 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 Deno.serve(async request => {
-  const apiKey = Deno.env.get("OPENAI_API_KEY");
   const model = Deno.env.get("OPENAI_MODEL") ?? "gpt-4o-mini";
-  if (!apiKey) return new Response("Coach assistant is not configured.", { status: 503 });
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
 
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return new Response("Authentication required", { status: 401 });
   const task = await request.json().catch(() => undefined);
-  if (!task || typeof task !== "object" || !["class-plan", "progress-summary"].includes(task.type)) {
+  if (!task || typeof task !== "object" || !["class-plan", "progress-summary", "combo"].includes(task.type)) {
     return new Response("Invalid task", { status: 400 });
   }
+  const apiKey = typeof task.apiKey === "string" ? task.apiKey.trim() : "";
+  if (!apiKey.startsWith("sk-") || apiKey.length > 512) {
+    return new Response("A valid user OpenAI API key is required.", { status: 400 });
+  }
+  delete task.apiKey;
 
   const prompt = task.type === "class-plan"
     ? `Create a combat coaching class plan. Class: ${task.className || "General training"}. Duration: ${task.durationMinutes || 60} minutes. Level: ${task.level || "mixed"}. Goals: ${task.goals || "general improvement"}. Return JSON only: {title,warmup,drills,sparring,notes}. Keep the plan safe, progressive, and appropriate for group coaching.`
-    : `Summarize a student's coaching progress. Student: ${task.studentName || "Student"}. Goals: ${task.goals || "not specified"}. Ratings: ${JSON.stringify(task.ratings || [])}. Coach notes: ${JSON.stringify(task.notes || [])}. Return JSON only: {summary}. Be concise, factual, and avoid medical advice.`;
+    : task.type === "combo"
+      ? `Create one combat-sports combination using only techniques from this allowlist: ${JSON.stringify(task.availableTechniques || [])}. Style: ${task.style || "All styles"}. Difficulty: ${task.difficulty || "mixed"}. Stance: ${task.stance || "Any"}. Tempo: ${task.tempo || "Technical"}. Equipment: ${task.equipment || "Any"}. Exact step count: ${task.length || 5}. Avoid repeating techniques: ${task.avoidRepeats !== false}. Goals: ${task.goals || "a realistic sequence"}. Return JSON only: {name,techniques,notes}. The technique strings must exactly match allowlisted values, and the sequence length must match exactly.`
+      : `Summarize a student's coaching progress. Student: ${task.studentName || "Student"}. Goals: ${task.goals || "not specified"}. Ratings: ${JSON.stringify(task.ratings || [])}. Coach notes: ${JSON.stringify(task.notes || [])}. Return JSON only: {summary}. Be concise, factual, and avoid medical advice.`;
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: {
