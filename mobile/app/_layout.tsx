@@ -110,6 +110,7 @@ function RootStack() {
   const { colors } = useAppTheme();
   const { schedule, running, position } = useTimer();
   const pathname = usePathname();
+  const publicBookingPage = Platform.OS === "web" && pathname === "/booking-request";
   const { width, height } = useWindowDimensions();
   const immersiveTimer = pathname === "/timer" && width > height && schedule.length > 0;
   const seconds = position.seconds;
@@ -173,7 +174,10 @@ function RootStack() {
           title: "Training Schedule",
         }}
       />
-      <Stack.Screen name="booking-request" options={{ title: "Request a Session" }} />
+      <Stack.Screen
+        name="booking-request"
+        options={{ title: "Book a Coaching Session", headerShown: !publicBookingPage }}
+      />
 
       <Stack.Screen
         name="students"
@@ -203,8 +207,8 @@ function RootStack() {
       <Stack.Screen name="coaches" options={{title:"Coaches"}} />
       <Stack.Screen name="gradings" options={{title:"Gradings"}} />
     </Stack>
-    {!immersiveTimer && <BottomNav />}
-    {!immersiveTimer && <QuickAdd />}
+    {!immersiveTimer && !publicBookingPage && <BottomNav />}
+    {!immersiveTimer && !publicBookingPage && <QuickAdd />}
     {pathname === "/" && running && position.phase && (
       <DraggableTimerOverlay
         key={`${width}x${height}`}
@@ -215,16 +219,18 @@ function RootStack() {
         seconds={seconds}
       />
     )}
-    <WelcomeTutorial />
+    {!publicBookingPage && <WelcomeTutorial />}
     </View>
   );
 }
 
 export default function RootLayout() {
+  const pathname = usePathname();
   useEffect(() => {
     installGlobalHandlers();
+    if (Platform.OS === "web" && pathname === "/booking-request") return;
     runAutoBackup().catch((e) => logError(e, "auto-backup"));
-  }, []);
+  }, [pathname]);
 
   return (
     <ErrorBoundary>

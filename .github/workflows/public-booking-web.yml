@@ -1,0 +1,58 @@
+name: Deploy Public Booking Web
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment:
+        description: Deployment type
+        required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-booking-web
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Set up Expo and EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      - name: Export web application
+        run: npx expo export --platform web
+
+      - name: Deploy preview
+        if: inputs.deployment == 'preview'
+        run: npx eas-cli@latest deploy --non-interactive
+
+      - name: Deploy production
+        if: inputs.deployment == 'production'
+        run: npx eas-cli@latest deploy --prod --non-interactive
