@@ -17,6 +17,7 @@ import {
 import { clearErrorLog, formatErrorLog, readErrorLog } from "../../utils/errorLog";
 import { shareBackup } from "../../utils/exportBackup";
 import { clearDeviceBackupKey, deviceBackupPassword, decryptBackup, isEncryptedBackup } from "../../utils/encryptedBackup";
+import { clearUserAiApiKey } from "../../services/aiCredentials";
 
 export default function DataSafetyCards({
   lastBackupAt,
@@ -138,6 +139,7 @@ export default function DataSafetyCards({
         await deleteAllAttachments().catch(() => undefined);
         await clearErrorLog();
         await clearDeviceBackupKey();
+        await clearUserAiApiKey();
         setPendingBackup(undefined);
         setBackupPreview(undefined);
         setErrorCount(0);

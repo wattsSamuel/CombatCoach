@@ -156,6 +156,7 @@ export function Field({
   required = false,
   helper,
   error,
+  secureTextEntry = false,
 }: {
   label: string;
   value: string;
@@ -166,6 +167,7 @@ export function Field({
   required?: boolean;
   helper?: string;
   error?: string;
+  secureTextEntry?: boolean;
 }) {
   const { colors } = useAppTheme();
   return (
@@ -180,6 +182,9 @@ export function Field({
         accessibilityState={{ disabled: false }}
         maxFontSizeMultiplier={1.4}
         value={value}
+        secureTextEntry={secureTextEntry}
+        autoCapitalize={secureTextEntry ? "none" : "sentences"}
+        autoCorrect={!secureTextEntry}
         onChangeText={onChange}
         multiline={multiline}
         keyboardType={decimal ? "decimal-pad" : numeric ? "number-pad" : "default"}
