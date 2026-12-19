@@ -261,6 +261,9 @@ export default function RecordsScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [studentView, setStudentView] = useState<"students" | "earnings">("students");
+  const [selectedStudentId, setSelectedStudentId] = useState("all");
+  const [studentFormOpen, setStudentFormOpen] = useState(openCreateForm);
   const [expandedStudentId, setExpandedStudentId] = useState("");
   const [bookingRows, setBookingRows] = useState<Entry[]>();
   const [purchaseRows, setPurchaseRows] = useState<Entry[]>([]);
@@ -512,9 +515,11 @@ export default function RecordsScreen({
             )
           )
       : kind === "students"
-        ? [...selectedRows].sort((left, right) =>
-            (left.fields.name ?? "").localeCompare(right.fields.name ?? "")
-          )
+        ? selectedRows
+            .filter(row => selectedStudentId === "all" || row.id === selectedStudentId)
+            .sort((left, right) =>
+              (left.fields.name ?? "").localeCompare(right.fields.name ?? "")
+            )
         : [...selectedRows].sort((left, right) =>
           compareUpcomingDate(
             left.fields.date,
@@ -586,6 +591,30 @@ export default function RecordsScreen({
     setSelectedTemplateId("");
     setStatusMessage("");
     setStatusWarning(false);
+    if (kind === "students") setStudentFormOpen(false);
+  };
+
+  const toggleStudentForm = () => {
+    if (!studentFormOpen) {
+      reset();
+      setStudentFormOpen(true);
+      requestAnimationFrame(() =>
+        pageRef.current?.scrollTo({ y: formOffset.current, animated: true })
+      );
+      return;
+    }
+    if (!hasUnsavedChanges) {
+      reset();
+      return;
+    }
+    Alert.alert(
+      "Discard changes?",
+      "Your unsaved record changes will be lost.",
+      [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Discard", style: "destructive", onPress: () => reset() },
+      ]
+    );
   };
 
   const loadClassTemplate = (templateId: string) => {
@@ -1113,6 +1142,10 @@ export default function RecordsScreen({
     setFields(editFields);
     setBaselineFields(editFields);
     setEditing(row.id);
+    if (kind === "students") {
+      setStudentView("students");
+      setStudentFormOpen(true);
+    }
     setError("");
     setStatusMessage("");
     setRepeatWeekly(false);
@@ -1197,9 +1230,10 @@ export default function RecordsScreen({
     if (!openCreateForm || !recordsLoaded || openedCreateForm.current) return;
     openedCreateForm.current = true;
     requestAnimationFrame(() => {
+      if (kind === "students") setStudentFormOpen(true);
       pageRef.current?.scrollTo({ y: formOffset.current, animated: false });
     });
-  }, [openCreateForm, recordsLoaded]);
+  }, [kind, openCreateForm, recordsLoaded]);
   useEffect(() => {
     if (!recordId || !recordsLoaded || openedRecordId.current === recordId) return;
     const row = rows.find((entry) => entry.id === recordId);
@@ -1369,8 +1403,93 @@ export default function RecordsScreen({
       scrollRef={pageRef}
       refreshing={refreshing}
       onRefresh={pullToRefresh}
-      footer={<Button title={busy ? "Saving on this device…" : editing ? "Update" : "Save"} onPress={submit} disabled={busy} accessibilityState={{ busy }} />}
+      footer={
+        kind === "students" && (studentView === "earnings" || !studentFormOpen)
+          ? undefined
+          : <Button title={busy ? "Saving on this device…" : editing ? "Update" : "Save"} onPress={submit} disabled={busy} accessibilityState={{ busy }} />
+      }
     >
+      {kind === "students" && (
+        <View accessibilityRole="tablist" style={styles.studentTabs}>
+          {([
+            { value: "students", label: "Students" },
+            { value: "earnings", label: "Earnings" },
+          ] as const).map(tab => {
+            const selected = studentView === tab.value;
+            return (
+              <TouchableOpacity
+                key={tab.value}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                onPress={() => setStudentView(tab.value)}
+                style={[
+                  styles.studentTab,
+                  {
+                    backgroundColor: selected ? colors.primary : colors.secondaryButton,
+                    borderColor: selected ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: selected ? "#FFFFFF" : colors.text,
+                    fontWeight: "800",
+                  }}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+      {kind === "students" && studentView === "students" && (
+        <Card>
+          <View style={styles.studentBrowserHeading}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>STUDENTS</Text>
+              <Text style={[styles.studentBrowserCount, { color: colors.secondaryText }]}>
+                {rows.length} student{rows.length === 1 ? "" : "s"}
+              </Text>
+            </View>
+            <Button
+              title={studentFormOpen ? "Close student form" : "Add a student"}
+              secondary={studentFormOpen}
+              compact
+              onPress={toggleStudentForm}
+            />
+          </View>
+          <OptionPicker
+            label="View a student"
+            title="View a student"
+            placeholder="All students"
+            value={selectedStudentId}
+            options={[
+              { label: "All students", value: "all" },
+              ...[...rows]
+                .sort((left, right) =>
+                  (left.fields.name ?? "").localeCompare(right.fields.name ?? "")
+                )
+                .map(student => ({
+                  label: student.fields.name?.trim() || "Unnamed student",
+                  value: student.id,
+                })),
+            ]}
+            onChange={value => {
+              setSelectedStudentId(value);
+              setExpandedStudentId("");
+            }}
+            searchable
+            searchLabel="Search students"
+          />
+          <Field
+            label="Search student details"
+            value={search}
+            onChange={setSearch}
+          />
+        </Card>
+      )}
+
       {kind === "classes" && (
         <View>
           <ClassCalendar
@@ -1434,6 +1553,7 @@ export default function RecordsScreen({
         </Card>
       )}
 
+      {(kind !== "students" || (studentView === "students" && studentFormOpen)) && (
       <View onLayout={(event) => { formOffset.current = event.nativeEvent.layout.y; }}>
       <Card flat>
         {kind === "classes" && (
@@ -1729,6 +1849,7 @@ export default function RecordsScreen({
         )}
       </Card>
       </View>
+      )}
 
       {error !== "" && (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: colors.accentText }}>
@@ -1743,12 +1864,14 @@ export default function RecordsScreen({
           {statusMessage}
         </Text>
       )}
-      <Field
-        label={kind === "students" ? `Search ${rows.length} students` : "Search records"}
-        value={search}
-        onChange={setSearch}
-      />
-      {kind === "students" && search.trim() !== "" && (
+      {kind !== "students" && (
+        <Field
+          label="Search records"
+          value={search}
+          onChange={setSearch}
+        />
+      )}
+      {kind === "students" && studentView === "students" && search.trim() !== "" && (
         <Label>
           {visibleRows.length} matching student{visibleRows.length === 1 ? "" : "s"}
         </Label>
@@ -1774,7 +1897,7 @@ export default function RecordsScreen({
           </Label>
         </AsyncState>
       )}
-      {kind !== "classes" && rows.length === 0 && (
+      {kind !== "classes" && rows.length === 0 && (kind !== "students" || studentView === "students") && (
         <AsyncState
           loading={!recordsLoaded}
           error={error}
@@ -1782,11 +1905,15 @@ export default function RecordsScreen({
           onRetry={() => void refresh()}
           loadingLabel={`Loading ${title.toLowerCase()}…`}
         >
-          <Label>{`No ${title.toLowerCase()} records yet. Add the first one above.`}</Label>
+          <Label>
+            {kind === "students"
+              ? "No students yet. Choose Add a student to create the first profile."
+              : `No ${title.toLowerCase()} records yet. Add the first one above.`}
+          </Label>
         </AsyncState>
       )}
 
-      {kind === "students" && (
+      {kind === "students" && studentView === "earnings" && (
         <Card>
           <Text style={[styles.sectionEyebrow, { color: colors.accentText }]}>EARNINGS</Text>
           {bookingError !== "" && <Label>Could not load PT earnings data: {bookingError}</Label>}
@@ -1827,7 +1954,7 @@ export default function RecordsScreen({
         </Card>
       )}
 
-      {visibleRows.map((row) => {
+      {(kind !== "students" || studentView === "students") && visibleRows.map((row) => {
         const autoExpandStudents = kind === "students" && visibleRows.length <= 2;
         const studentExpanded =
           kind !== "students" ||
@@ -2145,6 +2272,29 @@ const styles = StyleSheet.create({
   },
   studentProfile: {
     gap: 14,
+  },
+  studentBrowserHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  studentBrowserCount: {
+    marginTop: 3,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  studentTabs: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  studentTab: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
   },
   studentToggle: {
     minHeight: 44,

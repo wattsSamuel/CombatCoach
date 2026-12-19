@@ -1,13 +1,30 @@
+def mavenCentralMirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = uri(mavenCentralMirror) }
+        google()
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
 gradle.beforeProject { project ->
-  project.repositories.exclusiveContent {
-    forRepository {
-      maven {
-        name = "MavenCentralGoogleMirror"
-        url = uri("https://maven-central.storage-download.googleapis.com/maven2")
-      }
+    project.buildscript.repositories {
+        maven { url = uri(mavenCentralMirror) }
     }
-    filter {
-      includeGroup("io.github.ronickg")
+    project.repositories {
+        maven { url = uri(mavenCentralMirror) }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "MavenCentralGoogleMirror"
+                    url = uri(mavenCentralMirror)
+                }
+            }
+            filter {
+                includeGroup("io.github.ronickg")
+            }
+        }
     }
-  }
 }
