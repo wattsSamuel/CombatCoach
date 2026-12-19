@@ -47,8 +47,30 @@ export async function coachAssistant(task: CoachAssistantTask) {
   }
   const response = await client.functions.invoke("coach-assistant", {
     body: { ...task, apiKey },
+    timeout: 60_000,
   });
-  if (response.error) throw response.error;
+  if (response.error) {
+    let detail = "";
+    const context = (response.error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      try {
+        const body: unknown = await context.clone().json();
+        if (
+          body &&
+          typeof body === "object" &&
+          "error" in body &&
+          typeof body.error === "string"
+        ) {
+          detail = body.error;
+        } else {
+          detail = await context.clone().text();
+        }
+      } catch {
+        detail = "";
+      }
+    }
+    throw new Error(detail || response.error.message || "The AI coach assistant request failed.");
+  }
   const result: unknown = response.data;
   if (!result || typeof result !== "object") {
     throw new Error("The coach assistant returned an invalid response.");
