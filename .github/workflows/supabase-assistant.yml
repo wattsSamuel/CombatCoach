@@ -72,8 +72,8 @@ jobs:
           --project-ref "$SUPABASE_PROJECT_REF"
 
       - name: Deploy Coach Assistant
-        run: >-
-          supabase functions deploy coach-assistant
-          --entrypoint coach-assistant/index.ts
-          --project-ref "$SUPABASE_PROJECT_REF"
+        run: |
+          mkdir -p supabase/functions/coach-assistant
+          cp -R coach-assistant/. supabase/functions/coach-assistant/
+          supabase functions deploy coach-assistant --project-ref "$SUPABASE_PROJECT_REF"
         working-directory: backend
