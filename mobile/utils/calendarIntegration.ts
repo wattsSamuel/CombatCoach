@@ -5,7 +5,7 @@ import { Entry } from "../repositories/records";
 import { parseDateKey, isValidTime, toDateKey } from "./dates";
 import { list } from "../repositories/records";
 
-export type ScheduleEntryType = "PT" | "Class";
+export type ScheduleEntryType = "PT" | "Class" | "Availability";
 type ScheduleCalendarEntry = Pick<Entry, "id" | "fields">;
 
 function eventDates(entry: ScheduleCalendarEntry, type: ScheduleEntryType) {
@@ -21,7 +21,7 @@ function eventDates(entry: ScheduleCalendarEntry, type: ScheduleEntryType) {
   const startDate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
   let endDate: Date;
 
-  if (type === "Class" && fields.endTime && isValidTime(fields.endTime)) {
+  if ((type === "Class" || type === "Availability") && fields.endTime && isValidTime(fields.endTime)) {
     const [endHour, endMinute] = fields.endTime.split(":").map(Number);
     endDate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), endHour, endMinute);
   } else {
@@ -51,7 +51,11 @@ export function calendarEventForEntry(
   ].filter(Boolean).join("\n");
 
   return {
-    title: type === "PT" ? `PT: ${fields.client ?? "Client"}` : fields.name ?? "Class",
+    title: type === "PT"
+      ? `PT: ${fields.client ?? "Client"}`
+      : type === "Availability"
+        ? "PT availability"
+        : fields.name ?? "Class",
     ...eventDates(entry, type),
     notes: notes || undefined,
   };
@@ -90,7 +94,7 @@ export async function addScheduleEntryToCalendar(
   );
   const start = new Date(details.startDate as Date).getTime();
   const end = new Date(details.endDate as Date).getTime();
-  if (overlap.some(event =>
+  if (type !== "Availability" && overlap.some(event =>
     new Date(event.startDate).getTime() < end &&
     new Date(event.endDate).getTime() > start
   )) {

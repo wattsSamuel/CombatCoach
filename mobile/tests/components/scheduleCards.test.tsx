@@ -238,6 +238,14 @@ describe('MonthCalendar', () => {
     expect(screen.getAllByTestId(/^pt-booking-dot-2025-01-10-/)).toHaveLength(4);
   });
 
+  it('marks dates with PT availability', async () => {
+    const calendar = props();
+    await render(<MonthCalendar {...calendar} availabilityPerDay={{ '2025-01-12': 1 }} />);
+
+    expect(screen.getByTestId('pt-availability-dot-2025-01-12')).toBeTruthy();
+    expect(screen.getByLabelText('2025-01-12, 1 PT availability block')).toBeTruthy();
+  });
+
   it('moves between months', async () => {
     const calendar = props();
     await render(<MonthCalendar {...calendar} />);

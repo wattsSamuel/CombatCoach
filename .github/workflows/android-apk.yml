@@ -35,6 +35,9 @@ jobs:
       - run: npx expo prebuild --platform android --no-install
       # arm64 covers nearly all current phones and keeps the build short
       - name: Build release APK
+        shell: bash
+        env:
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
         run: |
           for attempt in 1 2 3; do
             echo "Gradle build attempt $attempt of 3"
