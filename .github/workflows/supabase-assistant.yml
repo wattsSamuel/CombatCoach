@@ -64,16 +64,12 @@ jobs:
         uses: supabase/setup-cli@v1
 
       - name: Set Edge Function secrets
+        if: env.OPENAI_MODEL != ''
         shell: bash
-        run: |
-          if [ -n "$OPENAI_MODEL" ]; then
-            supabase secrets set \
-              OPENAI_MODEL="$OPENAI_MODEL" \
-              --project-ref "$SUPABASE_PROJECT_REF"
-          else
-            supabase secrets unset OPENAI_MODEL \
-              --project-ref "$SUPABASE_PROJECT_REF"
-          fi
+        run: >-
+          supabase secrets set
+          OPENAI_MODEL="$OPENAI_MODEL"
+          --project-ref "$SUPABASE_PROJECT_REF"
 
       - name: Deploy Coach Assistant
         run: >-
