@@ -8,9 +8,12 @@ export type PublicSlot = { id: string; coach: string; starts_at: string; ends_at
 
 let publicClient: SupabaseClient | undefined;
 function getPublicClient() {
+  if (!process.env.EXPO_PUBLIC_SUPABASE_URL || !process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    throw new Error("Public booking is not configured. Contact your coach.");
+  }
   publicClient ??= createClient(
     getCloudProjectUrl(),
-    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
+    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
   );
   return publicClient;
