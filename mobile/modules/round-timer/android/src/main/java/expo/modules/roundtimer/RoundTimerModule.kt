@@ -42,5 +42,15 @@ class RoundTimerModule : Module() {
       val context = requireNotNull(appContext.reactContext)
       RoundTimerService.state(context)
     }
+
+    AsyncFunction("updateWidget") { title: String, status: String, seconds: Int, running: Boolean ->
+      RoundTimerWidget.updateAll(
+        requireNotNull(appContext.reactContext),
+        title,
+        status,
+        seconds,
+        running
+      )
+    }
   }
 }

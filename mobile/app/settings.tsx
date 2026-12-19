@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Text } from "react-native";
+import { Alert, Text } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { useFocusEffect } from "expo-router";
 
@@ -16,6 +16,7 @@ import { readTimerSoundSettings } from "../utils/timerSounds";
 import { useTimer } from "../contexts/TimerContext";
 import { useCloudSync } from "../contexts/cloudSyncState";
 import { weekDays } from "../utils/schedulingPolicies";
+import * as Calendar from "expo-calendar";
 
 export default function Settings() {
   const [values, setValues] = useState<Fields>({
@@ -91,6 +92,32 @@ export default function Settings() {
       setMessage(String(cause));
     } finally {
       setThemeBusy(false);
+    }
+  };
+
+  const chooseCalendar = async () => {
+    setBusy(true);
+    try {
+      const permission = await Calendar.requestCalendarPermissions();
+      if (permission.status !== "granted") throw new Error("Calendar access is required to select a destination.");
+      const calendars = (await Calendar.getCalendars(Calendar.EntityTypes.EVENT))
+        .filter(calendar => calendar.allowsModifications);
+      if (calendars.length === 0) throw new Error("No writable calendars are available.");
+      Alert.alert("Calendar destination", "Choose where Combat Coach creates linked events.", [
+        ...calendars.slice(0, 8).map(calendar => ({
+          text: calendar.title,
+          onPress: () => {
+            set("calendarId", calendar.id);
+            set("calendarTitle", calendar.title);
+            setMessage(`Calendar selected: ${calendar.title}. Save preferences to apply.`);
+          },
+        })),
+        { text: "Cancel", style: "cancel" },
+      ]);
+    } catch (cause) {
+      setMessage(String(cause));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -183,6 +210,13 @@ export default function Settings() {
       </Card>
 
       <Card flat>
+        <FormSection title="Device calendar" description="Choose the calendar used for new linked sessions.">
+          <Label>Destination: {values.calendarTitle || "Automatic (primary writable calendar)"}</Label>
+          <Button title="Choose calendar" secondary disabled={busy} onPress={() => void chooseCalendar()} />
+        </FormSection>
+      </Card>
+
+      <Card flat>
         <FormSection title="Reminders" collapsedSummary={values.dailyReminder === "on" ? `Daily at ${values.dailyReminderTime || "07:00"}` : "Off"} defaultOpen={values.dailyReminder === "on"}>
         <Button
           title={`Daily schedule summary: ${values.dailyReminder === "on" ? "On" : "Off"}`}
@@ -243,6 +277,24 @@ export default function Settings() {
             title={`Enforce availability: ${values.coachAvailabilityEnabled === "true" ? "On" : "Off"}`}
             secondary={values.coachAvailabilityEnabled !== "true"}
             onPress={() => set("coachAvailabilityEnabled", values.coachAvailabilityEnabled === "true" ? "false" : "true")}
+          />
+          <Field
+            label="Public booking duration (minutes)"
+            numeric
+            value={values.publicBookingDurationMinutes ?? "60"}
+            onChange={value => set("publicBookingDurationMinutes", value)}
+          />
+          <Field
+            label="Public slot increment (minutes)"
+            numeric
+            value={values.publicBookingIncrementMinutes ?? "30"}
+            onChange={value => set("publicBookingIncrementMinutes", value)}
+          />
+          <Field
+            label="Public booking window (days)"
+            numeric
+            value={values.publicBookingWindowDays ?? "30"}
+            onChange={value => set("publicBookingWindowDays", value)}
           />
           {weekDays.map((day, index) => {
             const enabled = values[`availability${index}Enabled`] !== "false";
@@ -318,6 +370,40 @@ export default function Settings() {
             onChange={value => set("paymentReminderTemplate", value)}
           />
           <Label>Available placeholders: client, date, time, amount, coach.</Label>
+        </FormSection>
+      </Card>
+
+      <Card flat>
+        <FormSection title="Communication templates" description="Placeholders: {{client}}, {{date}}, {{time}}, {{class}}, {{coach}}." defaultOpen={false}>
+          <Field
+            label="Booking confirmation"
+            multiline
+            value={values.bookingConfirmationTemplate ?? "Hi {{client}}, your session with {{coach}} is confirmed for {{date}} at {{time}}."}
+            onChange={value => set("bookingConfirmationTemplate", value)}
+          />
+          <Field
+            label="Schedule change"
+            multiline
+            value={values.scheduleChangeTemplate ?? "Hi {{client}}, your session has moved to {{date}} at {{time}}. {{coach}}"}
+            onChange={value => set("scheduleChangeTemplate", value)}
+          />
+          <Field
+            label="Class announcement"
+            multiline
+            value={values.classAnnouncementTemplate ?? "Hi {{client}}, an update for {{class}}. {{coach}}"}
+            onChange={value => set("classAnnouncementTemplate", value)}
+          />
+        </FormSection>
+      </Card>
+
+      <Card flat>
+        <FormSection title="AI coach assistant" description="Optional cloud-based drafting. Review every suggestion before use." collapsedSummary={values.aiAssistEnabled === "true" ? "Enabled" : "Off"} defaultOpen={false}>
+          <Label>When enabled, class goals and progress summaries are sent to the configured assistant provider. Do not include medical, sensitive, or unnecessary client information.</Label>
+          <Button
+            title={`AI drafting: ${values.aiAssistEnabled === "true" ? "On" : "Off"}`}
+            secondary={values.aiAssistEnabled !== "true"}
+            onPress={() => set("aiAssistEnabled", values.aiAssistEnabled === "true" ? "false" : "true")}
+          />
         </FormSection>
       </Card>
 

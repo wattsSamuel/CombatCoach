@@ -19,6 +19,7 @@ type NativeTimer = {
   ): Promise<void>;
   stop(): Promise<void>;
   getState(): Promise<NativeTimerState | null>;
+  updateWidget(title: string, status: string, seconds: number, running: boolean): Promise<void>;
 };
 
 export type NativeTimerState = {
@@ -181,4 +182,13 @@ export async function stopLockScreenTimer() {
 
 export async function getLockScreenTimerState(): Promise<NativeTimerState | null> {
   return nativeTimer ? nativeTimer.getState() : null;
+}
+
+export async function updateTimerWidget(
+  title: string,
+  status: string,
+  seconds: number,
+  running: boolean
+) {
+  if (nativeTimer) await nativeTimer.updateWidget(title, status, seconds, running);
 }

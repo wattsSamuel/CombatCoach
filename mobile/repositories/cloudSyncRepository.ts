@@ -257,6 +257,15 @@ export async function cloudOwner() {
   );
 }
 
+export async function disconnectCloudOwner() {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM cloud_sync_owner WHERE singleton = 1");
+    await db.runAsync("DELETE FROM cloud_sync_baselines");
+    await db.runAsync("DELETE FROM cloud_sync_reminders");
+  });
+}
+
 export const cloudSyncRepository: SyncLocalStore = {
   async keys() {
     const db = await getDatabase();
