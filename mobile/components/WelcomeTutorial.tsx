@@ -7,8 +7,7 @@ import { useAppTheme } from '../contexts/ThemeContext';
 import { useReducedMotion } from '../hooks/use-reduced-motion';
 import { completeWelcomeTutorial, welcomeTutorialCompleted } from '../utils/onboarding';
 import { logError } from '../utils/errorLog';
-import { Button, Field } from './CoachUI';
-import { saveUserAiApiKey } from '../services/aiCredentials';
+import { Button } from './CoachUI';
 
 const steps: {
   title: string;
@@ -40,11 +39,6 @@ const steps: {
     description: 'Cloud sync keeps approved records between devices. Automatic backups are encrypted, diagnostics redact common personal details, and app lock protects local coaching data.',
     icon: 'cloud-done-outline',
   },
-  {
-    title: 'Optional AI coaching',
-    description: 'Add your own OpenAI API key to draft class plans and progress summaries. Your key stays in the device secure keystore, and every suggestion requires coach review.',
-    icon: 'sparkles-outline',
-  },
 ];
 
 export default function WelcomeTutorial() {
@@ -55,7 +49,6 @@ export default function WelcomeTutorial() {
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [aiApiKey, setAiApiKey] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -75,8 +68,7 @@ export default function WelcomeTutorial() {
     setSaving(true);
     setError('');
     try {
-      if (aiApiKey.trim()) await saveUserAiApiKey(aiApiKey);
-      await completeWelcomeTutorial(Boolean(aiApiKey.trim()));
+      await completeWelcomeTutorial();
       setVisible(false);
     } catch (cause) {
       setError('The tutorial could not be saved. Try again.');
@@ -130,16 +122,6 @@ export default function WelcomeTutorial() {
               {current.description}
             </Text>
           </View>
-
-          {current.title === 'Optional AI coaching' && (
-            <Field
-              label="Your OpenAI API key (optional)"
-              value={aiApiKey}
-              secureTextEntry
-              helper="Stored securely on this device. You can add, replace, or remove it later in Settings."
-              onChange={setAiApiKey}
-            />
-          )}
 
           <View
             accessibilityLabel={`Welcome tutorial step ${step + 1} of ${steps.length}`}

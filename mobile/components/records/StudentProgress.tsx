@@ -1,21 +1,16 @@
 import { Text, View } from "react-native";
-import { useState } from "react";
-
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
-import { Button, Label } from "../CoachUI";
-import { coachAssistant } from "../../services/coachAssistant";
+import { Label } from "../CoachUI";
 
 export default function StudentProgress({
   studentId,
   studentName,
   records,
-  goal,
 }: {
   studentId: string;
   studentName?: string;
   records: Entry[];
-  goal?: string;
 }) {
   const { colors } = useAppTheme();
   const matching = records
@@ -31,34 +26,10 @@ export default function StudentProgress({
   const average = latest.length
     ? latest.reduce((sum, item) => sum + item.rating, 0) / latest.length
     : undefined;
-  const [summary, setSummary] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <Label>PROGRESS DASHBOARD</Label>
       {average !== undefined && <Label>Recent average: {average.toFixed(1)} / 5</Label>}
-      <Button
-        title={busy ? "Drafting summary…" : "Draft progress summary with AI"}
-        secondary
-        disabled={busy || matching.length === 0}
-        onPress={() => {
-          setBusy(true);
-          setError("");
-          void coachAssistant({
-            type: "progress-summary",
-            studentName: studentName ?? "Student",
-            goals: goal,
-            ratings: matching.map(record => `${record.fields.skill || "General"}: ${record.fields.rating || "not rated"}`),
-            notes: matching.map(record => record.fields.notes ?? "").filter(Boolean),
-          }).then(result => setSummary(result.summary ?? ""))
-            .catch(cause => setError(String(cause)))
-            .finally(() => setBusy(false));
-        }}
-      />
-      {error ? <Text accessibilityRole="alert" style={{ color: colors.accentText }}>{error}</Text> : null}
-      {summary ? <Text style={{ color: colors.text }}>{summary}</Text> : null}
       {latest.length > 0 && (
         <View style={{ gap: 8 }}>
           {latest.map((item, index) => (

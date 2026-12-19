@@ -47,7 +47,6 @@ import {
 import { getCombos } from '../repositories/comboRepository';
 import { addScheduleEntryToCalendar, ScheduleEntryType, syncScheduleCalendarEvent, removeScheduleCalendarEvent, pullScheduleCalendarChanges } from '../utils/calendarIntegration';
 import { validateAvailability } from '../utils/schedulingPolicies';
-import { coachAssistant } from '../services/coachAssistant';
 import { buildPublicSlots, publishPublicSlots, publicBookingRequests, reviewPublicBookingRequest, rotatePublicBookingLink } from '../services/publicBooking';
 
 function startsWithinOneHour(booking: { date: string; time: string }) {
@@ -1727,33 +1726,6 @@ export default function Bookings() {
               value={fields.notes ?? ''}
               onChange={notes => setFields(current => ({ ...current, notes }))}
             />
-            <Button
-              title={busy ? 'Drafting plan…' : 'Draft class with AI coach assistant'}
-              secondary
-              disabled={busy || !fields.name?.trim()}
-              onPress={() => {
-                setBusy(true);
-                setError('');
-                const start = Number(fields.startTime?.slice(0, 2) || 9) * 60 + Number(fields.startTime?.slice(3, 5) || 0);
-                const end = Number(fields.endTime?.slice(0, 2) || 10) * 60 + Number(fields.endTime?.slice(3, 5) || 0);
-                void coachAssistant({
-                  type: 'class-plan',
-                  className: fields.name ?? 'Class',
-                  durationMinutes: Math.max(15, end - start),
-                  goals: fields.notes,
-                }).then(result => {
-                  setFields(current => ({
-                    ...current,
-                    warmup: result.warmup ?? current.warmup,
-                    drills: result.drills ?? current.drills,
-                    sparring: result.sparring ?? current.sparring,
-                    notes: result.notes ?? current.notes,
-                  }));
-                  setStatusMessage('AI draft added. Review and edit it before saving.');
-                }).catch(cause => setError(String(cause))).finally(() => setBusy(false));
-              }}
-            />
-            <Label>AI suggestions are drafts for coach review, not safety or medical guidance.</Label>
             </FormSection>
             <FormSection key={`class-advanced-${editing ?? 'new'}`} title="Pay, repeat & reminders" collapsedSummary="Optional" defaultOpen={advancedOpen}>
                 <ClassPayFields
