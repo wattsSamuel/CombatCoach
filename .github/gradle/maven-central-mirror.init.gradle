@@ -1,0 +1,13 @@
+gradle.beforeProject { project ->
+  project.repositories.exclusiveContent {
+    forRepository {
+      maven {
+        name = "MavenCentralGoogleMirror"
+        url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+      }
+    }
+    filter {
+      includeGroup("io.github.ronickg")
+    }
+  }
+}

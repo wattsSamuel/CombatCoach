@@ -34,7 +34,25 @@ jobs:
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
       # arm64 covers nearly all current phones and keeps the build short
-      - run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - name: Build release APK
+        shell: bash
+        env:
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
+        run: |
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt"
+            if ./gradlew assembleRelease \
+              -PreactNativeArchitectures=arm64-v8a \
+              --no-daemon \
+              --max-workers=2 \
+              --init-script "$GITHUB_WORKSPACE/.github/gradle/maven-central-mirror.init.gradle"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
         working-directory: mobile/android
       - uses: actions/upload-artifact@v4
         with:

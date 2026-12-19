@@ -57,6 +57,11 @@ function startsWithinOneHour(booking: { date: string; time: string }) {
   return startsAt > Date.now() && reminderAt <= Date.now();
 }
 
+function minutesDifference(start: string, end: string) {
+  const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  return toMinutes(end) - toMinutes(start);
+}
+
 function emptyFields(date: string): Fields {
   return { client: '', date, time: '09:00', duration: '60', notes: '' };
 }
@@ -96,6 +101,9 @@ export default function Bookings() {
   const [currency, setCurrency] = useState('GBP');
   const [coachSettings, setCoachSettings] = useState<Fields>({});
   const [bookingRequests, setBookingRequests] = useState<Entry[]>([]);
+  const [ptAvailability, setPtAvailability] = useState<Entry[]>([]);
+  const [availabilityStart, setAvailabilityStart] = useState('09:00');
+  const [availabilityEnd, setAvailabilityEnd] = useState('17:00');
   const [classesLoaded, setClassesLoaded] = useState(false);
   const [selectedDate, setSelectedDate] = useState(today);
   const [month, setMonth] = useState(() => monthStart(new Date()));
@@ -257,6 +265,22 @@ export default function Bookings() {
     } catch (cause) {
       setError(String(cause));
     }
+    try {
+      const savedAvailability = await list('pt-availability');
+      setPtAvailability(await Promise.all(savedAvailability.map(async window => {
+        if (!window.fields.calendarEventId || window.fields.status === 'Cancelled') return window;
+        try {
+          const fields = await pullScheduleCalendarChanges(window, 'Availability');
+          if (!fields || JSON.stringify(fields) === JSON.stringify(window.fields)) return window;
+          await save('pt-availability', fields, window.id);
+          return { ...window, fields };
+        } catch {
+          return window;
+        }
+      })));
+    } catch (cause) {
+      setError(String(cause));
+    }
   }, []);
 
   useFocusEffect(useCallback(() => {
@@ -291,6 +315,13 @@ export default function Bookings() {
     if (date) counts[date] = (counts[date] ?? 0) + 1;
     return counts;
   }, {}), [classes]);
+  const availabilityPerDay = useMemo(() => ptAvailability
+    .filter(entry => entry.fields.status !== 'Cancelled')
+    .reduce<Record<string, number>>((counts, entry) => {
+      const date = entry.fields.date;
+      if (date) counts[date] = (counts[date] ?? 0) + 1;
+      return counts;
+    }, {}), [ptAvailability]);
   const bookingColorsPerDay = useMemo(() => {
     const result: Record<string, string[]> = {};
     bookings.filter(booking => booking.fields.status !== 'Cancelled').forEach(booking => {
@@ -344,6 +375,10 @@ export default function Bookings() {
       )
     ),
   [classes, selectedDate]);
+  const selectedAvailability = useMemo(() => ptAvailability
+    .filter(entry => entry.fields.date === selectedDate && entry.fields.status !== 'Cancelled')
+    .sort((left, right) => (left.fields.startTime ?? '').localeCompare(right.fields.startTime ?? '')),
+  [ptAvailability, selectedDate]);
 
   const selectedSchedule = useMemo(() => [
     ...selectedBookings.map(booking => ({
@@ -1199,11 +1234,65 @@ export default function Bookings() {
     }
   };
 
+  const savePtAvailability = async () => {
+    if (!validDate(selectedDate) || !isValidTime(availabilityStart) || !isValidTime(availabilityEnd) || availabilityEnd <= availabilityStart) {
+      setError('Choose a valid date and an end time later than the start time.');
+      return;
+    }
+    const overlapsAvailability = ptAvailability.some(window =>
+      window.fields.date === selectedDate &&
+      window.fields.status !== 'Cancelled' &&
+      (window.fields.startTime ?? '23:59') < availabilityEnd &&
+      (window.fields.endTime ?? '00:00') > availabilityStart
+    );
+    if (overlapsAvailability) {
+      setError('This overlaps another PT availability block on the selected date.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const id = Crypto.randomUUID();
+      const entry: Entry = {
+        id,
+        createdAt: new Date().toISOString(),
+        fields: {
+          date: selectedDate,
+          startTime: availabilityStart,
+          endTime: availabilityEnd,
+          duration: String(minutesDifference(availabilityStart, availabilityEnd)),
+          status: 'Available',
+          coach: coachName,
+        },
+      };
+      await save('pt-availability', entry.fields, id);
+      try {
+        const calendar = await addScheduleEntryToCalendar(entry, 'Availability', coachName);
+        await save('pt-availability', {
+          ...entry.fields,
+          calendarEventId: calendar.id,
+          calendarId: calendar.calendarId,
+        }, id);
+      } catch (calendarError) {
+        setError(`Availability saved, but it was not linked to your device calendar: ${String(calendarError)}`);
+      }
+      setStatusMessage('PT availability added.');
+      await refresh();
+      hapticSuccess();
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const publishSelfBooking = async () => {
     setBusy(true);
     try {
       const token = await rotatePublicBookingLink(coachName || 'Coach');
-      const slotCount = await publishPublicSlots(buildPublicSlots(coachSettings, bookings, classes));
+      const slotCount = await publishPublicSlots(
+        buildPublicSlots(coachSettings, bookings, classes, new Date(), ptAvailability)
+      );
       const base = process.env.EXPO_PUBLIC_BOOKING_URL || Linking.createURL('/booking-request');
       const separator = base.includes('?') ? '&' : '?';
       const link = `${base}${separator}token=${encodeURIComponent(token)}`;
@@ -1263,6 +1352,7 @@ export default function Bookings() {
           bookingsPerDay={bookingsPerDay}
           bookingColorsPerDay={bookingColorsPerDay}
           classesPerDay={classesPerDay}
+          availabilityPerDay={availabilityPerDay}
           onMoveMonth={moveMonth}
           onToday={() => {
             const date = new Date();
@@ -1284,6 +1374,49 @@ export default function Bookings() {
       )}
 
       <Label>{formatDate(selectedDate, today)} schedule</Label>
+      <Card flat>
+        <FormSection
+          title="Set PT availability"
+          description="Explicit blocks override weekly public-booking hours for this date."
+          collapsedSummary={selectedAvailability.length > 0 ? `${selectedAvailability.length} block${selectedAvailability.length === 1 ? '' : 's'}` : "None"}
+          defaultOpen={selectedAvailability.length === 0}
+        >
+          <ClockTimePicker
+            label="PT available from"
+            value={availabilityStart}
+            onChange={setAvailabilityStart}
+          />
+          <ClockTimePicker
+            label="PT available until"
+            value={availabilityEnd}
+            onChange={setAvailabilityEnd}
+          />
+          <Button
+            title={`Add PT availability for ${formatDate(selectedDate, today)}`}
+            disabled={busy}
+            onPress={() => void savePtAvailability()}
+          />
+          {selectedAvailability.map(window => (
+            <Card key={window.id}>
+              <Label>PT AVAILABLE · {window.fields.startTime}–{window.fields.endTime}</Label>
+              <Label>{window.fields.calendarEventId ? 'Linked to device calendar' : 'In-app availability only'}</Label>
+              <Button
+                title="Remove availability"
+                secondary
+                disabled={busy}
+                onPress={() => {
+                  setBusy(true);
+                  void removeScheduleCalendarEvent(window)
+                    .then(() => remove('pt-availability', window.id))
+                    .then(() => refresh())
+                    .catch(cause => setError(String(cause)))
+                    .finally(() => setBusy(false));
+                }}
+              />
+            </Card>
+          ))}
+        </FormSection>
+      </Card>
       {timelineEvents.length > 0 && (
         <Card>
           <Label>Day availability</Label>
@@ -1424,8 +1557,8 @@ export default function Bookings() {
           Could not load classes: {classError}
         </Text>
       )}
-      {selectedSchedule.length === 0 ? (
-        <Label>No PT sessions or classes for this day.</Label>
+      {selectedSchedule.length === 0 && selectedAvailability.length === 0 ? (
+        <Label>No PT sessions, classes or PT availability for this day.</Label>
       ) : selectedSchedule.map(item => item.type === 'PT' ? (
         <PtSessionCard
           key={item.id}

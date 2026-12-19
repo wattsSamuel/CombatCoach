@@ -62,6 +62,8 @@ The Bookings screen also retains the option to export all upcoming sessions as a
 
 Settings controls minimum booking notice, cancellation notice, late cancellation fees, package-credit restoration, and coach availability. The app enforces those rules for schedule creation and booking requests. A self-booking form can be opened from the schedule or shared as an app link; requests remain pending until accepted or declined by the coach.
 
+The Bookings calendar can store explicit one-day PT availability windows. They appear as green calendar markers and agenda cards, create linked device-calendar events, and override recurring weekly public-booking hours for that date when availability is published.
+
 ## Student progress
 
 Student profiles show goals, target dates, milestones, recent progress ratings, trend bars, and recent coach feedback from progress records.
