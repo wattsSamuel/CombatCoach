@@ -17,7 +17,6 @@ import { useTimer } from "../contexts/TimerContext";
 import { useCloudSync } from "../contexts/cloudSyncState";
 import { weekDays } from "../utils/schedulingPolicies";
 import * as Calendar from "expo-calendar";
-import { clearUserAiApiKey, readUserAiApiKey, saveUserAiApiKey } from "../services/aiCredentials";
 
 export default function Settings() {
   const [values, setValues] = useState<Fields>({
@@ -32,9 +31,6 @@ export default function Settings() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [themeBusy, setThemeBusy] = useState(false);
-  const [aiApiKey, setAiApiKey] = useState("");
-  const [aiCredentialBusy, setAiCredentialBusy] = useState(false);
-  const [aiKeyStored, setAiKeyStored] = useState(false);
   const cloud = useCloudSync();
   const syncRevision = useRef(cloud?.revision ?? 0);
   const { setSound, setSoundSettings, setVibrate } = useTimer();
@@ -64,23 +60,6 @@ export default function Settings() {
         .catch((cause) => {
           if (active) setMessage(String(cause));
         });
-      return () => {
-        active = false;
-      };
-    }, [])
-  );
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      void readUserAiApiKey()
-        .then(key => {
-          if (active) {
-            setAiApiKey("");
-            setAiKeyStored(key !== "");
-          }
-        })
-        .catch(cause => active && setMessage(String(cause)));
       return () => {
         active = false;
       };
@@ -197,35 +176,6 @@ export default function Settings() {
       setMessage(String(cause));
     } finally {
       setBusy(false);
-    }
-  };
-
-  const saveAiCredential = async () => {
-    setAiCredentialBusy(true);
-    try {
-      await saveUserAiApiKey(aiApiKey);
-      setAiApiKey("");
-      setAiKeyStored(true);
-      setMessage("AI API key saved securely on this device.");
-    } catch (cause) {
-      setMessage(String(cause));
-    } finally {
-      setAiCredentialBusy(false);
-    }
-  };
-
-  const removeAiCredential = async () => {
-    setAiCredentialBusy(true);
-    try {
-      await clearUserAiApiKey();
-      setAiApiKey("");
-      setAiKeyStored(false);
-      set("aiAssistEnabled", "false");
-      setMessage("AI API key removed from this device.");
-    } catch (cause) {
-      setMessage(String(cause));
-    } finally {
-      setAiCredentialBusy(false);
     }
   };
 
@@ -443,39 +393,6 @@ export default function Settings() {
             value={values.classAnnouncementTemplate ?? "Hi {{client}}, an update for {{class}}. {{coach}}"}
             onChange={value => set("classAnnouncementTemplate", value)}
           />
-        </FormSection>
-      </Card>
-
-      <Card flat>
-        <FormSection title="AI coach assistant" description="Optional cloud-based drafting. Review every suggestion before use." collapsedSummary={values.aiAssistEnabled === "true" ? "Enabled" : "Off"} defaultOpen={false}>
-          <Label>When enabled, class goals and progress summaries are sent to the configured assistant provider. Do not include medical, sensitive, or unnecessary client information.</Label>
-          <Button
-            title={`AI drafting: ${values.aiAssistEnabled === "true" ? "On" : "Off"}`}
-            secondary={values.aiAssistEnabled !== "true"}
-            disabled={values.aiAssistEnabled !== "true" && !aiKeyStored}
-            onPress={() => set("aiAssistEnabled", values.aiAssistEnabled === "true" ? "false" : "true")}
-          />
-          <Field
-            label={aiKeyStored ? "Replace OpenAI API key" : "Your OpenAI API key"}
-            value={aiApiKey}
-            secureTextEntry
-            helper="Stored in the device secure keystore. It is never included in cloud sync or backups."
-            onChange={setAiApiKey}
-          />
-          <Button
-            title={aiKeyStored ? "Replace secure API key" : "Save secure API key"}
-            secondary
-            disabled={aiCredentialBusy || !aiApiKey.trim()}
-            onPress={() => void saveAiCredential()}
-          />
-          {aiKeyStored && (
-            <Button
-              title="Remove AI API key"
-              secondary
-              disabled={aiCredentialBusy}
-              onPress={() => void removeAiCredential()}
-            />
-          )}
         </FormSection>
       </Card>
 

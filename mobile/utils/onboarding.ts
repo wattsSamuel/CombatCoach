@@ -11,8 +11,8 @@ export async function welcomeTutorialCompleted(): Promise<boolean> {
   return settings?.fields.welcomeTutorialComplete === 'true';
 }
 
-export async function completeWelcomeTutorial(enableAiAssistant = false): Promise<void> {
-  await updateOnboardingSetting('welcomeTutorialComplete', enableAiAssistant);
+export async function completeWelcomeTutorial(): Promise<void> {
+  await updateOnboardingSetting('welcomeTutorialComplete');
 }
 
 export async function dismissDashboardSetupGuide(): Promise<void> {
@@ -20,8 +20,7 @@ export async function dismissDashboardSetupGuide(): Promise<void> {
 }
 
 async function updateOnboardingSetting(
-  key: 'welcomeTutorialComplete' | 'dashboardSetupGuideDismissed',
-  enableAiAssistant = false
+  key: 'welcomeTutorialComplete' | 'dashboardSetupGuideDismissed'
 ): Promise<void> {
   const settings = appSettings(await list('settings'));
   await save(
@@ -29,7 +28,6 @@ async function updateOnboardingSetting(
     {
       ...(settings?.fields ?? {}),
       [key]: 'true',
-      ...(enableAiAssistant ? { aiAssistEnabled: 'true' } : {}),
     },
     settings?.id ?? SETTINGS_ID
   );

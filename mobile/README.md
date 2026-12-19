@@ -37,8 +37,6 @@ Saved combinations can also be added to a class plan directly from the Combo Bui
 
 The builder has separate **Build** and **Saved** views. Build a sequence by searching techniques or filtering by discipline and technique category. Favourite techniques and recently used techniques appear in Quick Add.
 
-When AI coaching is configured, the builder can also draft a combination using the user's own API key. AI output is restricted to techniques from the active filters and is placed into the editable draft for coach review; the existing local generator remains available.
-
 While building:
 
 - Add or duplicate steps with one tap.
@@ -90,7 +88,6 @@ An administrator must complete these steps before connecting real data:
 4. Configure custom SMTP before production. Supabase's default email service is restricted to project team addresses and is rate-limited; see [Supabase SMTP documentation](https://supabase.com/docs/guides/auth/auth-smtp).
 5. Rebuild the app for Android or iOS. The new native cryptography module and link scheme require a development or production build; Expo Go is not supported.
 6. For secure public booking, apply [the public booking schema](../backend/public-booking.sql), run the **Deploy Public Booking Web** workflow, and copy its deployment URL plus `/booking-request` into the encrypted GitHub Actions secret `EXPO_PUBLIC_BOOKING_URL`. Publish availability from the Bookings screen; the app appends the secure coach token automatically. Never expose a Supabase service-role key to the app.
-7. For the optional coach assistant, configure the `SUPABASE_ACCESS_TOKEN` GitHub Actions secret and the non-sensitive `SUPABASE_PROJECT_REF` Actions variable, then run the **Deploy Coach Assistant** workflow. `OPENAI_MODEL` is an optional Actions variable. Manual workflow runs can also provide the project reference as an input. The existing `SUPABASE_PROJECT_REF` and `OPENAI_MODEL` secrets remain supported as legacy configuration. Each coach supplies their own OpenAI API key in onboarding or Settings. The key is stored only in the device secure keystore and is sent for that request; it is never stored in GitHub, Supabase secrets, cloud sync, or backups.
 
 Before using client information, test sign-in, offline edits, conflict resolution, deletion and reinstall on two devices using synthetic records. Use a second account to verify isolation. The schema and app have local automated tests, but live project and native-device verification must be completed for each deployment.
 
