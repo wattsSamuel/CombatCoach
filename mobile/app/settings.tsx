@@ -397,6 +397,17 @@ export default function Settings() {
       </Card>
 
       <Card flat>
+        <FormSection title="AI coach assistant" description="Optional cloud-based drafting. Review every suggestion before use." collapsedSummary={values.aiAssistEnabled === "true" ? "Enabled" : "Off"} defaultOpen={false}>
+          <Label>When enabled, AI drafting uses the app's server-managed provider credentials. Class goals and progress summaries are sent to the configured assistant provider. Do not include medical, sensitive, or unnecessary client information.</Label>
+          <Button
+            title={`AI drafting: ${values.aiAssistEnabled === "true" ? "On" : "Off"}`}
+            secondary={values.aiAssistEnabled !== "true"}
+            onPress={() => set("aiAssistEnabled", values.aiAssistEnabled === "true" ? "false" : "true")}
+          />
+        </FormSection>
+      </Card>
+
+      <Card flat>
         <FormSection title="Timer defaults" collapsedSummary={`${values.rounds} rounds · ${values.work}s work · ${values.rest}s rest`} defaultOpen={false}>
         <Field
           label="Rounds"

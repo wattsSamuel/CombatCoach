@@ -1,6 +1,5 @@
 import { getCloudClient } from "./supabase";
 import { list } from "../repositories/records";
-import { readUserAiApiKey } from "./aiCredentials";
 import { validateSupabasePublicConfig } from "./supabaseConfig";
 
 export type CoachAssistantTask =
@@ -36,10 +35,6 @@ export async function coachAssistant(task: CoachAssistantTask) {
   if (values?.aiAssistEnabled !== "true") {
     throw new Error("Enable the AI coach assistant in Settings before sending a drafting request.");
   }
-  const apiKey = await readUserAiApiKey();
-  if (!apiKey) {
-    throw new Error("Add your OpenAI API key in Settings before using the AI coach assistant.");
-  }
   const client = await getCloudClient();
   const session = await client.auth.getSession();
   if (session.error) throw session.error;
@@ -58,7 +53,7 @@ export async function coachAssistant(task: CoachAssistantTask) {
         Authorization: `Bearer ${session.data.session.access_token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ ...task, apiKey }),
+      body: JSON.stringify(task),
       signal: controller.signal,
     });
   } catch (cause) {

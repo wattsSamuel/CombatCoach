@@ -2148,6 +2148,7 @@ export default function RecordsScreen({
                   studentId={row.id}
                   studentName={row.fields.name}
                   records={progressRows}
+                  goal={row.fields.goal}
                 />
                 </View>
                 <StudentPaymentInfo

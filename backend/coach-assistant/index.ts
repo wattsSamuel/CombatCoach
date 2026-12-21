@@ -11,16 +11,12 @@ Deno.serve(async request => {
 
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json({ error: "Authentication required" }, 401);
+  const apiKey = Deno.env.get("OPENAI_API_KEY")?.trim();
+  if (!apiKey) return json({ error: "The AI assistant is not configured. Contact the app administrator." }, 503);
   const task = await request.json().catch(() => undefined);
   if (!task || typeof task !== "object" || !["class-plan", "progress-summary", "combo"].includes(task.type)) {
     return json({ error: "Invalid assistant task" }, 400);
   }
-  const apiKey = typeof task.apiKey === "string" ? task.apiKey.trim() : "";
-  if (!apiKey.startsWith("sk-") || apiKey.length > 512) {
-    return json({ error: "A valid user OpenAI API key is required." }, 400);
-  }
-  delete task.apiKey;
-
   const prompt = task.type === "class-plan"
     ? `Create a combat coaching class plan. Class: ${task.className || "General training"}. Duration: ${task.durationMinutes || 60} minutes. Level: ${task.level || "mixed"}. Goals: ${task.goals || "general improvement"}. Return JSON only: {title,warmup,drills,sparring,notes}. Keep the plan safe, progressive, and appropriate for group coaching.`
     : task.type === "combo"
@@ -44,11 +40,11 @@ Deno.serve(async request => {
       }),
     });
     if (!response.ok) {
-      if (response.status === 401) return json({ error: "OpenAI rejected your API key. Replace it in Settings." }, 401);
-      if (response.status === 403) return json({ error: "Your OpenAI key or project does not have access to the selected model." }, 403);
-      if (response.status === 429) return json({ error: "OpenAI rate or billing limit reached. Check your OpenAI usage and billing." }, 429);
+      if (response.status === 401) return json({ error: "OpenAI rejected the app's API key. Contact the app administrator." }, 502);
+      if (response.status === 403) return json({ error: "The app's OpenAI project does not have access to the selected model." }, 502);
+      if (response.status === 429) return json({ error: "The AI request limit has been reached. Try again later or contact the app administrator." }, 429);
       if (response.status >= 500) return json({ error: "OpenAI is temporarily unavailable. Try again shortly." }, 503);
-      return json({ error: `OpenAI rejected the request (${response.status}). Check the selected model and API key permissions.` }, 400);
+      return json({ error: `OpenAI rejected the request (${response.status}). Contact the app administrator.` }, 502);
     }
     const result = await response.json();
     const content = result.choices?.[0]?.message?.content;
