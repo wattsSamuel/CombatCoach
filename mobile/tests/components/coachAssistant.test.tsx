@@ -1,4 +1,5 @@
 import { coachAssistant } from "../../services/coachAssistant";
+import { list } from "../../repositories/records";
 import { getCloudClient } from "../../services/supabase";
 
 jest.mock("../../repositories/records", () => ({
@@ -7,12 +8,26 @@ jest.mock("../../repositories/records", () => ({
     fields: { aiAssistEnabled: "true" },
   }]),
 }));
-jest.mock("../../services/aiCredentials", () => ({
-  readUserAiApiKey: jest.fn().mockResolvedValue("sk-user-key"),
-}));
 jest.mock("../../services/supabase", () => ({
   getCloudClient: jest.fn(),
 }));
+
+it("blocks AI requests until testing access is enabled", async () => {
+  jest.mocked(list).mockResolvedValueOnce([{
+    id: "timer-defaults",
+    createdAt: "",
+    fields: { aiAssistEnabled: "false" },
+  }]);
+
+  await expect(coachAssistant({
+    type: "combo",
+    style: "Boxing",
+    length: 3,
+    avoidRepeats: true,
+    availableTechniques: ["Jab", "Cross"],
+  })).rejects.toThrow("AI testing preview is locked");
+  expect(getCloudClient).not.toHaveBeenCalled();
+});
 
 it("returns the useful non-2xx Edge Function message", async () => {
   const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -42,7 +57,16 @@ it("returns the useful non-2xx Edge Function message", async () => {
     })).rejects.toThrow("OpenAI rate or billing limit reached");
     expect(globalThis.fetch).toHaveBeenCalledWith(
       "https://project-ref.supabase.co/functions/v1/coach-assistant",
-      expect.objectContaining({ method: "POST" })
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          type: "combo",
+          style: "Boxing",
+          length: 5,
+          avoidRepeats: true,
+          availableTechniques: ["Jab", "Cross"],
+        }),
+      })
     );
   } finally {
     globalThis.fetch = originalFetch;

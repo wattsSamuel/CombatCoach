@@ -25,6 +25,7 @@ import { useAppTheme } from '../contexts/ThemeContext';
 import { generateCombo } from '../utils/comboGenerator';
 import { hapticHeavy, hapticSelection, hapticSuccess } from '../utils/haptics';
 import { useFeedback } from '../contexts/FeedbackContext';
+import { coachAssistant } from '../services/coachAssistant';
 
 import {
     Button,
@@ -344,6 +345,51 @@ export default function ComboBuilder() {
         setRecentTechniques((current) =>
             [...new Set([...generated, ...current])].slice(0, 8)
         );
+    };
+
+    const generateAiCombo = async () => {
+        const availableTechniques = [...new Set(groupedTechniques.flatMap(group =>
+            group.items.map(item => item.name)
+        ))];
+        if (availableTechniques.length === 0) {
+            setError('No techniques match the current style and category filters.');
+            return;
+        }
+        setBusy(true);
+        setError('');
+        try {
+            const result = await coachAssistant({
+                type: 'combo',
+                style,
+                difficulty: difficulty || undefined,
+                stance,
+                tempo,
+                equipment,
+                length: generatorLength,
+                avoidRepeats,
+                availableTechniques,
+                goals: notes || undefined,
+            });
+            const allowed = new Set(availableTechniques.map(item => item.toLocaleLowerCase()));
+            const generated = (result.techniques ?? []).filter(technique =>
+                allowed.has(technique.toLocaleLowerCase())
+            );
+            if (generated.length !== generatorLength) {
+                throw new Error(`The AI draft did not use exactly ${generatorLength} techniques from the active library. Try again or use the local generator.`);
+            }
+            setCombo(generated);
+            if (!name.trim() && result.name?.trim()) setName(result.name.trim());
+            if (result.notes?.trim() && !notes.trim()) setNotes(result.notes.trim());
+            setRecentTechniques(current =>
+                [...new Set([...generated, ...current])].slice(0, 8)
+            );
+            showFeedback({ message: 'AI combo draft added. Review it before saving or training.', tone: 'success' });
+            hapticSuccess();
+        } catch (cause) {
+            setError(String(cause));
+        } finally {
+            setBusy(false);
+        }
     };
 
     const announceCombo = async (steps: string[]) => {
@@ -799,7 +845,15 @@ export default function ComboBuilder() {
                         <FormSection title="Quick add" description="Build faster from saved favorites and recent techniques.">
                         <View style={s.row}>
                           <Button title="Generate realistic combo" secondary compact disabled={busy} onPress={generateRandomCombo} />
+                          <Button
+                            title={busy ? 'Drafting with AI…' : 'AI testing preview · Generate combo'}
+                            secondary
+                            compact
+                            disabled={busy}
+                            onPress={() => void generateAiCombo()}
+                          />
                         </View>
+                        <Label>Testing preview. Enable AI testing access in Settings. AI uses only active-filter techniques; review before training or saving.</Label>
                         <View style={s.row}>
                             {[3, 4, 5, 6, 8].map(length => (
                                 <ChoiceChip
