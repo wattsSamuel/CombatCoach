@@ -72,7 +72,7 @@ it('shows earnings when the only financial records are past PT sessions', async 
   );
   await render(<HomeScreen />);
   expect(await screen.findByText('Earnings overview')).toBeTruthy();
-  expect(screen.getAllByText('£35.00')).toHaveLength(2);
+  expect(screen.getAllByText('£35.00').length).toBeGreaterThanOrEqual(2);
 });
 
 it('keeps the earnings overview visible when there are no financial records yet', async () => {

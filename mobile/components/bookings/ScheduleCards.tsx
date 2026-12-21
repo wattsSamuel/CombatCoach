@@ -220,6 +220,13 @@ export function ClassScheduleCard({
   const { fields } = classEntry;
   const completed = fields.status === 'Completed';
   const cancelled = fields.status === 'Cancelled';
+  let rosterCount = 0;
+  try {
+    const roster: unknown = JSON.parse(fields.rosterStudentIds || '[]');
+    rosterCount = Array.isArray(roster) ? roster.length : 0;
+  } catch {
+    rosterCount = 0;
+  }
   const edit = onEdit ?? (() => router.push({ pathname: '/classes', params: { id: classEntry.id } }));
   return (
     <SwipeableCard onEdit={edit} onDelete={onDelete ?? (() => undefined)}>
@@ -231,6 +238,12 @@ export function ClassScheduleCard({
       </Label>
       {coachName ? <Label>Coach: {coachName}</Label> : fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.duration ? <Label>{fields.duration} minutes</Label> : null}
+      {completed && (
+        <Label>
+          Completed · {rosterCount} {rosterCount === 1 ? "student" : "students"} on roster
+          {fields.coachPaymentStatus ? ` · ${fields.coachPaymentStatus} pay` : ""}
+        </Label>
+      )}
       <Text
         style={[
           styles.statusPill,

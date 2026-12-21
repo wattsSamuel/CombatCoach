@@ -2,7 +2,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
-import { paymentDisplayStatus } from "../../utils/paymentStatus";
+import { paymentAmounts, paymentDisplayStatus } from "../../utils/paymentStatus";
 
 export function StudentPaymentInfo({
   student,
@@ -32,17 +32,26 @@ export function StudentPaymentInfo({
   const paidSessionTotal = studentBookings.reduce(
     (total, booking) =>
       total +
-      (booking.fields.paymentStatus === "Paid" && booking.fields.paymentSource !== "package"
-        ? (parsePaymentAmount(booking.fields.rate) ?? 0)
+      (booking.fields.paymentSource !== "package"
+        ? paymentAmounts(
+            parsePaymentAmount(booking.fields.rate),
+            booking.fields.paymentStatus,
+            booking.fields.amountPaid
+          ).paid
         : 0),
     0
   );
   const outstandingSessionTotal = studentBookings.reduce(
     (total, booking) =>
       total +
-      (paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today) === "Unpaid" &&
+      (["Unpaid", "Partial"].includes(paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today)) &&
+        (booking.fields.date ?? "") < today &&
         booking.fields.paymentSource !== "package"
-        ? (parsePaymentAmount(booking.fields.rate) ?? 0)
+        ? paymentAmounts(
+            parsePaymentAmount(booking.fields.rate),
+            booking.fields.paymentStatus,
+            booking.fields.amountPaid
+          ).balance
         : 0),
     0
   );
@@ -56,16 +65,24 @@ export function StudentPaymentInfo({
   ).length;
   const unpaidSessionCount = studentBookings.filter(
     booking =>
-      paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today) === "Unpaid" &&
+      ["Unpaid", "Partial"].includes(paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today)) &&
+      (booking.fields.date ?? "") < today &&
       booking.fields.paymentSource !== "package"
   ).length;
   const upcomingSessionTotal = studentBookings.reduce(
     (total, booking) =>
-      total +
-      (paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today) === "Upcoming" &&
+      total + (
+        (booking.fields.date ?? "") >= today &&
+        paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today) !== "Cancelled" &&
+        booking.fields.paymentStatus !== "Paid" &&
         booking.fields.paymentSource !== "package"
-        ? (parsePaymentAmount(booking.fields.rate) ?? 0)
-        : 0),
+          ? paymentAmounts(
+            parsePaymentAmount(booking.fields.rate),
+            booking.fields.paymentStatus,
+            booking.fields.amountPaid
+          ).balance
+          : 0
+      ),
     0
   );
   const paymentAmount =
@@ -127,7 +144,13 @@ export function StudentPaymentInfo({
       id: booking.id,
       date: booking.fields.date ?? "",
       label: booking.fields.paymentSource === "package" ? "Session covered by package" : "PT session",
-      amount: parsePaymentAmount(booking.fields.rate) ?? 0,
+      amount: booking.fields.paymentStatus === "Paid"
+        ? (parsePaymentAmount(booking.fields.rate) ?? 0)
+        : paymentAmounts(
+            parsePaymentAmount(booking.fields.rate),
+            booking.fields.paymentStatus,
+            booking.fields.amountPaid
+          ).balance,
       paid: booking.fields.paymentStatus === "Paid" || booking.fields.paymentSource === "package",
       status: booking.fields.paymentSource === "package"
         ? "Paid"

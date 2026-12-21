@@ -16,6 +16,8 @@ import { Button, Field, Label } from "../CoachUI";
 import { hapticError, hapticSuccess } from "../../utils/haptics";
 import { PaymentChannel, sendPaymentMessage } from "../../utils/paymentMessaging";
 import { paymentMessage } from "../../utils/paymentTemplate";
+import { paymentAmounts } from "../../utils/paymentStatus";
+import { OptionPicker } from "../TimePickers";
 
 export function StudentAttendance({
   studentId,
@@ -85,7 +87,7 @@ export function ClientBookingHistory({
   bookings: Entry[] | undefined;
   error: string;
   currency: string;
-  onMarkPaid: (id: string) => Promise<void>;
+  onMarkPaid: (id: string, amount?: number, method?: string) => Promise<void>;
   onSaveRate: (id: string, rate: string) => Promise<void>;
   onSaveMissingRates: (ids: string[], rate: string) => Promise<void>;
   coachName?: string;
@@ -97,6 +99,8 @@ export function ClientBookingHistory({
   const [paymentError, setPaymentError] = useState("");
   const [editingRate, setEditingRate] = useState<string>();
   const [rate, setRate] = useState("");
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("Not recorded");
   const matching =
     bookings
       ?.filter(
@@ -120,11 +124,12 @@ export function ClientBookingHistory({
     now.getMinutes()
   ).padStart(2, "0")}`;
 
-  const markPaid = async (id: string) => {
+  const markPaid = async (id: string, amount?: number) => {
     setPaying(id);
     setPaymentError("");
     try {
-      await onMarkPaid(id);
+      await onMarkPaid(id, amount, paymentMethod);
+      setPaymentAmount("");
       hapticSuccess();
     } catch (cause) {
       hapticError();
@@ -179,7 +184,7 @@ export function ClientBookingHistory({
     const paid = booking.fields.paymentStatus === "Paid";
     const title = paid ? "PT session receipt" : "PT payment reminder";
     const message = paid
-        ? `CombatCoach receipt\nClient: ${client}\nDate: ${booking.fields.date ?? ""}\nAmount: ${formatted}\nStatus: Paid${coachName ? `\nCoach: ${coachName}` : ""}`
+        ? `CombatCoach receipt\nClient: ${client}\nDate: ${booking.fields.date ?? ""}\nAmount: ${formatted}\nStatus: Paid\nMethod: ${booking.fields.paymentMethod || "Not recorded"}${coachName ? `\nCoach: ${coachName}` : ""}`
         : paymentMessage(paymentTemplate, {
             client,
             date: booking.fields.date ?? "",
@@ -209,6 +214,11 @@ export function ClientBookingHistory({
           const upcoming =
             date > today || (date === today && time >= currentTime);
           const amount = parsePaymentAmount(booking.fields.rate);
+          const progress = paymentAmounts(
+            amount,
+            booking.fields.paymentStatus,
+            booking.fields.amountPaid
+          );
           return (
             <View key={booking.id} style={styles.booking}>
               <Text
@@ -226,7 +236,18 @@ export function ClientBookingHistory({
               >
                 {`${date} · ${time} · ${booking.fields.duration} min · ${upcoming ? "Upcoming" : "Past"} · Payment: ${booking.fields.paymentStatus || "Unpaid"}`}
               </Text>
-              <Label>Rate: {amount === undefined ? "Not set" : formatCurrency(amount, getCurrencyCode(currency))}</Label>
+              <Label>
+                Rate: {amount === undefined ? "Not set" : formatCurrency(amount, getCurrencyCode(currency))}
+                {progress.paid > 0
+                  ? ` · Paid ${formatCurrency(progress.paid, getCurrencyCode(currency))} · Balance ${formatCurrency(progress.balance, getCurrencyCode(currency))}`
+                  : ""}
+              </Label>
+              {booking.fields.paymentStatus === "Paid" && booking.fields.paymentMethod && (
+                <Label>
+                  Paid by {booking.fields.paymentMethod}
+                  {booking.fields.paidAt ? ` on ${booking.fields.paidAt.slice(0, 10)}` : ""}
+                </Label>
+              )}
               {editingRate === booking.id ? (
                 <>
                   <Field label={`Session rate for ${date} ${time}`} decimal value={rate} onChange={setRate} />
@@ -253,14 +274,45 @@ export function ClientBookingHistory({
                   }}
                 />
               )}
-              {(!booking.fields.paymentStatus || booking.fields.paymentStatus === "Unpaid") && (
+              {booking.fields.paymentStatus !== "Paid" && booking.fields.paymentSource !== "package" && (
                 <>
+                  <Field
+                    label={`Payment amount for ${date} ${time}`}
+                    decimal
+                    value={paymentAmount}
+                    onChange={setPaymentAmount}
+                    helper="Leave blank to mark the full remaining balance paid."
+                  />
+                  <OptionPicker
+                    label="Payment method"
+                    title="Select payment method"
+                    placeholder="Choose method"
+                    value={paymentMethod}
+                    options={[
+                      { label: "Not recorded", value: "Not recorded" },
+                      { label: "Cash", value: "Cash" },
+                      { label: "Card", value: "Card" },
+                      { label: "Bank transfer", value: "Bank transfer" },
+                      { label: "Online", value: "Online" },
+                      { label: "Other", value: "Other" },
+                    ]}
+                    onChange={setPaymentMethod}
+                  />
                   <Button
-                    title="Mark paid"
+                    title={paymentAmount.trim() ? "Record payment" : "Mark paid"}
                     accessibilityLabel={`Mark PT session paid: ${client}, ${date} ${time}`}
                     secondary
                     disabled={paying !== undefined}
-                    onPress={() => void markPaid(booking.id)}
+                    onPress={() => {
+                      const partial = paymentAmount.trim()
+                        ? parsePaymentAmount(paymentAmount)
+                        : undefined;
+                      if (paymentAmount.trim() && (partial === undefined || partial <= 0)) {
+                        setPaymentError("Enter a payment amount greater than zero.");
+                        return;
+                      }
+                      void markPaid(booking.id, partial);
+                    }}
                   />
                   {amount !== undefined && (
                     <Button

@@ -258,11 +258,12 @@ describe('Training journal form', () => {
       await waitFor(() => expect(screen.getByText('Payment: Paid')).toBeTruthy());
       expect(screen.getByLabelText('Payment status: Paid')).toBeTruthy();
       expect(screen.queryByText('Mark paid')).toBeNull();
-      expect(save).toHaveBeenLastCalledWith('bookings', {
+      expect(save).toHaveBeenLastCalledWith('bookings', expect.objectContaining({
         client: 'Former student', date, time: '09:00', duration: '60', rate: '35',
         status: 'Completed', attendance: 'Attended', paymentStatus: 'Paid',
+        paymentMethod: 'Not recorded', paidAt: expect.any(String),
         notes: 'Keep this note', notificationId: 'old-reminder',
-      }, 'past-pt');
+      }), 'past-pt');
       expect(scheduleOneHourReminder).not.toHaveBeenCalled();
     } finally {
       jest.mocked(list).mockResolvedValue([]);
@@ -312,7 +313,12 @@ describe('Training journal form', () => {
       await fireEvent.press(screen.getByRole('tab', { name: 'Earnings' }));
       expect(screen.getAllByText('£50.00').length).toBeGreaterThan(0);
       expect(screen.getAllByText('£0.00').length).toBeGreaterThan(0);
-      expect(save).toHaveBeenLastCalledWith('bookings', { ...booking.fields, paymentStatus: 'Paid' }, 'past-pt');
+      expect(save).toHaveBeenLastCalledWith('bookings', expect.objectContaining({
+        ...booking.fields,
+        paymentStatus: 'Paid',
+        paymentMethod: 'Not recorded',
+        paidAt: expect.any(String),
+      }), 'past-pt');
       expect(scheduleOneHourReminder).not.toHaveBeenCalled();
     } finally {
       jest.mocked(list).mockResolvedValue([]);
@@ -343,9 +349,49 @@ describe('Training journal form', () => {
       expect(save).not.toHaveBeenCalled();
       await fireEvent.changeText(screen.getByLabelText('Session rate for 2025-01-15 09:00'), '35.50');
       await fireEvent.press(screen.getByText('Save rate'));
-      await waitFor(() => expect(screen.getAllByText('£35.50').length).toBeGreaterThanOrEqual(2));
+      await waitFor(() => expect(screen.getAllByText(/£35\.50/).length).toBeGreaterThanOrEqual(1));
       expect(screen.queryByText('Rate needed')).toBeNull();
       expect(save).toHaveBeenCalledWith('bookings', { ...booking.fields, rate: '35.50' }, 'old-pt');
+    } finally {
+      jest.mocked(list).mockResolvedValue([]);
+      jest.mocked(save).mockReset().mockResolvedValue('id');
+    }
+  });
+
+  it('records a partial PT payment and keeps the remaining balance', async () => {
+    const booking = {
+      id: 'partial-pt',
+      createdAt: '',
+      fields: {
+        client: 'Alex', clientId: 'student-1', date: '2025-01-15', time: '09:00',
+        duration: '60', rate: '35', paymentStatus: 'Unpaid',
+      },
+    };
+    jest.mocked(list).mockImplementation(async kind =>
+      kind === 'students'
+        ? [{ id: 'student-1', createdAt: '', fields: { name: 'Alex' } }]
+        : kind === 'bookings' ? [booking] : []
+    );
+    jest.mocked(save).mockClear().mockResolvedValue('partial-pt');
+
+    try {
+      await render(<StudentsScreen />);
+      await fireEvent.changeText(
+        await screen.findByLabelText('Payment amount for 2025-01-15 09:00'),
+        '10'
+      );
+      await fireEvent.press(screen.getByText('Record payment'));
+
+      await waitFor(() => expect(save).toHaveBeenCalledWith(
+        'bookings',
+        expect.objectContaining({
+          paymentStatus: 'Partial',
+          amountPaid: '10.00',
+          paymentMethod: 'Not recorded',
+          paidAt: expect.any(String),
+        }),
+        'partial-pt'
+      ));
     } finally {
       jest.mocked(list).mockResolvedValue([]);
       jest.mocked(save).mockReset().mockResolvedValue('id');

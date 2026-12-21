@@ -75,8 +75,32 @@ async function updatePtPayment(id: string, changes: Fields): Promise<Entry> {
   return updated;
 }
 
-export function markPtPaid(id: string) {
-  return updatePtPayment(id, { paymentStatus: "Paid" });
+export function markPtPaid(id: string, paymentMethod = "Not recorded", amountPaid?: number) {
+  return updatePtPaymentForAmount(id, paymentMethod, amountPaid);
+}
+
+async function updatePtPaymentForAmount(
+  id: string,
+  paymentMethod: string,
+  amountPaid?: number
+) {
+  const booking = (await list("bookings")).find((entry) => entry.id === id);
+  if (!booking) throw new Error("The PT booking could not be found.");
+  const rate = parsePaymentAmount(booking.fields.rate);
+  if (rate === undefined) throw new Error("Add a valid session rate before recording payment.");
+  const previousPaid = Number(booking.fields.amountPaid) || 0;
+  const nextPaid = amountPaid === undefined
+    ? rate
+    : Math.min(rate, previousPaid + amountPaid);
+  if (!Number.isFinite(nextPaid) || nextPaid <= previousPaid) {
+    throw new Error("Enter a payment amount greater than zero.");
+  }
+  return updatePtPayment(id, {
+    paymentStatus: nextPaid >= rate ? "Paid" : "Partial",
+    amountPaid: nextPaid.toFixed(2),
+    paymentMethod,
+    paidAt: new Date().toISOString(),
+  });
 }
 
 export function setPtRate(id: string, rate: string) {

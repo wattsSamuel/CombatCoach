@@ -100,6 +100,17 @@ export default function CloudSyncCard() {
       />
       {configMessage !== "" && <Label>{configMessage}</Label>}
       {timerRunning && <Label>Sync is paused while the timer is running.</Label>}
+      <Label>
+        Status: {cloud.syncing
+          ? "Syncing"
+          : cloud.conflicts.length > 0
+            ? `${cloud.conflicts.length} conflict${cloud.conflicts.length === 1 ? "" : "s"} need review`
+            : cloud.error
+              ? "Needs attention"
+              : cloud.connected
+                ? "Connected"
+                : "Not connected"}
+      </Label>
       {!cloud.email ? (
         <>
           <Field label="Email address" value={email} onChange={setEmail} />
@@ -115,7 +126,11 @@ export default function CloudSyncCard() {
           {!cloud.connected ? (
             <Button title="Connect this device" disabled={busy || timerRunning} onPress={confirmConnect} />
           ) : (
-            <Button title="Sync now" disabled={busy || cloud.syncing || timerRunning} onPress={confirmSync} />
+            <Button
+              title={cloud.error ? "Retry sync" : "Sync now"}
+              disabled={busy || cloud.syncing || timerRunning}
+              onPress={confirmSync}
+            />
           )}
           <Button title="Sign out" secondary disabled={busy || cloud.syncing} onPress={() => void run(cloud.signOut)} />
           {cloud.connected && (

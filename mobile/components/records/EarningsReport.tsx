@@ -6,7 +6,7 @@ import { Label, Card } from "../CoachUI";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { classPay } from "../../utils/classPay";
 import { compareUpcomingDate, isValidDateKey } from "../../utils/dates";
-import { paymentDisplayStatus, PaymentDisplayStatus } from "../../utils/paymentStatus";
+import { paymentAmounts, paymentDisplayStatus, PaymentDisplayStatus } from "../../utils/paymentStatus";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 
@@ -53,6 +53,7 @@ export function EarningsReport({
       amount: number | undefined;
       status: PaymentDisplayStatus | string;
       date?: string;
+      paidAmount?: number;
       type: "student" | "session" | "class" | "package";
       id: string;
     }[] = [];
@@ -68,7 +69,7 @@ export function EarningsReport({
       const date = student.fields.ptPaymentDate;
 
       if (amount > 0) {
-        breakdown.push({ id: student.id, name, amount, status, date, type: "student" });
+        breakdown.push({ id: student.id, name, amount, status, date, type: "student", paidAmount: status === "Paid" ? amount : 0 });
         if (status === "Paid") {
           totalEarnings += amount;
           paidCount++;
@@ -96,6 +97,7 @@ export function EarningsReport({
         status,
         date: purchase.fields.date,
         type: "package",
+        paidAmount: status === "Paid" ? amount : 0,
       });
       if (status === "Paid") {
         totalEarnings += amount;
@@ -118,19 +120,27 @@ export function EarningsReport({
         date,
         today
       );
+      const payments = paymentAmounts(rate, booking.fields.paymentStatus, booking.fields.amountPaid);
 
       breakdown.push({
         id: booking.id,
         name: `${clientName} (Session)`,
-        amount: rate,
+        amount: paymentStatus === "Partial" ? payments.balance : rate,
         status: paymentStatus,
         date,
-        type: "session"
+        type: "session",
+        paidAmount: payments.paid,
       });
       if (rate === undefined) missingSessionRates++;
       if (paymentStatus === "Paid") {
         if (rate !== undefined) totalEarnings += rate;
         paidCount++;
+      } else if (paymentStatus === "Partial") {
+        totalEarnings += payments.paid;
+        if (date && date < today) {
+          totalOutstanding += payments.balance;
+          outstandingSessionCount++;
+        }
       } else if (paymentStatus === "Unpaid") {
         if (rate !== undefined) totalOutstanding += rate;
         outstandingSessionCount++;
@@ -148,19 +158,28 @@ export function EarningsReport({
         return;
       }
       const status = paymentDisplayStatus(pay.status, entry.fields.status, entry.fields.date, today);
+      const payments = paymentAmounts(pay.amount, pay.status, entry.fields.coachPaymentAmountPaid);
       breakdown.push({
         id: entry.id,
         name: entry.fields.name || "Class",
-        amount: pay.amount,
+        amount: status === "Partial" ? payments.balance : pay.amount,
         status,
         date: entry.fields.date,
         type: "class",
+        paidAmount: payments.paid,
       });
       const date = entry.fields.date || "";
       const month = isValidDateKey(date) ? date.slice(0, 7) : "";
       const monthlyPay = classMonths.get(month) ?? { paidCents: 0, upcomingCents: 0, unpaidCents: 0, count: 0 };
       if (status === "Paid") {
         monthlyPay.paidCents += Math.round(pay.amount * 100);
+      } else if (status === "Partial") {
+        monthlyPay.paidCents += Math.round(payments.paid * 100);
+        if (date >= today) {
+          monthlyPay.upcomingCents += Math.round(payments.balance * 100);
+        } else {
+          monthlyPay.unpaidCents += Math.round(payments.balance * 100);
+        }
       } else if (status === "Upcoming") {
         monthlyPay.upcomingCents += Math.round(pay.amount * 100);
       } else if (status === "Cancelled") {
@@ -175,6 +194,12 @@ export function EarningsReport({
       if (status === "Paid") {
         totalEarnings += pay.amount;
         paidCount++;
+      } else if (status === "Partial") {
+        totalEarnings += payments.paid;
+        if (entry.fields.date && entry.fields.date < today) {
+          totalOutstanding += payments.balance;
+          outstandingSessionCount++;
+        }
       } else if (status === "Unpaid") {
         totalOutstanding += pay.amount;
         outstandingSessionCount++;
@@ -215,17 +240,16 @@ export function EarningsReport({
         cutoff.setDate(cutoff.getDate() - Number(period));
         if (new Date(`${item.date.slice(0, 10)}T12:00:00`) < cutoff) return false;
       }
-      if (filter === "outstanding") return item.status === "Unpaid";
+      if (filter === "outstanding") return item.status === "Unpaid" || (item.status === "Partial" && Boolean(item.date && item.date < today));
       if (filter === "month") return item.date?.startsWith(monthKey);
       return true;
     }),
-    [earnings.breakdown, filter, monthKey, period]
+    [earnings.breakdown, filter, monthKey, period, today]
   );
   const filteredPaid = visibleBreakdown
-    .filter(item => item.status === "Paid")
-    .reduce((sum, item) => sum + (item.amount ?? 0), 0);
+    .reduce((sum, item) => sum + (item.paidAmount ?? 0), 0);
   const filteredOutstanding = visibleBreakdown
-    .filter(item => item.status === "Unpaid")
+    .filter(item => item.status === "Unpaid" || (item.status === "Partial" && Boolean(item.date && item.date < today)))
     .reduce((sum, item) => sum + (item.amount ?? 0), 0);
   const upcomingProjected = bookings
     .filter(row => {
@@ -234,7 +258,23 @@ export function EarningsReport({
         row.fields.paymentStatus !== "Paid" &&
         row.fields.status !== "Cancelled";
     })
-    .reduce((sum, row) => sum + (parsePaymentAmount(row.fields.rate) ?? 0), 0);
+    .reduce((sum, row) => sum + paymentAmounts(
+      parsePaymentAmount(row.fields.rate),
+      row.fields.paymentStatus,
+      row.fields.amountPaid
+    ).balance, 0);
+  const paymentMethods = visibleBreakdown.reduce((totals, item) => {
+    if (!item.paidAmount) return totals;
+    const method =
+      item.type === "class"
+        ? classes.find(entry => entry.id === item.id)?.fields.coachPaymentMethod
+        : item.type === "session"
+          ? bookings.find(entry => entry.id === item.id)?.fields.paymentMethod
+          : "Not recorded";
+    const key = method || "Not recorded";
+    totals.set(key, (totals.get(key) ?? 0) + item.paidAmount);
+    return totals;
+  }, new Map<string, number>());
   const exportCsv = async () => {
     const quote = (value: string | number | undefined) =>
       `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -303,7 +343,7 @@ export function EarningsReport({
               {formatCurrency(filteredOutstanding, currencyCode)}
             </Text>
             <Text style={[styles.summaryCount, { color: colors.secondaryText }]}>
-              {visibleBreakdown.filter(item => item.status === "Unpaid").length} unpaid
+              {visibleBreakdown.filter(item => item.status === "Unpaid" || (item.status === "Partial" && Boolean(item.date && item.date < today))).length} unpaid
             </Text>
           </View>
         </View>
@@ -316,6 +356,23 @@ export function EarningsReport({
           {formatCurrency(upcomingProjected, currencyCode)}
         </Text>
       </Card>
+      {paymentMethods.size > 0 && (
+        <Card>
+          <Text style={[styles.breakdownTitle, { color: colors.text }]}>
+            Paid by method
+          </Text>
+          <View style={styles.methodGrid}>
+            {[...paymentMethods.entries()].map(([method, amount]) => (
+              <View key={method} style={[styles.methodItem, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.secondaryText, fontSize: 12 }}>{method}</Text>
+                <Text style={{ color: colors.success, fontWeight: "800" }}>
+                  {formatCurrency(amount, currencyCode)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </Card>
+      )}
 
       {earnings.classMonths.length > 0 && (
         <Card>
@@ -452,7 +509,7 @@ export function EarningsReport({
                       >
                         {item.name}
                       </Text>
-                      {item.status === "Unpaid" && item.type !== "student" && item.type !== "package" && onMarkPaid && (
+                      {(item.status === "Unpaid" || item.status === "Partial") && item.type !== "student" && item.type !== "package" && onMarkPaid && (
                         <Text
                           accessibilityRole="button"
                           accessibilityState={{ disabled: busyId === item.id }}
@@ -477,15 +534,15 @@ export function EarningsReport({
                   <View style={styles.breakdownItemAmount}>
                     <Text style={[
                       styles.breakdownAmount,
-                      { color: item.status === "Paid" ? colors.success : item.status === "Unpaid" ? colors.warning : colors.secondaryText }
+                      { color: item.status === "Paid" ? colors.success : item.status === "Unpaid" || item.status === "Partial" ? colors.warning : colors.secondaryText }
                     ]}>
                       {item.amount === undefined ? "Rate needed" : formatCurrency(item.amount, currencyCode)}
                     </Text>
                     <Text style={[
                       styles.breakdownStatus,
                       { 
-                        color: item.status === "Paid" ? colors.success : item.status === "Unpaid" ? colors.warning : colors.secondaryText,
-                        backgroundColor: item.status === "Paid" ? colors.success + "20" : item.status === "Unpaid" ? colors.warning + "20" : colors.secondaryButton
+                        color: item.status === "Paid" ? colors.success : item.status === "Unpaid" || item.status === "Partial" ? colors.warning : colors.secondaryText,
+                        backgroundColor: item.status === "Paid" ? colors.success + "20" : item.status === "Unpaid" || item.status === "Partial" ? colors.warning + "20" : colors.secondaryButton
                       }
                     ]}>
                       {item.status}
@@ -513,6 +570,15 @@ export function EarningsReport({
 }
 
 const styles = StyleSheet.create({
+  methodGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  methodItem: {
+    flexGrow: 1,
+    minWidth: 120,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    gap: 3,
+  },
   container: {
     gap: 12,
   },

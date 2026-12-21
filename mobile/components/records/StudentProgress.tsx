@@ -31,6 +31,9 @@ export default function StudentProgress({
   const average = latest.length
     ? latest.reduce((sum, item) => sum + item.rating, 0) / latest.length
     : undefined;
+  const trend = latest.length >= 2
+    ? latest[0].rating - latest[latest.length - 1].rating
+    : 0;
   const [summary, setSummary] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -39,6 +42,12 @@ export default function StudentProgress({
     <View style={{ gap: 8, marginTop: 8 }}>
       <Label>PROGRESS DASHBOARD</Label>
       {average !== undefined && <Label>Recent average: {average.toFixed(1)} / 5</Label>}
+      {goal && <Label>Goal: {goal}</Label>}
+      {latest.length >= 2 && (
+        <Label>
+          Trend: {trend > 0 ? "Improving" : trend < 0 ? "Needs attention" : "Steady"} ({trend > 0 ? "+" : ""}{trend.toFixed(0)})
+        </Label>
+      )}
       <Button
         title={busy ? "Drafting summary…" : "AI testing preview · Draft summary"}
         secondary

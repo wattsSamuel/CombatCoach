@@ -206,6 +206,7 @@ export default function DataSafetyCards({
       {backupPreview && (
         <Card>
           <Title>Review backup before merging</Title>
+          <Label>Integrity check passed: this backup has a valid Combat Coach structure.</Label>
           <Label>
             Combinations: {backupPreview.comboCount} total · {backupPreview.newCombos} new ·{" "}
             {backupPreview.updatedCombos} updates

@@ -4,7 +4,7 @@ type ClassPayFields = Record<string, string | undefined>;
 type ClassPayResult =
   | { kind: 'unset' }
   | { kind: 'invalid'; error: string }
-  | { kind: 'valid'; amount: number; status: 'Paid' | 'Unpaid' };
+  | { kind: 'valid'; amount: number; status: 'Paid' | 'Partial' | 'Unpaid' };
 
 export function classPay(fields: ClassPayFields): ClassPayResult {
   const rate = fields.coachPayRate?.trim() ?? '';
@@ -22,7 +22,7 @@ export function classPay(fields: ClassPayFields): ClassPayResult {
     return { kind: 'invalid', error: 'Select a valid coach pay method.' };
   }
   const status = fields.coachPaymentStatus || 'Unpaid';
-  if (status !== 'Paid' && status !== 'Unpaid') {
+  if (status !== 'Paid' && status !== 'Partial' && status !== 'Unpaid') {
     return { kind: 'invalid', error: 'Select a valid coach payment status.' };
   }
   let amountCents = cents;

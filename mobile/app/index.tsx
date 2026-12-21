@@ -1408,9 +1408,19 @@ export default function HomeScreen() {
               const row = (type === "class" ? classes : bookings)?.find(entry => entry.id === id);
               if (!row) throw new Error("Payment record not found.");
               if (type === "class") {
-                await save("classes", { ...row.fields, coachPaymentStatus: "Paid" }, id);
+                await save("classes", {
+                  ...row.fields,
+                  coachPaymentStatus: "Paid",
+                  coachPaymentMethod: row.fields.coachPaymentMethod || "Not recorded",
+                  coachPaidAt: row.fields.coachPaidAt || new Date().toISOString(),
+                }, id);
               } else {
-                await save("bookings", { ...row.fields, paymentStatus: "Paid" }, id);
+                await save("bookings", {
+                  ...row.fields,
+                  paymentStatus: "Paid",
+                  paymentMethod: row.fields.paymentMethod || "Not recorded",
+                  paidAt: row.fields.paidAt || new Date().toISOString(),
+                }, id);
               }
               await load();
               refreshDailySummaries();

@@ -17,6 +17,8 @@ type Result = {
   recordId?: string;
   icon: keyof typeof Ionicons.glyphMap;
   haystack: string;
+  updatedAt: string;
+  rank?: number;
 };
 
 const sources: {
@@ -34,6 +36,10 @@ const sources: {
   { kind: "drills", group: "Drills", route: "/drills", icon: "library-outline", title: (e) => e.fields.name ?? "Drill", subtitle: (e) => e.fields.category ?? "Drill" },
   { kind: "packages", group: "Students", route: "/packages", icon: "card-outline", title: (e) => e.fields.student ?? "Package", subtitle: (e) => `PT package · ${e.fields.sessions ?? "?"} sessions · ${e.fields.date ?? ""}` },
   { kind: "plans", group: "Sessions", route: "/plans", icon: "map-outline", title: (e) => e.fields.name ?? "Plan", subtitle: (e) => `Plan · ${e.fields.student ?? "No student"}` },
+  { kind: "journal", group: "Journal", route: "/journal", icon: "document-text-outline", title: (e) => e.fields.name ?? "Journal entry", subtitle: (e) => e.fields.date ?? "Journal" },
+  { kind: "progress", group: "Progress", route: "/progress", icon: "trending-up-outline", title: (e) => e.fields.skill ?? "Progress review", subtitle: (e) => [e.fields.studentName, e.fields.date].filter(Boolean).join(" · ") },
+  { kind: "communications", group: "Communications", route: "/students", icon: "chatbubbles-outline", title: (e) => e.fields.subject ?? "Communication", subtitle: (e) => [e.fields.studentName, e.fields.sentAt?.slice(0, 10)].filter(Boolean).join(" · ") },
+  { kind: "padwork", group: "Training", route: "/padwork", icon: "fitness-outline", title: (e) => e.fields.name ?? "Padwork session", subtitle: (e) => e.fields.date ?? "Padwork" },
 ];
 
 export default function SearchScreen() {
@@ -42,10 +48,14 @@ export default function SearchScreen() {
   const [results, setResults] = useState<Result[]>([]);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
+      void reloadKey;
       let active = true;
+      setLoading(true);
       void Promise.all([
         getCombos(),
         ...sources.map((source) => list(source.kind)),
@@ -60,6 +70,7 @@ export default function SearchScreen() {
             route: "/combos",
             icon: "flash-outline",
             haystack: `${combo.name} ${combo.techniques.join(" ")} ${combo.notes} ${combo.style}`.toLowerCase(),
+            updatedAt: combo.lastUsedAt ?? combo.createdAt,
           }));
           sources.forEach((source, index) =>
             (lists[index] as Entry[]).forEach((entry) =>
@@ -72,17 +83,24 @@ export default function SearchScreen() {
                 recordId: entry.id,
                 icon: source.icon,
                 haystack: Object.values(entry.fields).join(" ").toLowerCase(),
+                updatedAt: entry.createdAt,
               })
             )
           );
           setResults(items);
           setError("");
         })
-        .catch((cause) => active && setError(String(cause)));
+        .catch((cause) => {
+          if (!active) return;
+          setError(String(cause));
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
       return () => {
         active = false;
       };
-    }, [])
+    }, [reloadKey])
   );
 
   const term = query.trim().toLowerCase();
@@ -90,7 +108,25 @@ export default function SearchScreen() {
     () => term
       ? results
           .filter((item) => filter === "All" || item.group === filter)
-          .filter((item) => item.haystack.includes(term))
+          .map((item) => ({
+            ...item,
+            rank:
+              item.title.toLowerCase() === term
+                ? 0
+                : item.title.toLowerCase().startsWith(term)
+                  ? 1
+                  : item.title.toLowerCase().includes(term)
+                    ? 2
+                    : item.haystack.includes(term)
+                      ? 3
+                      : 4,
+          }))
+          .filter((item) => item.rank < 4)
+          .sort((left, right) =>
+            left.rank - right.rank ||
+            right.updatedAt.localeCompare(left.updatedAt) ||
+            left.title.localeCompare(right.title)
+          )
           .slice(0, 60)
       : [],
     [filter, results, term]
@@ -114,9 +150,18 @@ export default function SearchScreen() {
           onChangeText={setQuery}
           style={[styles.input, { color: colors.text }]}
         />
+        {query !== "" && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            onPress={() => setQuery("")}
+          >
+            <Ionicons name="close-circle" size={20} color={colors.secondaryText} />
+          </TouchableOpacity>
+        )}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-        {["All", "Students", "Sessions", "Drills", "Combinations"].map(group => (
+        {["All", "Students", "Sessions", "Training", "Progress", "Journal", "Communications", "Drills", "Combinations"].map(group => (
           <TouchableOpacity
             key={group}
             accessibilityRole="button"
@@ -134,7 +179,18 @@ export default function SearchScreen() {
         ))}
       </ScrollView>
 
-      {error !== "" && <Text style={{ color: colors.accentText }}>{error}</Text>}
+      {error !== "" && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Retry search index"
+          onPress={() => setReloadKey(value => value + 1)}
+        >
+          <Text style={{ color: colors.accentText }}>
+            Search could not load: {error}. Tap to retry.
+          </Text>
+        </TouchableOpacity>
+      )}
+      {loading && <Text style={{ color: colors.secondaryText }}>Building search index…</Text>}
       {term !== "" && matches.length === 0 && error === "" && (
         <Text style={{ color: colors.secondaryText }}>No results for “{query.trim()}”.</Text>
       )}

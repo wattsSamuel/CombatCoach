@@ -1932,6 +1932,27 @@ export default function Bookings() {
               ]}
               onChange={value => setFields(current => ({ ...current, paymentStatus: value }))}
             />
+            {fields.paymentStatus === 'Paid' && (
+              <OptionPicker
+                label="Payment method"
+                title="Select payment method"
+                placeholder="Choose method"
+                value={fields.paymentMethod ?? 'Not recorded'}
+                options={[
+                  { label: 'Not recorded', value: 'Not recorded' },
+                  { label: 'Cash', value: 'Cash' },
+                  { label: 'Card', value: 'Card' },
+                  { label: 'Bank transfer', value: 'Bank transfer' },
+                  { label: 'Online', value: 'Online' },
+                  { label: 'Other', value: 'Other' },
+                ]}
+                onChange={value => setFields(current => ({
+                  ...current,
+                  paymentMethod: value,
+                  ...(!current.paidAt ? { paidAt: new Date().toISOString() } : {}),
+                }))}
+              />
+            )}
             <Field
               label="Notes (optional)"
               multiline

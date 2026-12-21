@@ -49,8 +49,40 @@ export default function ClassPayFields({
           title="Select coach payment status"
           placeholder="Choose payment status"
           value={fields.coachPaymentStatus || 'Unpaid'}
-          options={[{ label: 'Unpaid', value: 'Unpaid' }, { label: 'Paid', value: 'Paid' }]}
+          options={[
+            { label: 'Unpaid', value: 'Unpaid' },
+            { label: 'Partially paid', value: 'Partial' },
+            { label: 'Paid', value: 'Paid' },
+          ]}
           onChange={value => setField('coachPaymentStatus', value)}
+        />
+      )}
+      {fields.coachPaymentStatus === 'Partial' && (
+        <Field
+          label="Coach payment amount received"
+          decimal
+          value={fields.coachPaymentAmountPaid ?? ''}
+          onChange={value => setField('coachPaymentAmountPaid', value)}
+        />
+      )}
+      {(fields.coachPaymentStatus === 'Paid' || fields.coachPaymentStatus === 'Partial') && (
+        <OptionPicker
+          label="Coach payment method"
+          title="Select coach payment method"
+          placeholder="Choose method"
+          value={fields.coachPaymentMethod || 'Not recorded'}
+          options={[
+            { label: 'Not recorded', value: 'Not recorded' },
+            { label: 'Cash', value: 'Cash' },
+            { label: 'Card', value: 'Card' },
+            { label: 'Bank transfer', value: 'Bank transfer' },
+            { label: 'Online', value: 'Online' },
+            { label: 'Other', value: 'Other' },
+          ]}
+          onChange={value => {
+            setField('coachPaymentMethod', value);
+            if (!fields.coachPaidAt) setField('coachPaidAt', new Date().toISOString());
+          }}
         />
       )}
     </View>
@@ -67,6 +99,9 @@ export function ClassPaySummary({ fields, currency }: { fields: Fields; currency
       <Label>
         Coach pay: {formatCurrency(result.amount, getCurrencyCode(currency))}
         {fields.coachPayMethod === 'Hourly' ? ` (${fields.coachPayRate} per hour)` : ''}
+        {fields.coachPaymentStatus === 'Paid' && fields.coachPaymentMethod
+          ? ` · ${fields.coachPaymentMethod}`
+          : ''}
       </Label>
       <Text
         style={{

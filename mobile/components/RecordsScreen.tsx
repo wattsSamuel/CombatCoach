@@ -1933,19 +1933,31 @@ export default function RecordsScreen({
               if (type === "class") {
                 const row = attendanceClasses.find(entry => entry.id === id);
                 if (!row) throw new Error("Class not found.");
-                await save("classes", { ...row.fields, coachPaymentStatus: "Paid" }, id);
+                const paidFields = {
+                  ...row.fields,
+                  coachPaymentStatus: "Paid",
+                  coachPaymentMethod: row.fields.coachPaymentMethod || "Not recorded",
+                  coachPaidAt: row.fields.coachPaidAt || new Date().toISOString(),
+                };
+                await save("classes", paidFields, id);
                 setAttendanceClasses(current => current.map(entry =>
                   entry.id === id
-                    ? { ...entry, fields: { ...entry.fields, coachPaymentStatus: "Paid" } }
+                    ? { ...entry, fields: paidFields }
                     : entry
                 ));
               } else {
                 const row = bookingRows?.find(entry => entry.id === id);
                 if (!row) throw new Error("Booking not found.");
-                await save("bookings", { ...row.fields, paymentStatus: "Paid" }, id);
+                const paidFields = {
+                  ...row.fields,
+                  paymentStatus: "Paid",
+                  paymentMethod: row.fields.paymentMethod || "Not recorded",
+                  paidAt: row.fields.paidAt || new Date().toISOString(),
+                };
+                await save("bookings", paidFields, id);
                 setBookingRows(current => current?.map(entry =>
                   entry.id === id
-                    ? { ...entry, fields: { ...entry.fields, paymentStatus: "Paid" } }
+                    ? { ...entry, fields: paidFields }
                     : entry
                 ));
               }
@@ -2176,8 +2188,8 @@ export default function RecordsScreen({
                   coachName={profileCoachName}
                   paymentChannel={paymentChannel}
                   paymentTemplate={paymentTemplate}
-                  onMarkPaid={async (id) => {
-                    const updated = await markPtPaid(id);
+                  onMarkPaid={async (id, amount, method) => {
+                    const updated = await markPtPaid(id, method, amount);
                     setBookingRows(current => current?.map(booking => booking.id === id ? updated : booking));
                   }}
                   onSaveRate={async (id, rate) => {
