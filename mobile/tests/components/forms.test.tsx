@@ -381,6 +381,7 @@ describe('Training journal form', () => {
 
     try {
       await render(<StudentsScreen />);
+      await fireEvent.press(await screen.findByRole('tab', { name: 'Payments' }));
       await fireEvent.changeText(
         await screen.findByLabelText('Payment amount for 2025-01-15 09:00'),
         '10'

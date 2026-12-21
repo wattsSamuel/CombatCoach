@@ -271,9 +271,7 @@ export function EarningsReport({
       if (filter === "cancelled") return item.status === "Cancelled";
       if (filter === "month") return item.date?.startsWith(monthKey);
       return item.status !== "Cancelled";
-    }),
-    [earnings.breakdown, filter, monthKey, period, today]
-  );
+    });
   const filteredPaid = visibleBreakdown
     .reduce((sum, item) => sum + (item.paidAmount ?? 0), 0);
   const filteredOutstanding = visibleBreakdown

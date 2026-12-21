@@ -13,11 +13,10 @@ import { compareUpcomingDate, toDateKey } from "../../utils/dates";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { Button, Field, Label, StatusBadge } from "../CoachUI";
-import { paymentDisplayStatus } from "../../utils/paymentStatus";
+import { paymentAmounts, paymentDisplayStatus } from "../../utils/paymentStatus";
 import { hapticError, hapticSuccess } from "../../utils/haptics";
 import { PaymentChannel, sendPaymentMessage } from "../../utils/paymentMessaging";
 import { paymentMessage } from "../../utils/paymentTemplate";
-import { paymentAmounts } from "../../utils/paymentStatus";
 import { OptionPicker } from "../TimePickers";
 
 export function StudentAttendance({
