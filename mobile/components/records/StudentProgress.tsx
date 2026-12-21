@@ -40,7 +40,7 @@ export default function StudentProgress({
       <Label>PROGRESS DASHBOARD</Label>
       {average !== undefined && <Label>Recent average: {average.toFixed(1)} / 5</Label>}
       <Button
-        title={busy ? "Drafting summary…" : "Draft progress summary with AI"}
+        title={busy ? "Drafting summary…" : "AI testing preview · Draft summary"}
         secondary
         disabled={busy || matching.length === 0}
         onPress={() => {

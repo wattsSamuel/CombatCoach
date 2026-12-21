@@ -77,7 +77,7 @@ it('adds an AI-generated combo using only the active technique library', async (
   });
   await render(<ComboBuilder />);
 
-  await fireEvent.press(await screen.findByRole('button', { name: 'Generate with AI coach' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'AI testing preview · Generate combo' }));
 
   expect(coachAssistant).toHaveBeenCalledWith(expect.objectContaining({
     type: 'combo',

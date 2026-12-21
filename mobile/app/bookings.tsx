@@ -1728,7 +1728,7 @@ export default function Bookings() {
               onChange={notes => setFields(current => ({ ...current, notes }))}
             />
             <Button
-              title={busy ? 'Drafting plan…' : 'Draft class with AI coach assistant'}
+              title={busy ? 'Drafting plan…' : 'AI testing preview · Draft class'}
               secondary
               disabled={busy || !fields.name?.trim()}
               onPress={() => {
@@ -1753,7 +1753,7 @@ export default function Bookings() {
                 }).catch(cause => setError(String(cause))).finally(() => setBusy(false));
               }}
             />
-            <Label>AI suggestions are drafts for coach review, not safety or medical guidance.</Label>
+            <Label>Testing preview. Enable AI testing access in Settings. Suggestions require coach review and are not safety or medical guidance.</Label>
             </FormSection>
             <FormSection key={`class-advanced-${editing ?? 'new'}`} title="Pay, repeat & reminders" collapsedSummary="Optional" defaultOpen={advancedOpen}>
                 <ClassPayFields

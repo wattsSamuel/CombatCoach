@@ -12,7 +12,7 @@ Deno.serve(async request => {
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json({ error: "Authentication required" }, 401);
   const apiKey = Deno.env.get("OPENAI_API_KEY")?.trim();
-  if (!apiKey) return json({ error: "The AI assistant is not configured. Contact the app administrator." }, 503);
+  if (!apiKey) return json({ error: "The AI testing preview is not configured. Contact the app administrator." }, 503);
   const task = await request.json().catch(() => undefined);
   if (!task || typeof task !== "object" || !["class-plan", "progress-summary", "combo"].includes(task.type)) {
     return json({ error: "Invalid assistant task" }, 400);
@@ -42,7 +42,7 @@ Deno.serve(async request => {
     if (!response.ok) {
       if (response.status === 401) return json({ error: "OpenAI rejected the app's API key. Contact the app administrator." }, 502);
       if (response.status === 403) return json({ error: "The app's OpenAI project does not have access to the selected model." }, 502);
-      if (response.status === 429) return json({ error: "The AI request limit has been reached. Try again later or contact the app administrator." }, 429);
+      if (response.status === 429) return json({ error: "The AI testing preview has reached its request limit. Try again later." }, 429);
       if (response.status >= 500) return json({ error: "OpenAI is temporarily unavailable. Try again shortly." }, 503);
       return json({ error: `OpenAI rejected the request (${response.status}). Contact the app administrator.` }, 502);
     }

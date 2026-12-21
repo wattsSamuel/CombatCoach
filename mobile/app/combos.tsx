@@ -846,14 +846,14 @@ export default function ComboBuilder() {
                         <View style={s.row}>
                           <Button title="Generate realistic combo" secondary compact disabled={busy} onPress={generateRandomCombo} />
                           <Button
-                            title={busy ? 'Drafting with AI…' : 'Generate with AI coach'}
+                            title={busy ? 'Drafting with AI…' : 'AI testing preview · Generate combo'}
                             secondary
                             compact
                             disabled={busy}
                             onPress={() => void generateAiCombo()}
                           />
                         </View>
-                        <Label>AI uses only techniques from the active filters. Review the draft before training or saving.</Label>
+                        <Label>Testing preview. Enable AI testing access in Settings. AI uses only active-filter techniques; review before training or saving.</Label>
                         <View style={s.row}>
                             {[3, 4, 5, 6, 8].map(length => (
                                 <ChoiceChip

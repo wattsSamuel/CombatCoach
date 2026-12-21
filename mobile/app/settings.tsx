@@ -397,10 +397,10 @@ export default function Settings() {
       </Card>
 
       <Card flat>
-        <FormSection title="AI coach assistant" description="Optional cloud-based drafting. Review every suggestion before use." collapsedSummary={values.aiAssistEnabled === "true" ? "Enabled" : "Off"} defaultOpen={false}>
-          <Label>When enabled, AI drafting uses the app&apos;s server-managed provider credentials. Class goals and progress summaries are sent to the configured assistant provider. Do not include medical, sensitive, or unnecessary client information.</Label>
+        <FormSection title="AI coach assistant" description="Testing preview · currently paywalled" collapsedSummary={values.aiAssistEnabled === "true" ? "Testing access enabled" : "Locked"} defaultOpen={false}>
+          <Label>Testing preview only. No payment is taken, and this feature may change or be removed. Enabling testing access sends selected class, combination, and progress details to the configured AI provider. Do not include medical, sensitive, or unnecessary client information.</Label>
           <Button
-            title={`AI drafting: ${values.aiAssistEnabled === "true" ? "On" : "Off"}`}
+            title={`AI testing access: ${values.aiAssistEnabled === "true" ? "Unlocked" : "Locked"}`}
             secondary={values.aiAssistEnabled !== "true"}
             onPress={() => set("aiAssistEnabled", values.aiAssistEnabled === "true" ? "false" : "true")}
           />

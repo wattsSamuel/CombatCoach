@@ -33,7 +33,7 @@ export async function coachAssistant(task: CoachAssistantTask) {
   const settings = await list("settings");
   const values = (settings.find(row => row.id === "timer-defaults") ?? settings[0])?.fields;
   if (values?.aiAssistEnabled !== "true") {
-    throw new Error("Enable the AI coach assistant in Settings before sending a drafting request.");
+    throw new Error("AI testing preview is locked. Enable testing access in Settings to try this feature.");
   }
   const client = await getCloudClient();
   const session = await client.auth.getSession();

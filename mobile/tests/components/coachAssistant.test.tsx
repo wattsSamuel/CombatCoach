@@ -1,4 +1,5 @@
 import { coachAssistant } from "../../services/coachAssistant";
+import { list } from "../../repositories/records";
 import { getCloudClient } from "../../services/supabase";
 
 jest.mock("../../repositories/records", () => ({
@@ -10,6 +11,23 @@ jest.mock("../../repositories/records", () => ({
 jest.mock("../../services/supabase", () => ({
   getCloudClient: jest.fn(),
 }));
+
+it("blocks AI requests until testing access is enabled", async () => {
+  jest.mocked(list).mockResolvedValueOnce([{
+    id: "timer-defaults",
+    createdAt: "",
+    fields: { aiAssistEnabled: "false" },
+  }]);
+
+  await expect(coachAssistant({
+    type: "combo",
+    style: "Boxing",
+    length: 3,
+    avoidRepeats: true,
+    availableTechniques: ["Jab", "Cross"],
+  })).rejects.toThrow("AI testing preview is locked");
+  expect(getCloudClient).not.toHaveBeenCalled();
+});
 
 it("returns the useful non-2xx Edge Function message", async () => {
   const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;

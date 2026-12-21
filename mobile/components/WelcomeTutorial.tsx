@@ -41,7 +41,7 @@ const steps: {
   },
   {
     title: 'Optional AI coaching',
-    description: 'Optionally draft class plans and progress summaries. Provider credentials are managed by the app, and every suggestion requires coach review.',
+    description: 'AI drafting is a locked testing preview. You can unlock testing access in Settings; no payment is taken and every suggestion requires coach review.',
     icon: 'sparkles-outline',
   },
 ];
