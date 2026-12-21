@@ -287,6 +287,7 @@ export function monthlyPtIncome(
       : 0;
   bookings.forEach(booking => {
     if (booking.fields.paymentSource === "package") return;
+    if (booking.fields.status === "Cancelled") return;
     const date = booking.fields.date ?? "";
     const month = date.slice(0, 7);
     if (totals.has(month)) {
@@ -314,6 +315,7 @@ export function ptFinancialSummary(
 ) {
   const startOfMonth = `${today.slice(0, 7)}-01`;
   const inMonth = (date?: string) => Boolean(date && date >= startOfMonth && date <= today);
+  const pastInMonth = (date?: string) => Boolean(inMonth(date) && date && date < today);
   let paid = 0;
   let outstanding = 0;
   let projected = 0;
@@ -325,15 +327,16 @@ export function ptFinancialSummary(
   });
   bookings.forEach(booking => {
     if (booking.fields.paymentSource === "package") return;
+    if (booking.fields.status === "Cancelled") return;
     const amount = Number(booking.fields.rate) || 0;
     if (booking.fields.paymentStatus === "Paid") {
       if (inMonth(booking.fields.date)) paid += amount;
-    } else if (inMonth(booking.fields.date)) {
+    } else if (pastInMonth(booking.fields.date)) {
       outstanding += amount;
     }
     if (
       booking.fields.paymentStatus !== "Paid" &&
-      (booking.fields.date ?? "") > today
+      (booking.fields.date ?? "") >= today
     ) {
       projected += amount;
     }

@@ -29,7 +29,7 @@ You can start developing by editing the files inside the **src/app** directory. 
 
 The class planner marks combinations with a `Combo:` prefix so they stand out from drills. Older unmarked combinations are highlighted when they match a saved combination.
 
-Class plans can record a fixed coach fee or an hourly rate calculated from the class start and end times. Set the payment status to Paid when received; unpaid scheduled classes are included in outstanding earnings. Class templates retain the pay method and rate, not payment status.
+Class plans can record a fixed coach fee or an hourly rate calculated from the class start and end times. Set the payment status to Paid when received. Future and same-day unpaid classes are shown as upcoming, while cancelled classes are excluded from outstanding earnings. Class templates retain the pay method and rate, not payment status.
 
 Saved combinations can also be added to a class plan directly from the Combo Builder.
 

@@ -2,6 +2,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
+import { paymentDisplayStatus } from "../../utils/paymentStatus";
 
 export function StudentPaymentInfo({
   student,
@@ -18,6 +19,7 @@ export function StudentPaymentInfo({
 }) {
   const { colors } = useAppTheme();
   const currencyCode = getCurrencyCode(currency);
+  const today = new Date().toISOString().slice(0, 10);
   
   const historicPurchases = purchases.filter(purchase =>
     purchase.fields.studentId === student.id ||
@@ -38,7 +40,8 @@ export function StudentPaymentInfo({
   const outstandingSessionTotal = studentBookings.reduce(
     (total, booking) =>
       total +
-      (booking.fields.paymentStatus !== "Paid" && booking.fields.paymentSource !== "package"
+      (paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today) === "Unpaid" &&
+        booking.fields.paymentSource !== "package"
         ? (parsePaymentAmount(booking.fields.rate) ?? 0)
         : 0),
     0
@@ -53,9 +56,18 @@ export function StudentPaymentInfo({
   ).length;
   const unpaidSessionCount = studentBookings.filter(
     booking =>
-      booking.fields.paymentStatus !== "Paid" &&
+      paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today) === "Unpaid" &&
       booking.fields.paymentSource !== "package"
   ).length;
+  const upcomingSessionTotal = studentBookings.reduce(
+    (total, booking) =>
+      total +
+      (paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today) === "Upcoming" &&
+        booking.fields.paymentSource !== "package"
+        ? (parsePaymentAmount(booking.fields.rate) ?? 0)
+        : 0),
+    0
+  );
   const paymentAmount =
     (parsePaymentAmount(student.fields.ptPaymentAmount) ?? 0) +
     historicPurchases.reduce(
@@ -98,6 +110,7 @@ export function StudentPaymentInfo({
           label: "Legacy PT package",
           amount: parsePaymentAmount(student.fields.ptPaymentAmount) ?? 0,
           paid: student.fields.ptPaid === "Paid",
+          status: student.fields.ptPaid === "Paid" ? "Paid" : "Unpaid",
           package: false,
         }]
       : []),
@@ -107,6 +120,7 @@ export function StudentPaymentInfo({
       label: "PT package purchase",
       amount: parsePaymentAmount(purchase.fields.amount) ?? 0,
       paid: purchase.fields.paid === "Paid",
+      status: purchase.fields.paid === "Paid" ? "Paid" : "Unpaid",
       package: true,
     })),
     ...studentBookings.map(booking => ({
@@ -115,6 +129,9 @@ export function StudentPaymentInfo({
       label: booking.fields.paymentSource === "package" ? "Session covered by package" : "PT session",
       amount: parsePaymentAmount(booking.fields.rate) ?? 0,
       paid: booking.fields.paymentStatus === "Paid" || booking.fields.paymentSource === "package",
+      status: booking.fields.paymentSource === "package"
+        ? "Paid"
+        : paymentDisplayStatus(booking.fields.paymentStatus, booking.fields.status, booking.fields.date, today),
       package: false,
     })),
   ].sort((a, b) => b.date.localeCompare(a.date));
@@ -199,6 +216,11 @@ export function StudentPaymentInfo({
                 {unpaidSessionCount}
               </Text>
             )}
+            {upcomingSessionTotal > 0 && (
+              <Text style={[styles.paymentSubtext, { color: colors.secondaryText }]}>
+                {formatCurrency(upcomingSessionTotal, currencyCode)} upcoming
+              </Text>
+            )}
           </View>
         </View>
         {packageCoveredCount > 0 && (
@@ -214,13 +236,13 @@ export function StudentPaymentInfo({
                 <View style={styles.ledgerMain}>
                   <Text style={[styles.ledgerLabel, { color: colors.text }]}>{item.label}</Text>
                   <Text style={[styles.paymentSubtext, { color: colors.secondaryText }]}>
-                    {item.date || "Date not set"} · {item.paid ? "Paid" : "Outstanding"}
+                    {item.date || "Date not set"} · {item.status}
                   </Text>
                 </View>
                 <View style={styles.ledgerAmount}>
                   <Text
                     style={{
-                      color: item.paid ? colors.success : colors.warning,
+                      color: item.status === "Paid" ? colors.success : item.status === "Unpaid" ? colors.warning : colors.secondaryText,
                       fontWeight: "800",
                       textAlign: "right",
                     }}

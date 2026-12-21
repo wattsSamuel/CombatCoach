@@ -82,6 +82,50 @@ it('includes past paid sessions and identifies rates that need to be restored', 
   expect(screen.getByText('Lee (Session)')).toBeTruthy();
 });
 
+it('marks future PT sessions upcoming and excludes cancelled sessions from outstanding', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const future = new Date();
+  future.setUTCDate(future.getUTCDate() + 1);
+  const futureDate = future.toISOString().slice(0, 10);
+
+  await render(
+    <EarningsReport students={[]} bookings={[
+      { id: 'today', createdAt: '', fields: { client: 'Alex', date: today, rate: '30', paymentStatus: 'Unpaid' } },
+      { id: 'future', createdAt: '', fields: { client: 'Sam', date: futureDate, rate: '45', paymentStatus: 'Unpaid' } },
+      { id: 'cancelled', createdAt: '', fields: { client: 'Lee', date: '2025-01-01', rate: '50', paymentStatus: 'Unpaid', status: 'Cancelled' } },
+    ]} />
+  );
+
+  expect(screen.getAllByText('Upcoming')).toHaveLength(2);
+  expect(screen.getByText('Cancelled')).toBeTruthy();
+  expect(screen.getByText('0 unpaid')).toBeTruthy();
+  expect(screen.getAllByText('£0.00').length).toBeGreaterThan(0);
+  expect(screen.queryByRole('button', { name: 'Mark paid' })).toBeNull();
+});
+
+it('marks future and cancelled class payments consistently', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const future = new Date();
+  future.setUTCDate(future.getUTCDate() + 1);
+  const futureDate = future.toISOString().slice(0, 10);
+
+  await render(
+    <EarningsReport
+      students={[]}
+      classes={[
+        { id: 'today-class', createdAt: '', fields: { name: 'Today class', date: today, coachPayRate: '40' } },
+        { id: 'future-class', createdAt: '', fields: { name: 'Future class', date: futureDate, coachPayRate: '50' } },
+        { id: 'cancelled-class', createdAt: '', fields: { name: 'Cancelled class', date: '2025-01-01', coachPayRate: '60', status: 'Cancelled' } },
+      ]}
+    />
+  );
+
+  expect(screen.getAllByText('Upcoming')).toHaveLength(2);
+  expect(screen.getByText('Cancelled')).toBeTruthy();
+  expect(screen.getByText('0 unpaid')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Mark paid' })).toBeNull();
+});
+
 it('makes a payment breakdown scrollable only after five entries', async () => {
   const bookings = Array.from({ length: 6 }, (_, index) => ({
     id: `booking-${index}`,

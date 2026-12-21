@@ -192,10 +192,23 @@ const {
       rate: "30",
       paymentStatus: "Unpaid",
     }),
+    row("cancelled", {
+      client: "Sam",
+      date: "2025-02-08",
+      rate: "40",
+      paymentStatus: "Unpaid",
+      status: "Cancelled",
+    }),
+    row("today", {
+      client: "Sam",
+      date: "2025-02-10",
+      rate: "35",
+      paymentStatus: "Unpaid",
+    }),
   ];
   assert.deepEqual(
     ptFinancialSummary([], financialBookings, [], "2025-02-10"),
-    { paid: 25, outstanding: 0, projected: 30 }
+    { paid: 25, outstanding: 0, projected: 65 }
   );
   assert.deepEqual(
     studentRevenue([], financialBookings, [row("sam", { name: "Sam" })]),
