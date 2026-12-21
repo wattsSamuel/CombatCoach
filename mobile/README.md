@@ -100,7 +100,7 @@ Three quick-start presets provide one-tap access to common timers: **3 × 3**, *
 
 The timer continues while navigating within the app. A draggable active-timer overlay appears on the Home screen; tap it to return to the timer, or drag it away from other controls. Pause, resume and reset remain available during the active session.
 
-While the Timer screen is open and the timer is running, the app prevents the phone screen from sleeping. The screen-sleep lock is released when the timer is paused or completed, or when the Timer screen is left.
+While the timer is running, the app prevents the phone screen from sleeping even if you navigate to another screen. The screen-sleep lock is released when the timer is paused, completed, or reset. On Android, the native timer also keeps processing while the app is backgrounded; iOS cannot prevent system locking while the app itself is in the background.
 
 An Android home-screen widget shows the active round, status and latest countdown. Tap it to open the timer. It requires a rebuilt Android app. iOS WidgetKit/Live Activity still requires an Apple Widget extension and a separate native EAS build configuration.
 

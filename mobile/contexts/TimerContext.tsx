@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Vibration } from 'react-native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { hapticHeavy } from '../utils/haptics';
 
 import { createSchedule, locate, Phase, shouldPlayCountdownCue } from '../utils/timer';
@@ -40,6 +41,21 @@ function useTimerState() {
   const playSound = useTimerAudio();
   const position = locate(schedule, elapsed);
   const done = schedule.length > 0 && !position.phase;
+
+  useEffect(() => {
+    if (!running) {
+      void deactivateKeepAwake('active-round-timer');
+      return;
+    }
+    let active = true;
+    void activateKeepAwakeAsync('active-round-timer').catch(cause => {
+      if (active) setError(`Could not keep the screen awake: ${String(cause)}`);
+    });
+    return () => {
+      active = false;
+      void deactivateKeepAwake('active-round-timer');
+    };
+  }, [running]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;

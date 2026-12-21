@@ -3,6 +3,7 @@ import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { paymentAmounts, paymentDisplayStatus } from "../../utils/paymentStatus";
+import { StatusBadge } from "../CoachUI";
 
 export function StudentPaymentInfo({
   student,
@@ -177,15 +178,9 @@ export function StudentPaymentInfo({
             <Text style={[styles.paymentLabel, { color: colors.secondaryText }]}>
               Payment Status
             </Text>
-            <Text style={[
-              styles.paymentStatus,
-              {
-                color: paymentStatus === "Paid" ? colors.success : colors.warning,
-                backgroundColor: paymentStatus === "Paid" ? colors.success + "20" : colors.warning + "20"
-              }
-            ]}>
+            <StatusBadge tone={paymentStatus === "Paid" ? "success" : paymentStatus === "Unpaid" ? "warning" : "muted"}>
               {paymentStatus}
-            </Text>
+            </StatusBadge>
             {isPaymentOverdue ? (
               <Text style={[styles.overdueText, { color: colors.warning }]}>
                 ⚠ Overdue
@@ -344,15 +339,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     textTransform: "uppercase",
     letterSpacing: 0.5,
-  },
-  paymentStatus: {
-    fontSize: 14,
-    fontWeight: "700",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    overflow: "hidden",
-    textAlign: "center",
   },
   overdueText: {
     fontSize: 10,

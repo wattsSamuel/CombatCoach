@@ -1,14 +1,25 @@
 import { ScrollView, View, Text, StyleSheet } from "react-native";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
-import { Label, Card } from "../CoachUI";
+import { Label, Card, StatusBadge, StatusTone } from "../CoachUI";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { classPay } from "../../utils/classPay";
 import { compareUpcomingDate, isValidDateKey } from "../../utils/dates";
 import { paymentAmounts, paymentDisplayStatus, PaymentDisplayStatus } from "../../utils/paymentStatus";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+
+function paymentDateLabel(date: string, today: string) {
+  if (date === today) return "Today";
+  const yesterday = new Date(`${today}T12:00:00`);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date === yesterday.toISOString().slice(0, 10)) return "Yesterday";
+  const tomorrow = new Date(`${today}T12:00:00`);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (date === tomorrow.toISOString().slice(0, 10)) return "Tomorrow";
+  return date;
+}
 
 export function EarningsReport({
   students,
@@ -31,11 +42,27 @@ export function EarningsReport({
 }) {
   const { colors } = useAppTheme();
   const currencyCode = getCurrencyCode(currency);
-  const [filter, setFilter] = useState<"all" | "outstanding" | "month">("all");
+  const [filter, setFilter] = useState<"all" | "outstanding" | "upcoming" | "cancelled" | "month">("all");
   const [period, setPeriod] = useState<"all" | "30" | "90">("all");
   const [busyId, setBusyId] = useState("");
   const today = new Date().toISOString().slice(0, 10);
   const monthKey = today.slice(0, 7);
+  const statusColor = (status: string) =>
+    status === "Paid"
+      ? colors.success
+      : status === "Unpaid"
+        ? colors.warning
+        : status === "Upcoming"
+          ? colors.accentText
+          : colors.secondaryText;
+  const statusTone = (status: string): StatusTone =>
+    status === "Paid"
+      ? "success"
+      : status === "Unpaid"
+        ? "warning"
+        : status === "Upcoming"
+          ? "upcoming"
+          : "muted";
 
   const calculateEarnings = () => {
     let totalEarnings = 0;
@@ -233,16 +260,17 @@ export function EarningsReport({
   };
 
   const earnings = calculateEarnings();
-  const visibleBreakdown = useMemo(
-    () => earnings.breakdown.filter((item) => {
+  const visibleBreakdown = earnings.breakdown.filter((item) => {
       if (period !== "all" && item.date) {
         const cutoff = new Date();
         cutoff.setDate(cutoff.getDate() - Number(period));
         if (new Date(`${item.date.slice(0, 10)}T12:00:00`) < cutoff) return false;
       }
       if (filter === "outstanding") return item.status === "Unpaid" || (item.status === "Partial" && Boolean(item.date && item.date < today));
+      if (filter === "upcoming") return item.status === "Upcoming";
+      if (filter === "cancelled") return item.status === "Cancelled";
       if (filter === "month") return item.date?.startsWith(monthKey);
-      return true;
+      return item.status !== "Cancelled";
     }),
     [earnings.breakdown, filter, monthKey, period, today]
   );
@@ -275,6 +303,9 @@ export function EarningsReport({
     totals.set(key, (totals.get(key) ?? 0) + item.paidAmount);
     return totals;
   }, new Map<string, number>());
+  const filteredUpcoming = visibleBreakdown
+    .filter(item => item.status === "Upcoming")
+    .reduce((sum, item) => sum + (item.amount ?? 0), 0);
   const exportCsv = async () => {
     const quote = (value: string | number | undefined) =>
       `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -307,7 +338,7 @@ export function EarningsReport({
     <View style={styles.container}>
       <Label>Earnings Report</Label>
       {classes.some(entry => entry.fields.coachPayRate?.trim()) && (
-        <Label>Class totals include scheduled classes marked unpaid, as well as paid classes.</Label>
+        <Label>Upcoming classes are forecast income and do not count as outstanding.</Label>
       )}
       {earnings.invalidClasses.length > 0 && (
         <Label>Could not calculate coach pay for: {earnings.invalidClasses.join(", ")}. Edit those classes to correct their pay details.</Label>
@@ -344,6 +375,18 @@ export function EarningsReport({
             </Text>
             <Text style={[styles.summaryCount, { color: colors.secondaryText }]}>
               {visibleBreakdown.filter(item => item.status === "Unpaid" || (item.status === "Partial" && Boolean(item.date && item.date < today))).length} unpaid
+            </Text>
+          </View>
+
+          <View style={[styles.summaryItem, { borderColor: colors.border }]}>
+            <Text style={[styles.summaryLabel, { color: colors.secondaryText }]}>
+              Upcoming
+            </Text>
+            <Text style={[styles.summaryValue, { color: colors.accentText }]}>
+              {formatCurrency(filteredUpcoming, currencyCode)}
+            </Text>
+            <Text style={[styles.summaryCount, { color: colors.secondaryText }]}>
+              {visibleBreakdown.filter(item => item.status === "Upcoming").length} scheduled
             </Text>
           </View>
         </View>
@@ -444,7 +487,7 @@ export function EarningsReport({
             Export CSV
           </Text>
           <View style={styles.filterRow}>
-            {(["all", "outstanding", "month"] as const).map(value => (
+            {(["all", "outstanding", "upcoming", "cancelled", "month"] as const).map(value => (
               <Text
                 key={value}
                 accessibilityRole="button"
@@ -458,7 +501,11 @@ export function EarningsReport({
                   },
                 ]}
               >
-                {value === "all" ? "All" : value === "month" ? "This month" : "Outstanding"}
+                {value === "all"
+                  ? "Active"
+                  : value === "month"
+                    ? "This month"
+                    : value.charAt(0).toUpperCase() + value.slice(1)}
               </Text>
             ))}
           </View>
@@ -527,26 +574,20 @@ export function EarningsReport({
                     </View>
                     {item.date && (
                       <Text style={[styles.breakdownDate, { color: colors.secondaryText }]}>
-                        {item.date}
+                        {paymentDateLabel(item.date, today)}
                       </Text>
                     )}
                   </View>
                   <View style={styles.breakdownItemAmount}>
                     <Text style={[
                       styles.breakdownAmount,
-                      { color: item.status === "Paid" ? colors.success : item.status === "Unpaid" || item.status === "Partial" ? colors.warning : colors.secondaryText }
+                      { color: item.status === "Partial" ? colors.warning : statusColor(item.status) }
                     ]}>
                       {item.amount === undefined ? "Rate needed" : formatCurrency(item.amount, currencyCode)}
                     </Text>
-                    <Text style={[
-                      styles.breakdownStatus,
-                      { 
-                        color: item.status === "Paid" ? colors.success : item.status === "Unpaid" || item.status === "Partial" ? colors.warning : colors.secondaryText,
-                        backgroundColor: item.status === "Paid" ? colors.success + "20" : item.status === "Unpaid" || item.status === "Partial" ? colors.warning + "20" : colors.secondaryButton
-                      }
-                    ]}>
+                    <StatusBadge tone={item.status === "Partial" ? "warning" : statusTone(item.status)}>
                       {item.status}
-                    </Text>
+                    </StatusBadge>
                   </View>
                 </View>
                 {index < visibleBreakdown.length - 1 && (
@@ -703,14 +744,6 @@ const styles = StyleSheet.create({
   breakdownAmount: {
     fontSize: 14,
     fontWeight: "700",
-  },
-  breakdownStatus: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-    fontSize: 10,
-    fontWeight: "600",
-    overflow: "hidden",
   },
   divider: {
     height: 1,

@@ -3,7 +3,8 @@ import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from
 import { router } from 'expo-router';
 
 import { Entry } from '../../repositories/records';
-import { Button, Card, Label, s } from '../CoachUI';
+import { Button, Card, Label, StatusBadge, s } from '../CoachUI';
+import { paymentDisplayStatus } from '../../utils/paymentStatus';
 import { useAppTheme } from '../../contexts/ThemeContext';
 import { useReducedMotion } from '../../hooks/use-reduced-motion';
 
@@ -110,17 +111,22 @@ export function PtSessionCard({
   onShareReceipt,
   coachName,
 }: PtProps) {
-  const { colors } = useAppTheme();
   const { fields } = booking;
   const completed = fields.status === 'Completed';
   const cancelled = fields.status === 'Cancelled';
   const canMark = !completed && !cancelled && (fields.date ?? '') <= today;
+  const paymentState = paymentDisplayStatus(
+    fields.paymentStatus,
+    fields.status,
+    fields.date,
+    today
+  );
 
   return (
     <SwipeableCard onEdit={onEdit} onDelete={onDelete}>
     <Card>
       <Label>PT SESSION · {fields.time} · {fields.client}</Label>
-      {cancelled && <Label>Status: Cancelled</Label>}
+      {cancelled && <StatusBadge tone="muted">Status: Cancelled</StatusBadge>}
       {fields.calendarColor && (
         <View style={styles.clientColourRow}>
           <View style={[styles.clientColour, { backgroundColor: fields.calendarColor }]} />
@@ -130,20 +136,9 @@ export function PtSessionCard({
       <Label>{fields.duration} minutes</Label>
       {coachName ? <Label>Coach: {coachName}</Label> : fields.coach ? <Label>Coach: {fields.coach}</Label> : null}
       {fields.rate ? <Label>Rate: £{Number(fields.rate).toFixed(2)}</Label> : null}
-      <Text
-        style={[
-          styles.statusPill,
-          styles.inlineStatus,
-          {
-            color: fields.paymentStatus === 'Paid' ? colors.success : colors.warning,
-            backgroundColor: fields.paymentStatus === 'Paid'
-              ? `${colors.success}20`
-              : `${colors.warning}20`,
-          },
-        ]}
-      >
-        {`Payment: ${fields.paymentStatus || 'Unpaid'}`}
-      </Text>
+      <StatusBadge tone={paymentState === 'Paid' ? 'success' : paymentState === 'Unpaid' ? 'warning' : paymentState === 'Upcoming' ? 'upcoming' : 'muted'}>
+        Payment: {paymentState}
+      </StatusBadge>
       {(!fields.paymentStatus || fields.paymentStatus === 'Unpaid') && (fields.date ?? '') < today && (
         <Label>Payment follow-up needed</Label>
       )}
@@ -164,7 +159,7 @@ export function PtSessionCard({
       )}
       {completed && <Button title="Undo attendance" secondary disabled={busy} onPress={onUndo} />}
       {cancelled && <Button title="Restore session" secondary disabled={busy} onPress={onRestore} />}
-      {(!fields.paymentStatus || fields.paymentStatus === 'Unpaid') && (
+      {paymentState === 'Unpaid' && (
         <Button title="Mark paid" secondary disabled={busy} onPress={onMarkPaid} />
       )}
       {fields.paymentStatus === 'Paid' && Number(fields.rate) >= 0 && (
@@ -216,7 +211,6 @@ export function ClassScheduleCard({
   onMoveNextDay?: () => void;
   onAddToCalendar?: () => void;
 }) {
-  const { colors } = useAppTheme();
   const { fields } = classEntry;
   const completed = fields.status === 'Completed';
   const cancelled = fields.status === 'Cancelled';
@@ -227,6 +221,12 @@ export function ClassScheduleCard({
   } catch {
     rosterCount = 0;
   }
+  const paymentState = paymentDisplayStatus(
+    fields.coachPaymentStatus,
+    fields.status,
+    fields.date,
+    today ?? ''
+  );
   const edit = onEdit ?? (() => router.push({ pathname: '/classes', params: { id: classEntry.id } }));
   return (
     <SwipeableCard onEdit={edit} onDelete={onDelete ?? (() => undefined)}>
@@ -244,42 +244,15 @@ export function ClassScheduleCard({
           {fields.coachPaymentStatus ? ` · ${fields.coachPaymentStatus} pay` : ""}
         </Label>
       )}
-      <Text
-        style={[
-          styles.statusPill,
-          styles.inlineStatus,
-          {
-            color: fields.status === 'Completed'
-              ? colors.success
-              : fields.status === 'Cancelled'
-                ? colors.accentText
-                : colors.warning,
-            backgroundColor: fields.status === 'Completed'
-              ? `${colors.success}20`
-              : fields.status === 'Cancelled'
-                ? `${colors.accentText}20`
-                : `${colors.warning}20`,
-          },
-        ]}
-      >
+      <StatusBadge tone={completed ? 'success' : cancelled ? 'muted' : 'upcoming'}>
         Status: {fields.status || 'Planned'}
-      </Text>
+      </StatusBadge>
       {fields.coachPayRate && (
         <View style={styles.statusRow}>
           <Label>Coach payment</Label>
-          <Text
-            style={[
-              styles.statusPill,
-              {
-                color: fields.coachPaymentStatus === 'Paid' ? colors.success : colors.warning,
-                backgroundColor: fields.coachPaymentStatus === 'Paid'
-                  ? `${colors.success}20`
-                  : `${colors.warning}20`,
-              },
-            ]}
-          >
-            {fields.coachPaymentStatus || 'Unpaid'}
-          </Text>
+          <StatusBadge tone={paymentState === 'Paid' ? 'success' : paymentState === 'Upcoming' ? 'upcoming' : paymentState === 'Cancelled' ? 'muted' : 'warning'}>
+            {paymentState}
+          </StatusBadge>
         </View>
       )}
       <View style={s.row}>
@@ -321,15 +294,6 @@ const styles = StyleSheet.create({
   },
   swipeText: { fontSize: 14, fontWeight: '800' },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  statusPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    overflow: 'hidden',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  inlineStatus: { alignSelf: 'flex-start' },
   clientColourRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   clientColour: { width: 14, height: 14, borderRadius: 7 },
 });

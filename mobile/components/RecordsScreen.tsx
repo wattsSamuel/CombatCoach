@@ -250,7 +250,8 @@ export default function RecordsScreen({
     id: recordIdParam,
     comboId: comboIdParam,
     create: createParam,
-  } = useLocalSearchParams<{ id?: string; comboId?: string; create?: string }>();
+    view: viewParam,
+  } = useLocalSearchParams<{ id?: string; comboId?: string; create?: string; view?: string }>();
   const recordId = typeof recordIdParam === "string" ? recordIdParam : "";
   const comboId = typeof comboIdParam === "string" ? comboIdParam : "";
   const openCreateForm = createParam === "true";
@@ -261,10 +262,15 @@ export default function RecordsScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [studentView, setStudentView] = useState<"students" | "earnings">("students");
+  const [studentView, setStudentView] = useState<"students" | "earnings">(
+    viewParam === "earnings" ? "earnings" : "students"
+  );
   const [selectedStudentId, setSelectedStudentId] = useState("all");
   const [studentFormOpen, setStudentFormOpen] = useState(openCreateForm);
   const [expandedStudentId, setExpandedStudentId] = useState("");
+  const [studentProfileTab, setStudentProfileTab] = useState<
+    "overview" | "payments" | "progress" | "communications"
+  >("overview");
   const [bookingRows, setBookingRows] = useState<Entry[]>();
   const [purchaseRows, setPurchaseRows] = useState<Entry[]>([]);
   const [progressRows, setProgressRows] = useState<Entry[]>([]);
@@ -2008,10 +2014,46 @@ export default function RecordsScreen({
             )}
             {studentExpanded && (
               <>
+            {kind === "students" && (
+              <View style={styles.profileTabs} accessibilityRole="tablist">
+                {([
+                  ["overview", "Overview"],
+                  ["payments", "Payments"],
+                  ["progress", "Progress"],
+                  ["communications", "Messages"],
+                ] as const).map(([value, label]) => (
+                  <TouchableOpacity
+                    key={value}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: studentProfileTab === value }}
+                    onPress={() => setStudentProfileTab(value)}
+                    style={[
+                      styles.profileTab,
+                      {
+                        backgroundColor:
+                          studentProfileTab === value
+                            ? colors.primary
+                            : colors.secondaryButton,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: studentProfileTab === value ? "#FFFFFF" : colors.text,
+                        fontWeight: "800",
+                      }}
+                    >
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
             {specs
               .filter(field =>
                 kind !== "students" ||
-                ["attendance", "progress", "mediaLinks", "attachments"].includes(field.key)
+                (studentProfileTab === "overview" &&
+                  ["attendance", "progress", "mediaLinks", "attachments"].includes(field.key))
               )
               .map((field) => {
               const value =
@@ -2143,6 +2185,7 @@ export default function RecordsScreen({
             )}
             {kind === "students" && (
               <>
+                {studentProfileTab === "overview" && (
                 <View style={[styles.studentSection, { borderTopColor: colors.border }]}>
                   <Text style={[styles.studentSectionTitle, { color: colors.accentText }]}>
                     ATTENDANCE
@@ -2156,13 +2199,18 @@ export default function RecordsScreen({
                 />
                 {row.fields.goal && <Label>Goal: {row.fields.goal}{row.fields.goalTarget ? ` by ${row.fields.goalTarget}` : ""}</Label>}
                 {row.fields.nextMilestone && <Label>Next milestone: {row.fields.nextMilestone}</Label>}
-                <StudentProgress
-                  studentId={row.id}
-                  studentName={row.fields.name}
-                  records={progressRows}
-                  goal={row.fields.goal}
-                />
                 </View>
+                )}
+                {studentProfileTab === "progress" && (
+                  <StudentProgress
+                    studentId={row.id}
+                    studentName={row.fields.name}
+                    records={progressRows}
+                    goal={row.fields.goal}
+                  />
+                )}
+                {studentProfileTab === "payments" && (
+                  <>
                 <StudentPaymentInfo
                   student={row}
                   purchases={purchaseRows}
@@ -2202,11 +2250,15 @@ export default function RecordsScreen({
                     setBookingRows(current => current?.map(booking => byId.get(booking.id) ?? booking));
                   }}
                 />
+                  </>
+                )}
+                {studentProfileTab === "communications" && (
                 <StudentCommunications
                   student={row}
                   coachName={profileCoachName}
                   settings={communicationSettings}
                 />
+                )}
               </>
             )}
             <View style={s.row}>
@@ -2255,6 +2307,19 @@ export default function RecordsScreen({
 }
 
 const styles = StyleSheet.create({
+  profileTabs: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  profileTab: {
+    minHeight: 44,
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderRadius: 22,
+  },
   trendRow: {
     flexDirection: "row",
     justifyContent: "space-between",

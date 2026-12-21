@@ -300,15 +300,19 @@ describe('Training journal form', () => {
 
     try {
       await render(<StudentsScreen />);
+      await fireEvent.press(await screen.findByRole('tab', { name: 'Payments' }));
       const markPaid = await screen.findByRole('button', { name: 'Mark PT session paid: Alex, 2025-01-15 09:00' });
-      expect(screen.getByText(/2025-01-10 · 10:00 · 60 min · Past · Payment: Paid/)).toBeTruthy();
+      expect(screen.getByText(/2025-01-10 · 10:00 · 60 min · Past/)).toBeTruthy();
+      expect(screen.getAllByText(/Payment: Paid/)).toHaveLength(1);
       expect(screen.getAllByText('£35.00').length).toBeGreaterThanOrEqual(1);
       await fireEvent.press(markPaid);
       expect(await screen.findByText(/Could not update payment:.*database unavailable/)).toBeTruthy();
-      expect(screen.getByText(/2025-01-15 · 09:00 · 60 min · Past · Payment: Unpaid/)).toBeTruthy();
+      expect(screen.getByText(/2025-01-15 · 09:00 · 60 min · Past/)).toBeTruthy();
+      expect(screen.getAllByText(/Payment: Unpaid/)).toHaveLength(1);
 
       await fireEvent.press(markPaid);
-      expect(await screen.findByText(/2025-01-15 · 09:00 · 60 min · Past · Payment: Paid/)).toBeTruthy();
+      expect(await screen.findByText(/2025-01-15 · 09:00 · 60 min · Past/)).toBeTruthy();
+      expect(screen.getAllByText(/Payment: Paid/)).toHaveLength(2);
       expect(screen.queryByRole('button', { name: 'Mark PT session paid: Alex, 2025-01-15 09:00' })).toBeNull();
       await fireEvent.press(screen.getByRole('tab', { name: 'Earnings' }));
       expect(screen.getAllByText('£50.00').length).toBeGreaterThan(0);
@@ -342,6 +346,7 @@ describe('Training journal form', () => {
 
     try {
       await render(<StudentsScreen />);
+      await fireEvent.press(await screen.findByRole('tab', { name: 'Payments' }));
       await fireEvent.press(await screen.findByRole('button', { name: 'Edit PT session rate: Alex, 2025-01-15 09:00' }));
       await fireEvent.changeText(screen.getByLabelText('Session rate for 2025-01-15 09:00'), '-5');
       await fireEvent.press(screen.getByText('Save rate'));
@@ -414,6 +419,7 @@ describe('Training journal form', () => {
 
     try {
       await render(<StudentsScreen />);
+      await fireEvent.press(await screen.findByRole('tab', { name: 'Payments' }));
       const editButtons = await screen.findAllByRole('button', {
         name: 'Edit PT session rate: Alex, 2025-01-15 09:00',
       });

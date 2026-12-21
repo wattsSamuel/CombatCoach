@@ -91,7 +91,7 @@ it('shows actionable attendance, plan, payment and template insights', async () 
       createdAt: '',
       fields: {
         client: 'Alex',
-        date: mockToday,
+        date: addDays(mockToday, -1),
         rate: '35',
         status: 'Completed',
         attendance: 'Attended',
@@ -117,6 +117,18 @@ it('shows actionable attendance, plan, payment and template insights', async () 
   expect(screen.getByLabelText('30-day attendance: 100%')).toBeTruthy();
   expect(screen.getByLabelText('1 active plans: 50%')).toBeTruthy();
   expect(screen.getByLabelText('Reusable templates: 1')).toBeTruthy();
+});
+
+it('offers primary quick actions from Home', async () => {
+  jest.mocked(list).mockResolvedValue([]);
+
+  await render(<HomeScreen />);
+
+  expect(screen.getByRole('button', { name: 'New PT session' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'New class' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Start timer' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Connect cloud' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Cloud sync not connected' })).toBeTruthy();
 });
 
 it('counts the roster as attended when a class is completed without attendance edits', async () => {

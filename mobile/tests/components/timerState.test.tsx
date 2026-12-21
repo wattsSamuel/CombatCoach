@@ -8,9 +8,14 @@ import {
   stopLockScreenTimer,
 } from '../../utils/lockScreenTimer';
 import { loadTimerSession } from '../../utils/timerPersistence';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 
 jest.mock('../../hooks/use-timer-audio', () => ({
   useTimerAudio: () => mockPlaySound,
+}));
+jest.mock('expo-keep-awake', () => ({
+  activateKeepAwakeAsync: jest.fn().mockResolvedValue(undefined),
+  deactivateKeepAwake: jest.fn(),
 }));
 jest.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Heavy: 'heavy' },
@@ -96,12 +101,15 @@ afterEach(() => jest.useRealTimers());
 
 it('keeps one timer across navigation and preserves pause and resume', async () => {
   await render(<App />);
+  (deactivateKeepAwake as jest.Mock).mockClear();
   await fireEvent.press(screen.getByText('Start'));
+  expect(activateKeepAwakeAsync).toHaveBeenCalledWith('active-round-timer');
   expect(startLockScreenTimer).toHaveBeenCalledTimes(1);
   await act(() => { jest.advanceTimersByTime(2000); });
   expect(screen.getByText('9:178:true')).toBeTruthy();
 
   await fireEvent.press(screen.getByText('Navigate'));
+  expect(deactivateKeepAwake).not.toHaveBeenCalledWith('active-round-timer');
   await act(() => { jest.advanceTimersByTime(3000); });
   await fireEvent.press(screen.getByText('Navigate'));
   expect(screen.getByText('9:175:true')).toBeTruthy();
@@ -110,14 +118,17 @@ it('keeps one timer across navigation and preserves pause and resume', async () 
   expect(startLockScreenTimer).toHaveBeenCalledTimes(1);
 
   await fireEvent.press(screen.getByText('Pause'));
+  expect(deactivateKeepAwake).toHaveBeenCalledWith('active-round-timer');
   expect(startLockScreenTimer).toHaveBeenCalledTimes(2);
   await act(() => { jest.advanceTimersByTime(4000); });
   expect(screen.getByText('9:175:false')).toBeTruthy();
   await fireEvent.press(screen.getByText('Resume'));
+  expect(activateKeepAwakeAsync).toHaveBeenCalledTimes(2);
   expect(startLockScreenTimer).toHaveBeenCalledTimes(3);
   await act(() => { jest.advanceTimersByTime(1000); });
   expect(screen.getByText('9:174:true')).toBeTruthy();
   await fireEvent.press(screen.getByText('Reset'));
+  expect(deactivateKeepAwake).toHaveBeenCalledWith('active-round-timer');
   expect(screen.getByText('0:0:false')).toBeTruthy();
   expect(stopLockScreenTimer).toHaveBeenCalled();
 });
