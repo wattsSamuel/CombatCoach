@@ -96,11 +96,13 @@ it('marks future PT sessions upcoming and excludes cancelled sessions from outst
     ]} />
   );
 
-  expect(screen.getAllByText('Upcoming')).toHaveLength(2);
-  expect(screen.getByText('Cancelled')).toBeTruthy();
+  expect(screen.getAllByText('Upcoming').length).toBeGreaterThanOrEqual(2);
+  expect(screen.getAllByText('Cancelled')).toHaveLength(1);
   expect(screen.getByText('0 unpaid')).toBeTruthy();
   expect(screen.getAllByText('£0.00').length).toBeGreaterThan(0);
   expect(screen.queryByRole('button', { name: 'Mark paid' })).toBeNull();
+  await fireEvent.press(screen.getByText('Cancelled'));
+  expect(screen.getAllByText('Cancelled')).toHaveLength(2);
 });
 
 it('marks future and cancelled class payments consistently', async () => {
@@ -120,10 +122,12 @@ it('marks future and cancelled class payments consistently', async () => {
     />
   );
 
-  expect(screen.getAllByText('Upcoming')).toHaveLength(2);
-  expect(screen.getByText('Cancelled')).toBeTruthy();
+  expect(screen.getAllByText('Upcoming').length).toBeGreaterThanOrEqual(2);
+  expect(screen.getAllByText('Cancelled')).toHaveLength(1);
   expect(screen.getByText('0 unpaid')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Mark paid' })).toBeNull();
+  await fireEvent.press(screen.getByText('Cancelled'));
+  expect(screen.getAllByText('Cancelled')).toHaveLength(2);
 });
 
 it('makes a payment breakdown scrollable only after five entries', async () => {

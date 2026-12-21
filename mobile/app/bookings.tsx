@@ -119,6 +119,7 @@ export default function Bookings() {
   const [recentlyDeleted, setRecentlyDeleted] = useState<Entry>();
   const [recentlyDeletedKind, setRecentlyDeletedKind] = useState<'bookings' | 'classes'>('bookings');
   const [showCalendar, setShowCalendar] = useState(true);
+  const [agendaSpan, setAgendaSpan] = useState<'day' | 'week'>('day');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [applyCostToSeries, setApplyCostToSeries] = useState(false);
   const [bookingTemplates, setBookingTemplates] = useState<ReusableTemplate[]>([]);
@@ -357,24 +358,29 @@ export default function Bookings() {
     ? packageStudent(selectedStudent, packages)
     : undefined;
 
+  const agendaEnd = addDays(selectedDate, agendaSpan === 'week' ? 6 : 0);
   const selectedBookings = useMemo(() => bookings
-    .filter(booking => booking.fields.date === selectedDate)
+    .filter(booking =>
+      Boolean(booking.fields.date && booking.fields.date >= selectedDate && booking.fields.date <= agendaEnd)
+    )
     .filter(booking => clientColourFilter === 'all' ||
       (booking.fields.calendarColor || students.find(student =>
         student.id === booking.fields.clientId ||
         student.fields.name?.trim().toLowerCase() === booking.fields.client?.trim().toLowerCase()
       )?.fields.calendarColor || '#3B82F6') === clientColourFilter)
     .sort((left, right) => (left.fields.time ?? '').localeCompare(right.fields.time ?? '')),
-  [bookings, clientColourFilter, selectedDate, students]);
+  [bookings, clientColourFilter, selectedDate, agendaEnd, students]);
 
   const selectedClasses = useMemo(() => classes
-    .filter(classEntry => classEntry.fields.date === selectedDate)
+    .filter(classEntry =>
+      Boolean(classEntry.fields.date && classEntry.fields.date >= selectedDate && classEntry.fields.date <= agendaEnd)
+    )
     .sort((left, right) =>
       (left.fields.startTime ?? left.fields.time ?? '').localeCompare(
         right.fields.startTime ?? right.fields.time ?? ''
       )
     ),
-  [classes, selectedDate]);
+  [classes, selectedDate, agendaEnd]);
   const selectedAvailability = useMemo(() => ptAvailability
     .filter(entry => entry.fields.date === selectedDate && entry.fields.status !== 'Cancelled')
     .sort((left, right) => (left.fields.startTime ?? '').localeCompare(right.fields.startTime ?? '')),
@@ -384,19 +390,24 @@ export default function Bookings() {
     ...selectedBookings.map(booking => ({
       type: 'PT' as const,
       id: booking.id,
+      date: booking.fields.date ?? '',
       time: booking.fields.time ?? '',
       booking,
     })),
     ...selectedClasses.map(classEntry => ({
       type: 'Class' as const,
       id: classEntry.id,
+      date: classEntry.fields.date ?? '',
       time: classEntry.fields.startTime ?? classEntry.fields.time ?? '',
       classEntry,
     })),
-  ].sort((left, right) => left.time.localeCompare(right.time)),
+  ].sort((left, right) =>
+    left.date.localeCompare(right.date) || left.time.localeCompare(right.time)
+  ),
   [selectedBookings, selectedClasses]);
 
-  const timelineEvents = useMemo(() => selectedSchedule.flatMap(item => {
+  const daySchedule = selectedSchedule.filter(item => item.date === selectedDate);
+  const timelineEvents = useMemo(() => daySchedule.flatMap(item => {
     const startText = item.time;
     const validStart = /^\d{2}:\d{2}$/.test(startText);
     if (!validStart) return [];
@@ -426,7 +437,7 @@ export default function Bookings() {
     conflict: all.some((other, otherIndex) =>
       otherIndex !== index && event.start < other.end && other.start < event.end
     ),
-  })), [selectedSchedule]);
+  })), [daySchedule]);
 
   const liveConflict = useMemo(() => {
     if (bookingType === 'Class') {
@@ -1345,6 +1356,20 @@ export default function Bookings() {
         secondary
         onPress={() => setShowCalendar(current => !current)}
       />
+      <View style={s.row}>
+        <Button
+          title="Day agenda"
+          secondary={agendaSpan !== 'day'}
+          accessibilityState={{ selected: agendaSpan === 'day' }}
+          onPress={() => setAgendaSpan('day')}
+        />
+        <Button
+          title="Next 7 days"
+          secondary={agendaSpan !== 'week'}
+          accessibilityState={{ selected: agendaSpan === 'week' }}
+          onPress={() => setAgendaSpan('week')}
+        />
+      </View>
       {showCalendar && (
         <MonthCalendar
           month={month}
@@ -1373,7 +1398,11 @@ export default function Bookings() {
         />
       )}
 
-      <Label>{formatDate(selectedDate, today)} schedule</Label>
+      <Label>
+        {agendaSpan === 'day'
+          ? `${formatDate(selectedDate, today)} schedule`
+          : `${formatDate(selectedDate, today)} to ${formatDate(agendaEnd, today)}`}
+      </Label>
       <Card flat>
         <FormSection
           title="Set PT availability"
@@ -1558,10 +1587,11 @@ export default function Bookings() {
         </Text>
       )}
       {selectedSchedule.length === 0 && selectedAvailability.length === 0 ? (
-        <Label>No PT sessions, classes or PT availability for this day.</Label>
+        <Label>No PT sessions, classes or PT availability in this view.</Label>
       ) : selectedSchedule.map(item => item.type === 'PT' ? (
-        <PtSessionCard
-          key={item.id}
+        <View key={item.id} style={{ gap: 6 }}>
+          {agendaSpan === 'week' && <Label>{formatDate(item.date, today)}</Label>}
+          <PtSessionCard
           booking={item.booking}
           coachName={coachName}
           today={today}
@@ -1588,10 +1618,12 @@ export default function Bookings() {
               setFields(previous => ({ ...previous, paymentStatus: 'Paid' }));
             }
           })}
-        />
+          />
+        </View>
       ) : (
-        <ClassScheduleCard
-          key={item.id}
+        <View key={item.id} style={{ gap: 6 }}>
+          {agendaSpan === 'week' && <Label>{formatDate(item.date, today)}</Label>}
+          <ClassScheduleCard
           classEntry={item.classEntry}
           coachName={coachName}
           today={today}
@@ -1609,7 +1641,8 @@ export default function Bookings() {
           })}
           onMoveNextDay={() => moveClassNextDay(item.classEntry)}
           onAddToCalendar={() => void addToCalendar(item.classEntry, 'Class')}
-        />
+          />
+        </View>
       ))}
 
       <View onLayout={event => { formOffset.current = event.nativeEvent.layout.y; }}>

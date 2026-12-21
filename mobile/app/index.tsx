@@ -29,6 +29,7 @@ import { dismissDashboardSetupGuide } from "../utils/onboarding";
 import { getRecordsRevision } from "../utils/recordRevision";
 import { useCloudSync } from "../contexts/cloudSyncState";
 import { addScheduleEntryToCalendar, removeScheduleCalendarEvent } from "../utils/calendarIntegration";
+import { paymentDisplayStatus } from "../utils/paymentStatus";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -760,13 +761,22 @@ export default function HomeScreen() {
         return sum + Math.min(100, (completed / steps) * 100);
       }, 0) / activePlans.length);
   const unpaidBookings = (bookings ?? []).filter(booking =>
-    booking.fields.paymentStatus !== "Paid" &&
+    paymentDisplayStatus(
+      booking.fields.paymentStatus,
+      booking.fields.status,
+      booking.fields.date,
+      today
+    ) === "Unpaid" &&
     Boolean(booking.fields.rate) &&
     Number(booking.fields.rate) > 0
   );
   const unpaidClasses = (classes ?? []).filter(classEntry =>
-    classEntry.fields.status === "Completed" &&
-    classEntry.fields.coachPaymentStatus !== "Paid" &&
+    paymentDisplayStatus(
+      classEntry.fields.coachPaymentStatus,
+      classEntry.fields.status,
+      classEntry.fields.date,
+      today
+    ) === "Unpaid" &&
     Boolean(classEntry.fields.coachPayRate)
   );
   const unpaidPurchases = purchases.filter(purchase =>
@@ -996,6 +1006,120 @@ export default function HomeScreen() {
 
         <Text style={[styles.tagline, { color: colors.secondaryText }]}>{overview}</Text>
 
+        <View style={styles.quickActions}>
+          <ActionChip
+            icon="person-add-outline"
+            label="New PT session"
+            primary
+            colors={colors}
+            onPress={() => router.push({ pathname: "/bookings", params: { create: "true" } })}
+          />
+          <ActionChip
+            icon="clipboard-outline"
+            label="New class"
+            colors={colors}
+            onPress={() => router.push({ pathname: "/classes", params: { create: "true" } })}
+          />
+          <ActionChip
+            icon="timer-outline"
+            label="Start timer"
+            colors={colors}
+            onPress={() => router.push("/timer")}
+          />
+          <ActionChip
+            icon="sync-outline"
+            label={cloud?.syncing ? "Syncing…" : cloud?.connected ? "Sync now" : "Connect cloud"}
+            colors={colors}
+            disabled={cloud?.syncing}
+            onPress={() => {
+              if (cloud?.connected) {
+                void cloud.syncNow().catch(error =>
+                  setActionError(`Could not sync: ${String(error)}`)
+                );
+              } else {
+                router.push("/settings");
+              }
+            }}
+          />
+        </View>
+
+        <View style={styles.healthGrid}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={
+              cloud?.error
+                ? `Cloud sync error: ${cloud.error}`
+                : cloud?.syncing
+                  ? "Cloud sync in progress"
+                  : cloud?.connected
+                    ? "Cloud sync connected"
+                    : "Cloud sync not connected"
+            }
+            onPress={() => {
+              if (cloud?.connected) {
+                void cloud.syncNow().catch(error =>
+                  setActionError(`Could not sync: ${String(error)}`)
+                );
+              } else {
+                router.push("/settings");
+              }
+            }}
+            disabled={cloud?.syncing}
+            style={[
+              styles.healthCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: cloud?.error ? colors.warning : colors.border,
+              },
+            ]}
+          >
+            <Ionicons
+              name={cloud?.error ? "warning-outline" : cloud?.connected ? "cloud-done-outline" : "cloud-offline-outline"}
+              size={20}
+              color={cloud?.error ? colors.warning : cloud?.connected ? colors.success : colors.secondaryText}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.healthTitle, { color: colors.text }]}>
+                {cloud?.error ? "Cloud sync needs attention" : cloud?.syncing ? "Syncing cloud data" : cloud?.connected ? "Cloud sync connected" : "Cloud sync not connected"}
+              </Text>
+              <Text style={[styles.metaText, { color: colors.secondaryText }]} numberOfLines={2}>
+                {cloud?.error || (cloud?.connected ? "Tap to sync now." : "Connect in Settings to sync across devices.")}
+              </Text>
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={backupDue ? "Backup due" : "Backup up to date"}
+            onPress={() => void backUpNow()}
+            disabled={backupBusy}
+            style={[
+              styles.healthCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: backupDue ? colors.warning : colors.border,
+              },
+            ]}
+          >
+            <Ionicons
+              name={backupDue ? "cloud-upload-outline" : "shield-checkmark-outline"}
+              size={20}
+              color={backupDue ? colors.warning : colors.success}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.healthTitle, { color: colors.text }]}>
+                {backupDue ? "Backup due" : "Backup up to date"}
+              </Text>
+              <Text style={[styles.metaText, { color: colors.secondaryText }]}>
+                {backupBusy
+                  ? "Backing up…"
+                  : lastBackupAt
+                    ? `Last backup ${new Date(lastBackupAt).toLocaleDateString()}`
+                    : "Create your first encrypted backup."}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.summaryRow}>
           <SummaryCard
             icon="calendar-outline"
@@ -1009,7 +1133,7 @@ export default function HomeScreen() {
             value={students.filter((student) => student.fields.status !== "Inactive").length}
             label="Active students"
             colors={colors}
-            onPress={() => router.push("/students")}
+            onPress={() => router.push({ pathname: "/students", params: { view: "earnings" } })}
           />
           <SummaryCard
             icon="person-outline"
@@ -1531,6 +1655,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   tagline: { fontSize: 14, marginTop: 6, marginBottom: 20 },
+  quickActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 20 },
+  healthGrid: { gap: 8, marginBottom: 20 },
+  healthCard: {
+    minHeight: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+  },
+  healthTitle: { fontSize: 14, fontWeight: "800" },
   summaryRow: { flexDirection: "row", gap: 10, marginBottom: 28 },
   insightRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: -18, marginBottom: 28 },
   summaryCard: {

@@ -73,6 +73,37 @@ export function Label({ children }: { children: ReactNode }) {
   return <Text maxFontSizeMultiplier={1.4} style={[s.label, { color: colors.text }]}>{children}</Text>;
 }
 
+export type StatusTone = "success" | "warning" | "upcoming" | "muted";
+
+export function StatusBadge({
+  children,
+  tone,
+}: {
+  children: ReactNode;
+  tone: StatusTone;
+}) {
+  const { colors } = useAppTheme();
+  const color =
+    tone === "success"
+      ? colors.success
+      : tone === "warning"
+        ? colors.warning
+        : tone === "upcoming"
+          ? colors.accentText
+          : colors.secondaryText;
+  return (
+    <Text
+      accessibilityRole="text"
+      style={[
+        s.statusBadge,
+        { color, backgroundColor: `${color}20`, borderColor: `${color}35` },
+      ]}
+    >
+      {children}
+    </Text>
+  );
+}
+
 export function Card({ children, flat = false }: { children: ReactNode; flat?: boolean }) {
   const { colors } = useAppTheme();
   return (
@@ -322,6 +353,16 @@ export const s = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     gap: 12,
+  },
+  statusBadge: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: "hidden",
+    fontSize: 12,
+    fontWeight: "800",
   },
   flatCard: {
     backgroundColor: "transparent",
