@@ -19,7 +19,6 @@ import { createSchedule } from '../utils/timer';
 import { useTimer } from '../contexts/TimerContext';
 import { readTimerSoundSettings } from '../utils/timerSounds';
 import { getCombos } from '../repositories/comboRepository';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 
 const quickPresets = [
   { name: '3 × 3', rounds: '3', work: '3', rest: '1' },
@@ -150,20 +149,6 @@ export default function Timer() {
   const [presetSaving, setPresetSaving] = useState(false);
 
   const [saving, setSaving] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!running) return;
-      let active = true;
-      void activateKeepAwakeAsync('active-round-timer-screen').catch(cause => {
-        if (active) setError(`Could not keep the screen awake: ${String(cause)}`);
-      });
-      return () => {
-        active = false;
-        void deactivateKeepAwake('active-round-timer-screen');
-      };
-    }, [running, setError])
-  );
 
   // --------------------------------------------------
   // Load saved settings

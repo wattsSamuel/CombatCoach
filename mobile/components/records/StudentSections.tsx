@@ -12,7 +12,8 @@ import {
 import { compareUpcomingDate, toDateKey } from "../../utils/dates";
 import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils/currency";
 import { useAppTheme } from "../../contexts/ThemeContext";
-import { Button, Field, Label } from "../CoachUI";
+import { Button, Field, Label, StatusBadge } from "../CoachUI";
+import { paymentDisplayStatus } from "../../utils/paymentStatus";
 import { hapticError, hapticSuccess } from "../../utils/haptics";
 import { PaymentChannel, sendPaymentMessage } from "../../utils/paymentMessaging";
 import { paymentMessage } from "../../utils/paymentTemplate";
@@ -209,23 +210,20 @@ export function ClientBookingHistory({
           const upcoming =
             date > today || (date === today && time >= currentTime);
           const amount = parsePaymentAmount(booking.fields.rate);
+          const paymentState = paymentDisplayStatus(
+            booking.fields.paymentStatus,
+            booking.fields.status,
+            date,
+            today
+          );
           return (
             <View key={booking.id} style={styles.booking}>
-              <Text
-                style={[
-                  styles.bookingDate,
-                  {
-                    color: booking.fields.paymentStatus === "Paid"
-                      ? colors.success
-                      : colors.warning,
-                    backgroundColor: booking.fields.paymentStatus === "Paid"
-                      ? `${colors.success}20`
-                      : `${colors.warning}20`,
-                  },
-                ]}
-              >
-                {`${date} · ${time} · ${booking.fields.duration} min · ${upcoming ? "Upcoming" : "Past"} · Payment: ${booking.fields.paymentStatus || "Unpaid"}`}
-              </Text>
+              <StatusBadge tone={paymentState === "Paid" ? "success" : paymentState === "Unpaid" ? "warning" : paymentState === "Upcoming" ? "upcoming" : "muted"}>
+                Payment: {paymentState}
+              </StatusBadge>
+              <Label>
+                {date} · {time} · {booking.fields.duration} min · {booking.fields.status === "Cancelled" ? "Cancelled" : upcoming ? "Upcoming" : "Past"}
+              </Label>
               <Label>Rate: {amount === undefined ? "Not set" : formatCurrency(amount, getCurrencyCode(currency))}</Label>
               {editingRate === booking.id ? (
                 <>
@@ -253,7 +251,7 @@ export function ClientBookingHistory({
                   }}
                 />
               )}
-              {(!booking.fields.paymentStatus || booking.fields.paymentStatus === "Unpaid") && (
+              {paymentState === "Unpaid" && (
                 <>
                   <Button
                     title="Mark paid"
@@ -296,15 +294,6 @@ const styles = StyleSheet.create({
   booking: {
     gap: 4,
     paddingVertical: 6,
-  },
-  bookingDate: {
-    fontSize: 15,
-    fontWeight: "700",
-    lineHeight: 21,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    overflow: "hidden",
   },
 });
 
