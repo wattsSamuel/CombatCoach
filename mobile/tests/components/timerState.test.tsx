@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { TimerProvider, useTimer } from '../../contexts/TimerContext';
@@ -137,6 +137,23 @@ it('starts directly with a quick preset', async () => {
   await render(<App />);
   await fireEvent.press(screen.getByText('Quick start'));
   expect(screen.getByText('5:180:true')).toBeTruthy();
+});
+
+it('waits for keep-awake activation before releasing it on pause', async () => {
+  let finishActivation: (() => void) | undefined;
+  (activateKeepAwakeAsync as jest.Mock).mockImplementationOnce(
+    () => new Promise<void>(resolve => { finishActivation = resolve; })
+  );
+  await render(<App />);
+
+  await fireEvent.press(screen.getByText('Start'));
+  await fireEvent.press(screen.getByText('Pause'));
+  expect(deactivateKeepAwake).not.toHaveBeenCalledWith('active-round-timer');
+
+  await act(async () => finishActivation?.());
+  await waitFor(() =>
+    expect(deactivateKeepAwake).toHaveBeenCalledWith('active-round-timer')
+  );
 });
 
 it('restores elapsed time after the app process is recreated', async () => {
