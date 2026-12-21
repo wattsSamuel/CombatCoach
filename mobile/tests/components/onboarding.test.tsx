@@ -24,7 +24,7 @@ it('preserves existing settings when completing the welcome tutorial', async () 
     fields: { coachName: 'Taylor', colorScheme: 'dark' },
   }]);
 
-  await completeWelcomeTutorial();
+  await completeWelcomeTutorial(true);
 
   expect(mockSave).toHaveBeenCalledWith(
     'settings',
@@ -32,6 +32,7 @@ it('preserves existing settings when completing the welcome tutorial', async () 
       coachName: 'Taylor',
       colorScheme: 'dark',
       welcomeTutorialComplete: 'true',
+      aiAssistEnabled: 'true',
     },
     'timer-defaults'
   );
