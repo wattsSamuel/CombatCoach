@@ -39,6 +39,11 @@ const steps: {
     description: 'Cloud sync keeps approved records between devices. Automatic backups are encrypted, diagnostics redact common personal details, and app lock protects local coaching data.',
     icon: 'cloud-done-outline',
   },
+  {
+    title: 'Optional AI coaching',
+    description: 'AI drafting is a locked testing preview. You can unlock testing access in Settings; no payment is taken and every suggestion requires coach review.',
+    icon: 'sparkles-outline',
+  },
 ];
 
 export default function WelcomeTutorial() {

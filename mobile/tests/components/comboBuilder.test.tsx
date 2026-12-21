@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import ComboBuilder from '../../app/combos';
 import { router } from 'expo-router';
 import { getCombos, markComboUsed, saveCustomTechnique } from '../../repositories/comboRepository';
+import { coachAssistant } from '../../services/coachAssistant';
 
 jest.mock('../../contexts/ThemeContext', () => ({
   useAppTheme: () => ({ colors: jest.requireActual('../../constants/colours').palettes.dark }),
@@ -24,6 +25,9 @@ jest.mock('../../repositories/comboRepository', () => ({
   saveCustomTechnique: jest.fn().mockResolvedValue('custom-1'),
   updateCombo: jest.fn(),
   markComboUsed: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('../../services/coachAssistant', () => ({
+  coachAssistant: jest.fn(),
 }));
 
 it('supports quick sequence building while keeping the current steps visible', async () => {
@@ -65,10 +69,23 @@ it('generates a usable random combination from active filters', async () => {
   expect(screen.getByText(/[4-6] steps ·/)).toBeTruthy();
 });
 
-it('does not show AI combo generation', async () => {
+it('adds an AI-generated combo using only the active technique library', async () => {
+  jest.mocked(coachAssistant).mockResolvedValue({
+    name: 'AI boxing flow',
+    techniques: ['Jab', 'Cross', 'Jab', 'Slip', 'Cross'],
+    notes: 'Coach-reviewed boxing sequence.',
+  });
   await render(<ComboBuilder />);
 
-  expect(screen.queryByRole('button', { name: 'Generate with AI coach' })).toBeNull();
+  await fireEvent.press(await screen.findByRole('button', { name: 'AI testing preview · Generate combo' }));
+
+  expect(coachAssistant).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'combo',
+    length: 5,
+    availableTechniques: expect.arrayContaining(['Jab', 'Cross']),
+  }));
+  expect(screen.getByText('AI boxing flow')).toBeTruthy();
+  expect(screen.getByText('5 steps · Jab → Cross → Jab → Slip → Cross')).toBeTruthy();
 });
 
 it('updates the selected discipline and its technique list', async () => {

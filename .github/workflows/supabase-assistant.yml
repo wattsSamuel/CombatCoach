@@ -44,6 +44,7 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: ${{ inputs.supabase_project_ref || vars.SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       OPENAI_MODEL: ${{ vars.OPENAI_MODEL || secrets.OPENAI_MODEL }}
     steps:
       - uses: actions/checkout@v4
@@ -59,11 +60,22 @@ jobs:
             echo "::error::Set the SUPABASE_PROJECT_REF Actions variable, enter it when running the workflow, or configure the legacy secret."
             exit 1
           fi
+          if [[ -z "$OPENAI_API_KEY" ]]; then
+            echo "::error::Configure the OPENAI_API_KEY GitHub Actions secret."
+            exit 1
+          fi
 
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
 
-      - name: Set Edge Function secrets
+      - name: Set Edge Function API key
+        shell: bash
+        run: >-
+          supabase secrets set
+          OPENAI_API_KEY="$OPENAI_API_KEY"
+          --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Set Edge Function model
         if: env.OPENAI_MODEL != ''
         shell: bash
         run: >-

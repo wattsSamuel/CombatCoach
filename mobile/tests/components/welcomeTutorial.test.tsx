@@ -40,7 +40,9 @@ it('shows the welcome tutorial once and completes it on the last step', async ()
   expect(await screen.findByText('Stay connected')).toBeTruthy();
   await fireEvent.press(screen.getByText('Next'));
   expect(await screen.findByText('Cloud sync and safety')).toBeTruthy();
-  expect(screen.queryByText('Optional AI coaching')).toBeNull();
+  await fireEvent.press(screen.getByText('Next'));
+  expect(await screen.findByText('Optional AI coaching')).toBeTruthy();
+  expect(screen.queryByLabelText('Your OpenAI API key (optional)')).toBeNull();
   await fireEvent.press(screen.getByText('Get started'));
 
   await waitFor(() => expect(mockComplete).toHaveBeenCalledWith());
