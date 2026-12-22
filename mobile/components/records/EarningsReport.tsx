@@ -42,6 +42,7 @@ export function EarningsReport({
 }) {
   const { colors } = useAppTheme();
   const currencyCode = getCurrencyCode(currency);
+  const [sessionType, setSessionType] = useState<"all" | "session" | "class">("all");
   const [filter, setFilter] = useState<"all" | "outstanding" | "upcoming" | "cancelled" | "month">("all");
   const [period, setPeriod] = useState<"all" | "30" | "90">("all");
   const [paymentMethodFilter, setPaymentMethodFilter] = useState<string>();
@@ -268,6 +269,7 @@ export function EarningsReport({
         ? bookings.find(entry => entry.id === item.id)?.fields.paymentMethod || "Not recorded"
         : "Not recorded";
   const visibleBreakdown = earnings.breakdown.filter((item) => {
+      if (sessionType !== "all" && item.type !== sessionType) return false;
       if (paymentMethodFilter && paymentMethodFor(item) !== paymentMethodFilter) return false;
       if (period !== "all" && item.date) {
         const cutoff = new Date();
@@ -288,7 +290,8 @@ export function EarningsReport({
   const upcomingProjected = bookings
     .filter(row => {
       const date = row.fields.date ?? "";
-      return date >= today &&
+      return sessionType !== "class" &&
+        date >= today &&
         row.fields.paymentStatus !== "Paid" &&
         row.fields.status !== "Cancelled";
     })
@@ -297,7 +300,15 @@ export function EarningsReport({
       row.fields.paymentStatus,
       row.fields.amountPaid
     ).balance, 0);
-  const paymentMethods = visibleBreakdown.reduce((totals, item) => {
+  const methodRecords = paymentMethodFilter
+    ? earnings.breakdown.filter(item =>
+        (sessionType === "all" || item.type === sessionType) &&
+        item.paidAmount &&
+        paymentMethodFor(item) === paymentMethodFilter
+      )
+    : [];
+  const paymentMethods = earnings.breakdown.reduce((totals, item) => {
+    if (sessionType !== "all" && item.type !== sessionType) return totals;
     if (!item.paidAmount) return totals;
     const key = paymentMethodFor(item);
     totals.set(key, (totals.get(key) ?? 0) + item.paidAmount);
@@ -351,7 +362,33 @@ export function EarningsReport({
       {earnings.missingSessionRates > 0 && (
         <Label>Totals exclude {earnings.missingSessionRates} PT {earnings.missingSessionRates === 1 ? "session" : "sessions"} without a valid rate. Add the rate in the student&apos;s PT booking history or PT bookings.</Label>
       )}
-      
+      <Card>
+        <Text style={[styles.breakdownTitle, { color: colors.text }]}>Session type</Text>
+        <View style={styles.filterRow}>
+          {([
+            { value: "all", label: "All" },
+            { value: "session", label: "PT bookings" },
+            { value: "class", label: "Classes" },
+          ] as const).map(option => (
+            <Text
+              key={option.value}
+              accessibilityRole="button"
+              accessibilityState={{ selected: sessionType === option.value }}
+              onPress={() => setSessionType(option.value)}
+              style={[
+                styles.filter,
+                {
+                  color: sessionType === option.value ? "#FFFFFF" : colors.text,
+                  backgroundColor: sessionType === option.value ? colors.primary : colors.secondaryButton,
+                },
+              ]}
+            >
+              {option.label}
+            </Text>
+          ))}
+        </View>
+      </Card>
+
       <Card>
         <View style={styles.summaryGrid}>
           <View style={[styles.summaryItem, { borderColor: colors.border }]}>
@@ -433,18 +470,44 @@ export function EarningsReport({
             ))}
           </View>
           {paymentMethodFilter && (
-            <Text
-              accessibilityRole="button"
-              onPress={() => setPaymentMethodFilter(undefined)}
-              style={{ color: colors.accentText, fontWeight: "800", marginTop: 8 }}
-            >
-              Clear {paymentMethodFilter} filter
-            </Text>
+            <View style={styles.methodRecords}>
+              <Text style={[styles.methodRecordsTitle, { color: colors.text }]}>
+                Affected records ({methodRecords.length})
+              </Text>
+              {methodRecords.map(item => (
+                <TouchableOpacity
+                  key={`${item.type}-${item.id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${item.name}`}
+                  onPress={() => item.type === "class"
+                    ? onOpenClass?.(item.id)
+                    : item.type === "session"
+                      ? onOpenSession?.(item.id)
+                      : undefined}
+                  style={[styles.methodRecord, { borderTopColor: colors.border }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.text, fontWeight: "700" }}>{item.name}</Text>
+                    <Text style={{ color: colors.secondaryText, fontSize: 12 }}>
+                      {item.date || "No date"} · {formatCurrency(item.paidAmount ?? 0, currencyCode)}
+                    </Text>
+                  </View>
+                  <Text style={{ color: colors.accentText, fontWeight: "800" }}>Open</Text>
+                </TouchableOpacity>
+              ))}
+              <Text
+                accessibilityRole="button"
+                onPress={() => setPaymentMethodFilter(undefined)}
+                style={{ color: colors.accentText, fontWeight: "800", marginTop: 8 }}
+              >
+                Clear {paymentMethodFilter} filter
+              </Text>
+            </View>
           )}
         </Card>
       )}
 
-      {earnings.classMonths.length > 0 && (
+      {sessionType !== "session" && earnings.classMonths.length > 0 && (
         <Card>
           <Text style={[styles.breakdownTitle, { color: colors.text }]}>
             Class earnings by month
@@ -646,6 +709,22 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 10,
     gap: 3,
+  },
+  methodRecords: {
+    marginTop: 12,
+    gap: 8,
+  },
+  methodRecordsTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  methodRecord: {
+    minHeight: 48,
+    borderTopWidth: 1,
+    paddingTop: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
   container: {
     gap: 12,
