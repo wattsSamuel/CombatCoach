@@ -20,7 +20,12 @@ export function OptionPicker({
   title: string;
   placeholder: string;
   value: string;
-  options: { label: string; value: string; badge?: string }[];
+  options: {
+    label: string;
+    value: string;
+    badge?: string;
+    tone?: "success" | "warning" | "danger";
+  }[];
   onChange: (value: string) => void;
   searchable?: boolean;
   searchLabel?: string;
@@ -29,6 +34,15 @@ export function OptionPicker({
   const [query, setQuery] = useState('');
   const { colors } = useAppTheme();
   const selectedLabel = options.find(option => option.value === value)?.label ?? placeholder;
+  const selectedTone = options.find(option => option.value === value)?.tone;
+  const toneColor = (tone?: "success" | "warning" | "danger") =>
+    tone === "success"
+      ? colors.success
+      : tone === "warning"
+        ? colors.warning
+        : tone === "danger"
+          ? colors.accentText
+          : colors.text;
   const visibleOptions = searchable
     ? options.filter(option =>
         option.label.toLowerCase().includes(query.trim().toLowerCase())
@@ -38,9 +52,8 @@ export function OptionPicker({
   return (
     <View>
       <Label>{label}</Label>
-      <Button
-        title={selectedLabel}
-        secondary
+      <TouchableOpacity
+        accessibilityRole="button"
         accessibilityLabel={`${label}: ${selectedLabel}`}
         accessibilityHint="Opens the available options."
         accessibilityState={{ expanded: visible }}
@@ -48,7 +61,21 @@ export function OptionPicker({
           setQuery('');
           setVisible(true);
         }}
-      />
+        style={{
+          minHeight: 48,
+          padding: 14,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: selectedTone ? `${toneColor(selectedTone)}80` : colors.border,
+          backgroundColor: selectedTone ? `${toneColor(selectedTone)}20` : colors.secondaryButton,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text style={{ color: toneColor(selectedTone), fontSize: 15, fontWeight: "700" }}>
+          {selectedLabel}
+        </Text>
+      </TouchableOpacity>
       <Modal
         visible={visible}
         transparent
@@ -102,7 +129,10 @@ export function OptionPicker({
                     }}
                     style={[
                       styles.option,
-                      { borderBottomColor: colors.border },
+                      {
+                        borderBottomColor: colors.border,
+                        backgroundColor: option.tone ? `${toneColor(option.tone)}14` : undefined,
+                      },
                       selected && styles.selectedOption,
                     ]}
                   >
@@ -110,7 +140,14 @@ export function OptionPicker({
                       <Text
                         style={[
                           styles.optionText,
-                          { color: option.badge ? colors.gold : colors.text, flexShrink: 1 },
+                          {
+                            color: option.tone
+                              ? toneColor(option.tone)
+                              : option.badge
+                                ? colors.gold
+                                : colors.text,
+                            flexShrink: 1,
+                          },
                           selected && styles.selectedOptionText,
                         ]}
                       >

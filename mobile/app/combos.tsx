@@ -109,6 +109,7 @@ export default function ComboBuilder() {
     const [savedStyle, setSavedStyle] = useState<'All styles' | CombatStyle>('All styles');
     const [savedDifficulty, setSavedDifficulty] = useState('');
     const [savedSort, setSavedSort] = useState<'newest' | 'name' | 'length' | 'used'>('newest');
+    const [expandedSavedNotes, setExpandedSavedNotes] = useState<Set<string>>(() => new Set());
     const showFeedback = useFeedback();
     const [saveDetailsOpen, setSaveDetailsOpen] = useState(false);
     const [draggedStep, setDraggedStep] = useState<number>();
@@ -1325,12 +1326,31 @@ export default function ComboBuilder() {
                                     </Text>
                                 </View>
                                 {savedCombo.notes ? (
-                                    <Text
-                                        numberOfLines={2}
-                                        style={[styles.savedNotes, { color: colors.secondaryText }]}
-                                    >
-                                        {savedCombo.notes}
-                                    </Text>
+                                    <View style={{ gap: 4 }}>
+                                        <Text
+                                            numberOfLines={expandedSavedNotes.has(savedCombo.id) ? undefined : 2}
+                                            style={[styles.savedNotes, { color: colors.secondaryText }]}
+                                        >
+                                            {savedCombo.notes}
+                                        </Text>
+                                        {savedCombo.notes.length > 90 && (
+                                            <TouchableOpacity
+                                                accessibilityRole="button"
+                                                accessibilityState={{ expanded: expandedSavedNotes.has(savedCombo.id) }}
+                                                accessibilityLabel={`${expandedSavedNotes.has(savedCombo.id) ? 'Show less' : 'Read more'} notes for ${savedCombo.name}`}
+                                                onPress={() => setExpandedSavedNotes(current => {
+                                                    const next = new Set(current);
+                                                    if (next.has(savedCombo.id)) next.delete(savedCombo.id);
+                                                    else next.add(savedCombo.id);
+                                                    return next;
+                                                })}
+                                            >
+                                                <Text style={{ color: colors.accentText, fontWeight: '800', fontSize: 13 }}>
+                                                    {expandedSavedNotes.has(savedCombo.id) ? 'Show less' : 'Read more'}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
                                 ) : null}
                                 {(savedCombo.tags?.length ?? 0) > 0 && (
                                     <Text style={[styles.savedNotes, { color: colors.secondaryText }]}>

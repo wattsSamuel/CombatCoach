@@ -1994,8 +1994,8 @@ export default function Bookings() {
               placeholder="Select status"
               value={fields.paymentStatus ?? 'Unpaid'}
               options={[
-                { label: 'Unpaid', value: 'Unpaid' },
-                { label: 'Paid', value: 'Paid' },
+                { label: 'Unpaid', value: 'Unpaid', tone: 'danger' },
+                { label: 'Paid', value: 'Paid', tone: 'success' },
               ]}
               onChange={value => setFields(current => ({ ...current, paymentStatus: value }))}
             />

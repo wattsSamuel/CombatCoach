@@ -66,6 +66,32 @@ it('opens a saved combination in the build tab', async () => {
   expect(screen.getByText('2 steps · Jab → Cross')).toBeTruthy();
 });
 
+it('expands and collapses long saved combo notes', async () => {
+  jest.mocked(getCombos).mockResolvedValue([{
+    id: 'combo-notes',
+    name: 'Detailed flow',
+    techniques: ['Jab', 'Cross'],
+    notes: 'Keep your stance balanced while moving forward. '.repeat(4),
+    difficulty: 'Beginner',
+    style: 'Boxing',
+    favourite: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }]);
+  await render(<ComboBuilder />);
+
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Saved (1)' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Read more notes for Detailed flow' }));
+  expect(screen.getByRole('button', { name: 'Show less notes for Detailed flow' })).toHaveProp(
+    'accessibilityState',
+    { expanded: true }
+  );
+  await fireEvent.press(screen.getByRole('button', { name: 'Show less notes for Detailed flow' }));
+  expect(screen.getByRole('button', { name: 'Read more notes for Detailed flow' })).toHaveProp(
+    'accessibilityState',
+    { expanded: false }
+  );
+});
+
 it('speaks saved combinations with the saved tempo', async () => {
   jest.mocked(getCombos).mockResolvedValue([{
     id: 'combo-speak',
