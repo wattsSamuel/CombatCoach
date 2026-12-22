@@ -4,6 +4,7 @@ import ComboBuilder from '../../app/combos';
 import { router } from 'expo-router';
 import { getCombos, markComboUsed, saveCustomTechnique } from '../../repositories/comboRepository';
 import { coachAssistant } from '../../services/coachAssistant';
+import * as Speech from 'expo-speech';
 
 jest.mock('../../contexts/ThemeContext', () => ({
   useAppTheme: () => ({ colors: jest.requireActual('../../constants/colours').palettes.dark }),
@@ -28,6 +29,10 @@ jest.mock('../../repositories/comboRepository', () => ({
 }));
 jest.mock('../../services/coachAssistant', () => ({
   coachAssistant: jest.fn(),
+}));
+jest.mock('expo-speech', () => ({
+  speak: jest.fn((_text, options) => options?.onDone?.()),
+  stop: jest.fn().mockResolvedValue(undefined),
 }));
 
 it('supports quick sequence building while keeping the current steps visible', async () => {
@@ -59,6 +64,28 @@ it('opens a saved combination in the build tab', async () => {
   expect(screen.getByRole('tab', { name: 'Build' })).toHaveProp('accessibilityState', { selected: true });
   expect(screen.getByLabelText('Name')).toHaveProp('value', 'Simple two');
   expect(screen.getByText('2 steps · Jab → Cross')).toBeTruthy();
+});
+
+it('speaks saved combinations with the saved tempo', async () => {
+  jest.mocked(getCombos).mockResolvedValue([{
+    id: 'combo-speak',
+    name: 'Fast two',
+    techniques: ['Jab', 'Cross'],
+    notes: '',
+    difficulty: 'Beginner',
+    style: 'Boxing',
+    favourite: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    tempo: 'Fast',
+  }]);
+  await render(<ComboBuilder />);
+
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Saved (1)' }));
+  await fireEvent.press(screen.getByLabelText('Speak Fast two'));
+
+  expect(Speech.speak).toHaveBeenNthCalledWith(1, 'Step 1. Jab', expect.objectContaining({ rate: 1.25 }));
+  expect(Speech.speak).toHaveBeenNthCalledWith(2, 'Step 2. Cross', expect.objectContaining({ rate: 1.25 }));
+  expect(markComboUsed).toHaveBeenCalledWith('combo-speak');
 });
 
 it('generates a usable random combination from active filters', async () => {

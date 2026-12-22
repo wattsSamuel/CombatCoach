@@ -1,7 +1,8 @@
-import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Alert, Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
+import * as Speech from 'expo-speech';
 
 import { difficulties } from '../constants/difficulties';
 import { combatStyles, techniques } from '../constants/techniques';
@@ -113,6 +114,8 @@ export default function ComboBuilder() {
     const [draggedStep, setDraggedStep] = useState<number>();
     const [recentlyDeleted, setRecentlyDeleted] = useState<Combo>();
     const [addingTechnique, setAddingTechnique] = useState(false);
+    const [speakingComboId, setSpeakingComboId] = useState<string>();
+    const speechGeneration = useRef(0);
     const [newTechniqueName, setNewTechniqueName] = useState('');
     const [newTechniqueCategory, setNewTechniqueCategory] = useState(
         Object.keys(techniques)[0]
@@ -392,13 +395,40 @@ export default function ComboBuilder() {
         }
     };
 
-    const announceCombo = async (steps: string[]) => {
+    useEffect(() => () => {
+        speechGeneration.current++;
+        Speech.stop();
+    }, []);
+
+    const announceCombo = async (comboToSpeak: Combo) => {
+        const steps = comboToSpeak.techniques;
         if (steps.length === 0) return;
-        for (const [index, step] of steps.entries()) {
-            AccessibilityInfo.announceForAccessibility(
-                `Step ${index + 1}: ${step}`
-            );
-            await new Promise(resolve => setTimeout(resolve, tempo === 'Fast' ? 900 : tempo === 'Flow' ? 1400 : 1900));
+        const generation = ++speechGeneration.current;
+        await Speech.stop();
+        setSpeakingComboId(comboToSpeak.id);
+        const rate = comboToSpeak.tempo === 'Fast'
+            ? 1.25
+            : comboToSpeak.tempo === 'Flow'
+              ? 1
+              : 0.82;
+        try {
+            for (const [index, step] of steps.entries()) {
+                await new Promise<void>((resolve, reject) => {
+                    Speech.speak(`Step ${index + 1}. ${step}`, {
+                        rate,
+                        pitch: 1,
+                        onDone: resolve,
+                        onStopped: resolve,
+                        onError: reject,
+                    });
+                });
+                if (speechGeneration.current !== generation) return;
+            }
+            await markComboUsed(comboToSpeak.id);
+        } catch (cause) {
+            setError(`Could not speak this combination: ${String(cause)}`);
+        } finally {
+            if (speechGeneration.current === generation) setSpeakingComboId(undefined);
         }
     };
 
@@ -1351,11 +1381,26 @@ export default function ComboBuilder() {
                                     <TouchableOpacity
                                         accessibilityRole="button"
                                         accessibilityLabel={`Speak ${savedCombo.name}`}
-                                        onPress={() => void announceCombo(savedCombo.techniques)}
+                                        accessibilityState={{ busy: speakingComboId === savedCombo.id }}
+                                        onPress={() => {
+                                            if (speakingComboId === savedCombo.id) {
+                                                speechGeneration.current++;
+                                                setSpeakingComboId(undefined);
+                                                void Speech.stop();
+                                            } else {
+                                                void announceCombo(savedCombo);
+                                            }
+                                        }}
                                         style={[styles.savedSecondaryAction, { backgroundColor: colors.secondaryButton }]}
                                     >
-                                        <Ionicons name="volume-high-outline" size={18} color={colors.text} />
-                                        <Text style={[styles.savedSecondaryText, { color: colors.text }]}>Speak</Text>
+                                        <Ionicons
+                                            name={speakingComboId === savedCombo.id ? "stop-circle-outline" : "volume-high-outline"}
+                                            size={18}
+                                            color={colors.text}
+                                        />
+                                        <Text style={[styles.savedSecondaryText, { color: colors.text }]}>
+                                            {speakingComboId === savedCombo.id ? "Stop" : "Speak"}
+                                        </Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
                                         accessibilityRole="button"
