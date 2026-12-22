@@ -1,4 +1,4 @@
-import { ScrollView, View, Text, StyleSheet } from "react-native";
+import { ScrollView, View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { useState } from "react";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
@@ -44,6 +44,7 @@ export function EarningsReport({
   const currencyCode = getCurrencyCode(currency);
   const [filter, setFilter] = useState<"all" | "outstanding" | "upcoming" | "cancelled" | "month">("all");
   const [period, setPeriod] = useState<"all" | "30" | "90">("all");
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState<string>();
   const [busyId, setBusyId] = useState("");
   const today = new Date().toISOString().slice(0, 10);
   const monthKey = today.slice(0, 7);
@@ -260,7 +261,14 @@ export function EarningsReport({
   };
 
   const earnings = calculateEarnings();
+  const paymentMethodFor = (item: (typeof earnings.breakdown)[number]) =>
+    item.type === "class"
+      ? classes.find(entry => entry.id === item.id)?.fields.coachPaymentMethod || "Not recorded"
+      : item.type === "session"
+        ? bookings.find(entry => entry.id === item.id)?.fields.paymentMethod || "Not recorded"
+        : "Not recorded";
   const visibleBreakdown = earnings.breakdown.filter((item) => {
+      if (paymentMethodFilter && paymentMethodFor(item) !== paymentMethodFilter) return false;
       if (period !== "all" && item.date) {
         const cutoff = new Date();
         cutoff.setDate(cutoff.getDate() - Number(period));
@@ -291,13 +299,7 @@ export function EarningsReport({
     ).balance, 0);
   const paymentMethods = visibleBreakdown.reduce((totals, item) => {
     if (!item.paidAmount) return totals;
-    const method =
-      item.type === "class"
-        ? classes.find(entry => entry.id === item.id)?.fields.coachPaymentMethod
-        : item.type === "session"
-          ? bookings.find(entry => entry.id === item.id)?.fields.paymentMethod
-          : "Not recorded";
-    const key = method || "Not recorded";
+    const key = paymentMethodFor(item);
     totals.set(key, (totals.get(key) ?? 0) + item.paidAmount);
     return totals;
   }, new Map<string, number>());
@@ -404,14 +406,41 @@ export function EarningsReport({
           </Text>
           <View style={styles.methodGrid}>
             {[...paymentMethods.entries()].map(([method, amount]) => (
-              <View key={method} style={[styles.methodItem, { borderColor: colors.border }]}>
+              <TouchableOpacity
+                key={method}
+                accessibilityRole="button"
+                accessibilityLabel={`Show payments with method ${method}`}
+                accessibilityState={{ selected: paymentMethodFilter === method }}
+                onPress={() => setPaymentMethodFilter(current => current === method ? undefined : method)}
+                style={[
+                  styles.methodItem,
+                  {
+                    borderColor: paymentMethodFilter === method ? colors.primary : colors.border,
+                    backgroundColor: paymentMethodFilter === method ? colors.secondaryButton : undefined,
+                  },
+                ]}
+              >
                 <Text style={{ color: colors.secondaryText, fontSize: 12 }}>{method}</Text>
                 <Text style={{ color: colors.success, fontWeight: "800" }}>
                   {formatCurrency(amount, currencyCode)}
                 </Text>
-              </View>
+                {method === "Not recorded" && (
+                  <Text style={{ color: colors.accentText, fontSize: 11, fontWeight: "700" }}>
+                    View affected records
+                  </Text>
+                )}
+              </TouchableOpacity>
             ))}
           </View>
+          {paymentMethodFilter && (
+            <Text
+              accessibilityRole="button"
+              onPress={() => setPaymentMethodFilter(undefined)}
+              style={{ color: colors.accentText, fontWeight: "800", marginTop: 8 }}
+            >
+              Clear {paymentMethodFilter} filter
+            </Text>
+          )}
         </Card>
       )}
 
