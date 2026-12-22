@@ -30,7 +30,8 @@ export function validateAvailability(
   startTime: string,
   endTime: string,
   settings: Fields,
-  now = Date.now()
+  now = Date.now(),
+  explicitAvailability: Pick<Entry, "fields">[] = []
 ) {
   const day = parseDateKey(date);
   if (!day || !isValidTime(startTime) || !isValidTime(endTime)) {
@@ -45,6 +46,29 @@ export function validateAvailability(
   }
 
   if (settings.coachAvailabilityEnabled !== "true") return "";
+  const explicitWindows = explicitAvailability
+    .filter(window =>
+      window.fields.date === date &&
+      window.fields.status !== "Cancelled"
+    )
+    .map(window => ({
+      start: window.fields.startTime ?? "",
+      end: window.fields.endTime ?? "",
+    }))
+    .filter(window =>
+      isValidTime(window.start) &&
+      isValidTime(window.end) &&
+      window.start < window.end
+    );
+  if (explicitWindows.length > 0) {
+    const fits = explicitWindows.some(window =>
+      minutes(startTime) >= minutes(window.start) &&
+      minutes(endTime) <= minutes(window.end)
+    );
+    return fits
+      ? ""
+      : `The session must fit within PT availability for ${date} (${explicitWindows.map(window => `${window.start}–${window.end}`).join(", ")}).`;
+  }
   const availability = availabilityForDay(settings, day.getDay());
   if (!availability.enabled) return `You are not available on ${weekDays[day.getDay()]}.`;
   if (!isValidTime(availability.start) || !isValidTime(availability.end) || availability.start >= availability.end) {

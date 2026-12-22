@@ -336,10 +336,11 @@ function LocalBookingForm() {
     setMessage("");
     try {
       if (!fields.client.trim()) throw new Error("Enter a client name.");
-      const [settings, bookings, classes] = await Promise.all([
+      const [settings, bookings, classes, availabilityWindows] = await Promise.all([
         loadCoachSettings(),
         list("bookings"),
         list("classes"),
+        list("pt-availability"),
       ]);
       const start = startTimestamp(fields.date, fields.time);
       if (start === undefined) throw new Error("Enter a valid date and time.");
@@ -349,7 +350,9 @@ function LocalBookingForm() {
         fields.date,
         fields.time,
         new Date(endTimestamp).toTimeString().slice(0, 5),
-        settings
+        settings,
+        Date.now(),
+        availabilityWindows
       );
       if (availability) throw new Error(availability);
       const candidate = { id: "request-draft", fields: { ...fields, status: "Pending" } };
