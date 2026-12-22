@@ -50,9 +50,9 @@ export default function ClassPayFields({
           placeholder="Choose payment status"
           value={fields.coachPaymentStatus || 'Unpaid'}
           options={[
-            { label: 'Unpaid', value: 'Unpaid' },
-            { label: 'Partially paid', value: 'Partial' },
-            { label: 'Paid', value: 'Paid' },
+            { label: 'Unpaid', value: 'Unpaid', tone: 'danger' },
+            { label: 'Partially paid', value: 'Partial', tone: 'warning' },
+            { label: 'Paid', value: 'Paid', tone: 'success' },
           ]}
           onChange={value => setField('coachPaymentStatus', value)}
         />
