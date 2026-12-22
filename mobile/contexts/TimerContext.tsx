@@ -38,24 +38,47 @@ function useTimerState() {
   const lastCountdownCue = useRef('');
   const active = useRef(false);
   const notificationQueue = useRef<Promise<void>>(Promise.resolve());
+  const keepAwakeQueue = useRef<Promise<void>>(Promise.resolve());
+  const keepAwakeActive = useRef(false);
   const playSound = useTimerAudio();
   const position = locate(schedule, elapsed);
   const done = schedule.length > 0 && !position.phase;
 
   useEffect(() => {
-    if (!running) {
-      void deactivateKeepAwake('active-round-timer');
-      return;
-    }
-    let active = true;
-    void activateKeepAwakeAsync('active-round-timer').catch(cause => {
-      if (active) setError(`Could not keep the screen awake: ${String(cause)}`);
-    });
+    if (Platform.OS === 'web') return;
+    let current = true;
+    keepAwakeQueue.current = keepAwakeQueue.current
+      .then(async () => {
+        if (running) {
+          if (keepAwakeActive.current) return;
+          await activateKeepAwakeAsync('active-round-timer');
+          keepAwakeActive.current = true;
+        } else if (keepAwakeActive.current) {
+          await deactivateKeepAwake('active-round-timer');
+          keepAwakeActive.current = false;
+        }
+      })
+      .catch(cause => {
+        keepAwakeActive.current = false;
+        if (current) setError(`Could not keep the screen awake: ${String(cause)}`);
+      });
     return () => {
-      active = false;
-      void deactivateKeepAwake('active-round-timer');
+      current = false;
     };
   }, [running]);
+
+  useEffect(() => () => {
+    if (Platform.OS === 'web') return;
+    keepAwakeQueue.current = keepAwakeQueue.current
+      .then(async () => {
+        if (!keepAwakeActive.current) return;
+        await deactivateKeepAwake('active-round-timer');
+        keepAwakeActive.current = false;
+      })
+      .catch(() => {
+        keepAwakeActive.current = false;
+      });
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
