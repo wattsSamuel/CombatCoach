@@ -17,7 +17,7 @@ import { paymentAmounts, paymentDisplayStatus } from "../../utils/paymentStatus"
 import { hapticError, hapticSuccess } from "../../utils/haptics";
 import { PaymentChannel, sendPaymentMessage } from "../../utils/paymentMessaging";
 import { paymentMessage } from "../../utils/paymentTemplate";
-import { OptionPicker } from "../TimePickers";
+import { PaymentMethodPicker } from "../PaymentMethodPicker";
 
 export function StudentAttendance({
   studentId,
@@ -280,19 +280,8 @@ export function ClientBookingHistory({
                     onChange={setPaymentAmount}
                     helper="Leave blank to mark the full remaining balance paid."
                   />
-                  <OptionPicker
-                    label="Payment method"
-                    title="Select payment method"
-                    placeholder="Choose method"
+                  <PaymentMethodPicker
                     value={paymentMethod}
-                    options={[
-                      { label: "Not recorded", value: "Not recorded" },
-                      { label: "Cash", value: "Cash" },
-                      { label: "Card", value: "Card" },
-                      { label: "Bank transfer", value: "Bank transfer" },
-                      { label: "Online", value: "Online" },
-                      { label: "Other", value: "Other" },
-                    ]}
                     onChange={setPaymentMethod}
                   />
                   <Button

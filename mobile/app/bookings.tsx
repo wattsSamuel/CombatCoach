@@ -8,6 +8,7 @@ import MonthCalendar, { monthStart } from '../components/bookings/MonthCalendar'
 import { ClassScheduleCard, PtSessionCard } from '../components/bookings/ScheduleCards';
 import { ClockTimePicker, DatePicker, OptionPicker } from '../components/TimePickers';
 import ClassPayFields from '../components/records/ClassPayFields';
+import { PaymentMethodPicker } from '../components/PaymentMethodPicker';
 import { useAppTheme } from '../contexts/ThemeContext';
 import { completeClass, Entry, Fields, list, remove, save, saveMany } from '../repositories/records';
 import { cancelBookingReminder, scheduleClassReminder, scheduleOneHourReminder } from '../utils/bookingReminders';
@@ -613,6 +614,11 @@ export default function Bookings() {
         sparring: fields.sparring?.trim() ?? '',
         ...(fields.rate?.trim() ? { rate: fields.rate.trim() } : {}),
         ...(fields.paymentStatus ? { paymentStatus: fields.paymentStatus } : {}),
+        ...(fields.paymentMethod ? { paymentMethod: fields.paymentMethod } : {}),
+        ...(fields.paymentStatus === 'Paid' || fields.paymentStatus === 'Partial'
+          ? { paidAt: fields.paidAt || new Date().toISOString() }
+          : {}),
+        ...(fields.amountPaid ? { amountPaid: fields.amountPaid } : {}),
         ...(fields.paymentSource ? { paymentSource: fields.paymentSource } : {}),
         coach: coachName,
         ...(fields.clientId ? { clientId: fields.clientId } : {}),
@@ -1966,23 +1972,11 @@ export default function Bookings() {
               onChange={value => setFields(current => ({ ...current, paymentStatus: value }))}
             />
             {fields.paymentStatus === 'Paid' && (
-              <OptionPicker
-                label="Payment method"
-                title="Select payment method"
-                placeholder="Choose method"
+              <PaymentMethodPicker
                 value={fields.paymentMethod ?? 'Not recorded'}
-                options={[
-                  { label: 'Not recorded', value: 'Not recorded' },
-                  { label: 'Cash', value: 'Cash' },
-                  { label: 'Card', value: 'Card' },
-                  { label: 'Bank transfer', value: 'Bank transfer' },
-                  { label: 'Online', value: 'Online' },
-                  { label: 'Other', value: 'Other' },
-                ]}
-                onChange={value => setFields(current => ({
+                onChange={paymentMethod => setFields(current => ({
                   ...current,
-                  paymentMethod: value,
-                  ...(!current.paidAt ? { paidAt: new Date().toISOString() } : {}),
+                  paymentMethod,
                 }))}
               />
             )}
