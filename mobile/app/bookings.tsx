@@ -688,7 +688,9 @@ export default function Bookings() {
         occurrence.fields.time,
         new Date((startTimestamp(occurrence.fields.date, occurrence.fields.time) ?? 0) + duration * 60_000)
           .toTimeString().slice(0, 5),
-        coachSettings
+        coachSettings,
+        Date.now(),
+        ptAvailability
       );
       if (availabilityError) {
         setError(availabilityError);
@@ -1570,7 +1572,9 @@ export default function Bookings() {
                 request.fields.date ?? '',
                 request.fields.time ?? '',
                 end,
-                coachSettings
+                coachSettings,
+                Date.now(),
+                ptAvailability
               );
               if (availabilityError) throw new Error(availabilityError);
               const candidate = { id: `request-${request.id}`, fields: request.fields };

@@ -23,6 +23,26 @@ describe("coach scheduling policies", () => {
       .toContain("within 09:00–17:00");
   });
 
+  it("uses explicit PT availability as an override for a specific date", () => {
+    const settings = {
+      coachAvailabilityEnabled: "true",
+      availability1Enabled: "false",
+      availability1Start: "09:00",
+      availability1End: "17:00",
+    };
+    const explicit = [{
+      fields: {
+        date: "2025-01-06",
+        startTime: "12:00",
+        endTime: "14:00",
+      },
+    }];
+    expect(validateAvailability("2025-01-06", "12:30", "13:30", settings, 0, explicit))
+      .toBe("");
+    expect(validateAvailability("2025-01-06", "09:00", "10:00", settings, 0, explicit))
+      .toContain("PT availability for 2025-01-06");
+  });
+
   it("charges late cancellation fees and restores on-time package credits", () => {
     const now = new Date(2025, 0, 10, 9, 0).getTime();
     const settings = {
