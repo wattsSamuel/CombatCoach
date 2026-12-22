@@ -381,6 +381,7 @@ describe('Training journal form', () => {
 
     try {
       await render(<StudentsScreen />);
+      await fireEvent.press(await screen.findByRole('tab', { name: 'Payments' }));
       await fireEvent.changeText(
         await screen.findByLabelText('Payment amount for 2025-01-15 09:00'),
         '10'
@@ -632,9 +633,10 @@ describe('Training journal form', () => {
       await fireEvent.changeText(screen.getByLabelText('Session rate (£)'), '35.50');
       await fireEvent.press(screen.getByLabelText('Payment status: Unpaid'));
       await fireEvent.press(screen.getByRole('button', { name: 'Paid' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Card' }));
       await fireEvent.press(screen.getByText('Book session'));
       await waitFor(() => expect(saveMany).toHaveBeenCalledWith(
-        'bookings', [expect.objectContaining({ fields: expect.objectContaining({ client: 'Alex', coach: 'Taylor', rate: '35.50', paymentStatus: 'Paid' }) })]
+        'bookings', [expect.objectContaining({ fields: expect.objectContaining({ client: 'Alex', coach: 'Taylor', rate: '35.50', paymentStatus: 'Paid', paymentMethod: 'Card' }) })]
       ));
     });
 
