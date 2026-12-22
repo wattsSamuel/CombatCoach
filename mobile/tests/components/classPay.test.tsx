@@ -132,6 +132,28 @@ it('marks future and cancelled class payments consistently', async () => {
   expect(screen.getAllByText('Cancelled')).toHaveLength(2);
 });
 
+it('filters affected records from the not recorded payment method flag', async () => {
+  const onOpenSession = jest.fn();
+  await render(
+    <EarningsReport
+      students={[]}
+      bookings={[
+        { id: 'missing-method', createdAt: '', fields: { client: 'Alex', date: '2025-01-01', rate: '30', paymentStatus: 'Paid' } },
+        { id: 'known-method', createdAt: '', fields: { client: 'Sam', date: '2025-01-02', rate: '40', paymentStatus: 'Paid', paymentMethod: 'Bank transfer' } },
+      ]}
+      onOpenSession={onOpenSession}
+    />
+  );
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Show payments with method Not recorded' }));
+  expect(screen.getByText('Alex (Session)')).toBeTruthy();
+  expect(screen.queryByText('Sam (Session)')).toBeNull();
+  await fireEvent.press(screen.getByRole('link', { name: 'Alex (Session)' }));
+  expect(onOpenSession).toHaveBeenCalledWith('missing-method');
+  await fireEvent.press(screen.getByText('Clear Not recorded filter'));
+  expect(screen.getByText('Sam (Session)')).toBeTruthy();
+});
+
 it('makes a payment breakdown scrollable only after five entries', async () => {
   const bookings = Array.from({ length: 6 }, (_, index) => ({
     id: `booking-${index}`,
