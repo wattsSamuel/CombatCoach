@@ -146,7 +146,9 @@ it('filters affected records from the not recorded payment method flag', async (
   );
 
   await fireEvent.press(screen.getByRole('button', { name: 'Show payments with method Not recorded' }));
-  expect(screen.getByText('Alex (Session)')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Open Alex (Session)' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Open Sam (Session)' })).toBeNull();
+  expect(screen.getAllByText('Alex (Session)').length).toBeGreaterThan(0);
   expect(screen.queryByText('Sam (Session)')).toBeNull();
   await fireEvent.press(screen.getByRole('link', { name: 'Alex (Session)' }));
   expect(onOpenSession).toHaveBeenCalledWith('missing-method');
@@ -169,6 +171,30 @@ it('makes a payment breakdown scrollable only after five entries', async () => {
   await render(<EarningsReport students={[]} bookings={bookings} />);
 
   expect(screen.getByLabelText('Payment breakdown')).toHaveProp('scrollEnabled', true);
+});
+
+it('filters earnings and the payment breakdown by session type', async () => {
+  await render(
+    <EarningsReport
+      students={[]}
+      bookings={[
+        { id: 'pt', createdAt: '', fields: { client: 'Alex', date: '2025-01-01', rate: '30', paymentStatus: 'Paid' } },
+      ]}
+      classes={[
+        { id: 'class', createdAt: '', fields: { name: 'Boxing', date: '2025-01-02', coachPayRate: '40', coachPaymentStatus: 'Paid' } },
+      ]}
+    />
+  );
+
+  await fireEvent.press(screen.getByRole('button', { name: 'PT bookings' }));
+  expect(screen.getByText('Alex (Session)')).toBeTruthy();
+  expect(screen.queryByText('Boxing')).toBeNull();
+  expect(screen.getAllByText('£30.00').length).toBeGreaterThan(0);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Classes' }));
+  expect(screen.queryByText('Alex (Session)')).toBeNull();
+  expect(screen.getByText('Boxing')).toBeTruthy();
+  expect(screen.getAllByText('£40.00').length).toBeGreaterThan(0);
 });
 
 it('includes historic PT package purchases in earnings', async () => {

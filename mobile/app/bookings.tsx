@@ -525,6 +525,30 @@ export default function Bookings() {
       return;
     }
     setStatusMessage('');
+    if (editing) {
+      const changedKeys = Array.from(new Set([
+        ...Object.keys(baselineFields),
+        ...Object.keys(fields),
+      ])).filter(key => fields[key] !== baselineFields[key]);
+      if (
+        changedKeys.length > 0 &&
+        changedKeys.every(key => key === 'paymentMethod')
+      ) {
+        setBusy(true);
+        void save('bookings', { ...baselineFields, paymentMethod: fields.paymentMethod }, editing)
+          .then(async () => {
+            await refresh();
+            resetForm();
+            setStatusMessage('Payment method updated.');
+          })
+          .catch(cause => {
+            hapticError();
+            setError(String(cause));
+          })
+          .finally(() => setBusy(false));
+        return;
+      }
+    }
     const client = fields.client?.trim() ?? '';
     const date = fields.date?.trim() ?? '';
     const time = fields.time?.trim() ?? '';
