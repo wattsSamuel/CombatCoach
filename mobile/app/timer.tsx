@@ -125,6 +125,41 @@ function DigitalClock({ seconds, size }: { seconds: number; size: number }) {
   );
 }
 
+type TimerVisualStyle = 'classic' | 'digital' | 'minimal';
+
+function TextClock({
+  seconds,
+  size,
+  minimal,
+}: {
+  seconds: number;
+  size: number;
+  minimal: boolean;
+}) {
+  const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
+  const remainingSeconds = String(seconds % 60).padStart(2, '0');
+  return (
+    <Text
+      accessibilityLabel={`${minutes} minutes ${remainingSeconds} seconds`}
+      style={{
+        alignSelf: 'center',
+        color: '#FFFFFF',
+        fontSize: size,
+        lineHeight: size * 1.08,
+        fontWeight: minimal ? '400' : '900',
+        fontVariant: ['tabular-nums'],
+        letterSpacing: minimal ? 1 : -2,
+        marginBottom: size * 0.15,
+        textShadowColor: minimal ? 'transparent' : 'rgba(0,0,0,0.35)',
+        textShadowOffset: { width: 0, height: 2 },
+        textShadowRadius: minimal ? 0 : 8,
+      }}
+    >
+      {minutes}:{remainingSeconds}
+    </Text>
+  );
+}
+
 function formatMinutesAsClock(minutes: string) {
   const totalSeconds = Math.round(Number(minutes) * 60);
   return `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
@@ -137,6 +172,7 @@ export default function Timer() {
     useLocalSearchParams<{ comboId?: string; rounds?: string; work?: string; rest?: string }>();
   const isLandscape = width > height;
   const [practiceCombo, setPracticeCombo] = useState('');
+  const [timerStyle, setTimerStyle] = useState<TimerVisualStyle>('classic');
 
   const {
     rounds, setRounds, work, setWork, rest, setRest, setSound, setSoundSettings, setVibrate,
@@ -183,6 +219,11 @@ export default function Timer() {
           setSoundSettings(readTimerSoundSettings(value));
           setSound(value.sound !== 'off');
           setVibrate(value.vibration !== 'off');
+          if (value.timerVisualStyle === 'digital' || value.timerVisualStyle === 'minimal') {
+            setTimerStyle(value.timerVisualStyle);
+          } else {
+            setTimerStyle('classic');
+          }
           if (schedule.length > 0) return;
 
           setRounds(
@@ -247,7 +288,7 @@ export default function Timer() {
       }
       const id = await save(
         'timer-presets',
-        { name, rounds, work, rest },
+        { name, rounds, work, rest, timerVisualStyle: timerStyle },
         editingPresetId ?? existing?.id
       );
       setPresets(await list('timer-presets'));
@@ -265,6 +306,11 @@ export default function Timer() {
     setRounds(preset.fields.rounds);
     setWork(preset.fields.work);
     setRest(preset.fields.rest);
+    if (preset.fields.timerVisualStyle === 'digital' || preset.fields.timerVisualStyle === 'minimal') {
+      setTimerStyle(preset.fields.timerVisualStyle);
+    } else {
+      setTimerStyle('classic');
+    }
     setPresetName(preset.fields.name);
     setEditingPresetId(preset.id);
     setError('');
@@ -343,6 +389,20 @@ export default function Timer() {
       : `ROUND ${position.phase?.round} / ${rounds}`;
 
   const immersiveLandscape = pathname === '/timer' && isLandscape && schedule.length > 0;
+  const clockSize = timerStyle === 'minimal'
+    ? (immersiveLandscape ? Math.min(height * 0.24, 96) : Math.min(width * 0.16, 72))
+    : (immersiveLandscape ? Math.min(height * 0.32, 150) : Math.min(width * 0.22, 98));
+
+  const changeTimerStyle = (style: TimerVisualStyle) => {
+    setTimerStyle(style);
+    void list('settings').then(rows => {
+      const current = rows.find(row => row.id === 'timer-defaults') ?? rows[0];
+      return save('settings', {
+        ...(current?.fields ?? {}),
+        timerVisualStyle: style,
+      }, current?.id ?? 'timer-defaults');
+    }).catch(cause => setError(`Could not save timer style: ${String(cause)}`));
+  };
 
   // --------------------------------------------------
   // Render
@@ -377,6 +437,21 @@ export default function Timer() {
           </View>
           </FormSection>
           <FormSection title="Custom timer">
+          <Label>Display style</Label>
+          <View style={s.row}>
+            {([
+              ['classic', 'Classic'],
+              ['digital', 'Large digital'],
+              ['minimal', 'Minimal'],
+            ] as const).map(([value, label]) => (
+              <ChoiceChip
+                key={value}
+                title={label}
+                selected={timerStyle === value}
+                onPress={() => changeTimerStyle(value)}
+              />
+            ))}
+          </View>
           <Field
             label="Rounds"
             numeric
@@ -420,7 +495,7 @@ export default function Timer() {
               {presets.map(preset => (
                 <View key={preset.id} style={{ gap: 8 }}>
                   <Button
-                    title={`${preset.fields.name} · ${preset.fields.rounds} rounds · ${formatMinutesAsClock(preset.fields.work)} work / ${formatMinutesAsClock(preset.fields.rest)} rest`}
+                    title={`${preset.fields.name} · ${preset.fields.timerVisualStyle === 'digital' ? 'Large digital' : preset.fields.timerVisualStyle === 'minimal' ? 'Minimal' : 'Classic'} · ${preset.fields.rounds} rounds · ${formatMinutesAsClock(preset.fields.work)} work / ${formatMinutesAsClock(preset.fields.rest)} rest`}
                     secondary={preset.fields.name !== presetName}
                     disabled={presetSaving}
                     onPress={() => selectPreset(preset)}
@@ -458,12 +533,20 @@ export default function Timer() {
             {timerLabel}
           </Text>
 
-          <DigitalClock
-            seconds={seconds}
-            size={immersiveLandscape
-              ? Math.min(height * 0.32, 132)
-              : Math.min(width * 0.2, 82)}
-          />
+          {timerStyle === 'classic' ? (
+            <DigitalClock
+              seconds={seconds}
+              size={immersiveLandscape
+                ? Math.min(height * 0.32, 132)
+                : Math.min(width * 0.2, 82)}
+            />
+          ) : (
+            <TextClock
+              seconds={seconds}
+              size={clockSize}
+              minimal={timerStyle === 'minimal'}
+            />
+          )}
 
           <View style={s.row}>
             {immersiveLandscape && (
