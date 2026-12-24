@@ -298,16 +298,19 @@ export function ChoiceChip({
   title,
   selected,
   onPress,
+  disabled = false,
 }: {
   title: string;
   selected: boolean;
   onPress: () => void;
+  disabled?: boolean;
 }) {
   const { colors } = useAppTheme();
   return (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={[
         s.choiceChip,
@@ -315,6 +318,7 @@ export function ChoiceChip({
           backgroundColor: selected ? colors.primary : colors.secondaryButton,
           borderColor: selected ? colors.primary : colors.border,
         },
+        disabled && { opacity: 0.45 },
       ]}
     >
       <Text style={[s.choiceChipText, { color: selected ? "#FFFFFF" : colors.text }]}>
