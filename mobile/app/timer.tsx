@@ -160,6 +160,50 @@ function TextClock({
   );
 }
 
+function TimerStylePreview({
+  style,
+  selected,
+  label,
+  onPress,
+}: {
+  style: TimerVisualStyle;
+  selected: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <View style={{ flex: 1, minWidth: 150, gap: 8 }}>
+      <View
+        style={{
+          height: 96,
+          borderRadius: 12,
+          backgroundColor: selected ? '#166534' : '#202020',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden',
+        }}
+      >
+        {style === 'classic' ? (
+          <DigitalClock seconds={183} size={28} />
+        ) : (
+          <Text
+            style={{
+              color: '#FFFFFF',
+              fontSize: style === 'digital' ? 38 : 30,
+              fontWeight: style === 'digital' ? '900' : '400',
+              fontVariant: ['tabular-nums'],
+              letterSpacing: style === 'minimal' ? 1 : -1,
+            }}
+          >
+            03:03
+          </Text>
+        )}
+      </View>
+      <ChoiceChip title={label} selected={selected} onPress={onPress} />
+    </View>
+  );
+}
+
 function formatMinutesAsClock(minutes: string) {
   const totalSeconds = Math.round(Number(minutes) * 60);
   return `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
@@ -178,6 +222,7 @@ export default function Timer() {
     rounds, setRounds, work, setWork, rest, setRest, setSound, setSoundSettings, setVibrate,
     schedule, running, position, done, logged, setLogged, error, setError,
     start, pause, resume, reset,
+    ready,
   } = useTimer();
   const [presets, setPresets] = useState<Entry[]>([]);
   const [presetName, setPresetName] = useState('');
@@ -374,7 +419,7 @@ export default function Timer() {
   // Timer display
   // --------------------------------------------------
 
-  const seconds = position.seconds;
+  const seconds = Number.isFinite(position.seconds) ? Math.max(0, position.seconds) : 0;
 
   const timerBackground = done
     ? '#166534'
@@ -390,8 +435,8 @@ export default function Timer() {
 
   const immersiveLandscape = pathname === '/timer' && isLandscape && schedule.length > 0;
   const clockSize = timerStyle === 'minimal'
-    ? (immersiveLandscape ? Math.min(height * 0.24, 96) : Math.min(width * 0.16, 72))
-    : (immersiveLandscape ? Math.min(height * 0.32, 150) : Math.min(width * 0.22, 98));
+    ? Math.max(40, immersiveLandscape ? Math.min(height * 0.24, 96) : Math.min(width * 0.16, 72))
+    : Math.max(56, immersiveLandscape ? Math.min(height * 0.32, 150) : Math.min(width * 0.22, 98));
 
   const changeTimerStyle = (style: TimerVisualStyle) => {
     setTimerStyle(style);
@@ -411,7 +456,13 @@ export default function Timer() {
   return (
     <Page
       fullScreen={immersiveLandscape}
-      footer={schedule.length === 0 ? <Button title="Start training" onPress={start} /> : undefined}
+      footer={schedule.length === 0 ? (
+        <Button
+          title={ready ? "Start training" : "Restoring timer…"}
+          disabled={!ready}
+          onPress={start}
+        />
+      ) : undefined}
     >
       <Stack.Screen options={{ headerShown: !immersiveLandscape }} />
       <StatusBar hidden={immersiveLandscape} />
@@ -431,6 +482,7 @@ export default function Timer() {
                 key={preset.name}
                 title={preset.name}
                 selected={false}
+                disabled={!ready}
                 onPress={() => start(preset)}
               />
             ))}
@@ -444,9 +496,10 @@ export default function Timer() {
               ['digital', 'Large digital'],
               ['minimal', 'Minimal'],
             ] as const).map(([value, label]) => (
-              <ChoiceChip
+              <TimerStylePreview
                 key={value}
-                title={label}
+                style={value}
+                label={label}
                 selected={timerStyle === value}
                 onPress={() => changeTimerStyle(value)}
               />
