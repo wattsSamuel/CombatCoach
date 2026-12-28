@@ -99,12 +99,13 @@ it('marks future PT sessions upcoming and excludes cancelled sessions from outst
   );
 
   expect(screen.getAllByText('Upcoming').length).toBeGreaterThanOrEqual(2);
-  expect(screen.getAllByText('Cancelled')).toHaveLength(1);
+  expect(screen.queryByText('Cancelled')).toBeNull();
   expect(screen.getByText('0 unpaid')).toBeTruthy();
   expect(screen.getAllByText('£0.00').length).toBeGreaterThan(0);
   expect(screen.queryByRole('button', { name: 'Mark paid' })).toBeNull();
-  await fireEvent.press(screen.getByText('Cancelled'));
-  expect(screen.getAllByText('Cancelled')).toHaveLength(2);
+  await fireEvent.press(screen.getByRole('button', { name: 'Status: Active' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Cancelled' }));
+  expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(1);
 });
 
 it('marks future and cancelled class payments consistently', async () => {
@@ -125,11 +126,12 @@ it('marks future and cancelled class payments consistently', async () => {
   );
 
   expect(screen.getAllByText('Upcoming').length).toBeGreaterThanOrEqual(2);
-  expect(screen.getAllByText('Cancelled')).toHaveLength(1);
+  expect(screen.queryByText('Cancelled')).toBeNull();
   expect(screen.getByText('0 unpaid')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Mark paid' })).toBeNull();
-  await fireEvent.press(screen.getByText('Cancelled'));
-  expect(screen.getAllByText('Cancelled')).toHaveLength(2);
+  await fireEvent.press(screen.getByRole('button', { name: 'Status: Active' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Cancelled' }));
+  expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(1);
 });
 
 it('filters affected records from the not recorded payment method flag', async () => {
@@ -186,15 +188,62 @@ it('filters earnings and the payment breakdown by session type', async () => {
     />
   );
 
+  await fireEvent.press(screen.getByRole('button', { name: 'Type: All income' }));
   await fireEvent.press(screen.getByRole('button', { name: 'PT bookings' }));
   expect(screen.getByText('Alex (Session)')).toBeTruthy();
   expect(screen.queryByText('Boxing')).toBeNull();
   expect(screen.getAllByText('£30.00').length).toBeGreaterThan(0);
 
+  await fireEvent.press(screen.getByRole('button', { name: 'Type: PT bookings' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Classes' }));
   expect(screen.queryByText('Alex (Session)')).toBeNull();
   expect(screen.getByText('Boxing')).toBeTruthy();
   expect(screen.getAllByText('£40.00').length).toBeGreaterThan(0);
+});
+
+it('filters earnings by UK tax year using compact date options', async () => {
+  await render(
+    <EarningsReport
+      students={[]}
+      bookings={[
+        { id: 'old-tax-year', createdAt: '', fields: { client: 'Alex', date: '2025-04-05', rate: '30', paymentStatus: 'Paid' } },
+        { id: 'new-tax-year', createdAt: '', fields: { client: 'Sam', date: '2025-04-06', rate: '40', paymentStatus: 'Paid' } },
+      ]}
+    />
+  );
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Period: All time' }));
+  await fireEvent.press(screen.getByRole('button', { name: '2025/26 · previous tax year' }));
+  expect(screen.getByText('Sam (Session)')).toBeTruthy();
+  expect(screen.queryByText('Alex (Session)')).toBeNull();
+  expect(screen.getAllByText('£40.00').length).toBeGreaterThan(0);
+});
+
+it('filters earnings by client and package type from the compact filter bar', async () => {
+  await render(
+    <EarningsReport
+      students={[]}
+      bookings={[
+        { id: 'alex-session', createdAt: '', fields: { client: 'Alex', date: '2025-01-01', rate: '30', paymentStatus: 'Paid' } },
+        { id: 'sam-session', createdAt: '', fields: { client: 'Sam', date: '2025-01-02', rate: '40', paymentStatus: 'Paid' } },
+      ]}
+      purchases={[
+        { id: 'alex-package', createdAt: '', fields: { student: 'Alex', amount: '100', paid: 'Paid', date: '2025-01-03' } },
+      ]}
+    />
+  );
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Client: All clients' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Alex' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Type: All income' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'PT packages' }));
+
+  expect(screen.getByText('Alex (PT package)')).toBeTruthy();
+  expect(screen.queryByText('Alex (Session)')).toBeNull();
+  expect(screen.queryByText('Sam (Session)')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Clear PT packages filter' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Reset' }));
+  expect(screen.getByRole('button', { name: 'Type: All income' })).toBeTruthy();
 });
 
 it('includes historic PT package purchases in earnings', async () => {

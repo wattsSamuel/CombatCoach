@@ -1,4 +1,4 @@
-import { ScrollView, View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { Modal, ScrollView, View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { useState } from "react";
 import { Entry } from "../../repositories/records";
 import { useAppTheme } from "../../contexts/ThemeContext";
@@ -7,6 +7,7 @@ import { formatCurrency, getCurrencyCode, parsePaymentAmount } from "../../utils
 import { classPay } from "../../utils/classPay";
 import { compareUpcomingDate, isValidDateKey } from "../../utils/dates";
 import { paymentAmounts, paymentDisplayStatus, PaymentDisplayStatus } from "../../utils/paymentStatus";
+import { DatePicker } from "../TimePickers";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 
@@ -19,6 +20,121 @@ function paymentDateLabel(date: string, today: string) {
   tomorrow.setDate(tomorrow.getDate() + 1);
   if (date === tomorrow.toISOString().slice(0, 10)) return "Tomorrow";
   return date;
+}
+
+function taxYearForDate(date: string) {
+  if (!isValidDateKey(date)) return undefined;
+  const year = Number(date.slice(0, 4));
+  const startYear = date >= `${year}-04-06` ? year : year - 1;
+  return startYear;
+}
+
+function todayForFilter(daysAgo: number) {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  return date.toISOString().slice(0, 10);
+}
+
+type EarningsStatusFilter =
+  | "all"
+  | "paid"
+  | "unpaid"
+  | "partial"
+  | "outstanding"
+  | "upcoming"
+  | "cancelled"
+  | "incomplete";
+
+function CompactFilterPicker({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { label: string; value: string }[];
+  onChange: (value: string) => void;
+}) {
+  const { colors } = useAppTheme();
+  const [visible, setVisible] = useState(false);
+  const selected = options.find(option => option.value === value)?.label ?? value;
+
+  return (
+    <>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${selected}`}
+        accessibilityState={{ expanded: visible }}
+        onPress={() => setVisible(true)}
+        style={[
+          styles.compactPicker,
+          { borderColor: colors.border, backgroundColor: colors.secondaryButton },
+        ]}
+      >
+        <Text style={[styles.compactPickerLabel, { color: colors.secondaryText }]}>{label}</Text>
+        <Text numberOfLines={1} style={[styles.compactPickerValue, { color: colors.text }]}>
+          {selected}
+        </Text>
+        <Text style={[styles.compactPickerArrow, { color: colors.secondaryText }]}>⌄</Text>
+      </TouchableOpacity>
+      <Modal
+        visible={visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setVisible(false)}
+      >
+        <View style={styles.filterBackdrop}>
+          <View
+            accessibilityViewIsModal
+            style={[styles.filterModal, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <View style={styles.filterModalHeader}>
+              <Text style={[styles.filterModalTitle, { color: colors.text }]}>{label}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Close ${label} filter`}
+                onPress={() => setVisible(false)}
+                style={styles.filterCloseButton}
+              >
+                <Text style={[styles.filterCloseText, { color: colors.primary }]}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.filterOptions} keyboardShouldPersistTaps="handled">
+              {options.map(option => {
+                const selectedOption = option.value === value;
+                return (
+                  <TouchableOpacity
+                    key={option.value}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: selectedOption }}
+                    onPress={() => {
+                      onChange(option.value);
+                      setVisible(false);
+                    }}
+                    style={[
+                      styles.filterOption,
+                      { borderBottomColor: colors.border },
+                      selectedOption && { backgroundColor: colors.primary },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: selectedOption ? "#FFFFFF" : colors.text,
+                        fontWeight: selectedOption ? "800" : "500",
+                      }}
+                    >
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
 }
 
 export function EarningsReport({
@@ -42,10 +158,13 @@ export function EarningsReport({
 }) {
   const { colors } = useAppTheme();
   const currencyCode = getCurrencyCode(currency);
-  const [sessionType, setSessionType] = useState<"all" | "session" | "class">("all");
-  const [filter, setFilter] = useState<"all" | "outstanding" | "upcoming" | "cancelled" | "month">("all");
-  const [period, setPeriod] = useState<"all" | "30" | "90">("all");
+  const [sessionType, setSessionType] = useState("all");
+  const [filter, setFilter] = useState<EarningsStatusFilter>("all");
+  const [dateFilter, setDateFilter] = useState("all");
+  const [clientFilter, setClientFilter] = useState("all");
   const [paymentMethodFilter, setPaymentMethodFilter] = useState<string>();
+  const [customStart, setCustomStart] = useState(todayForFilter(30));
+  const [customEnd, setCustomEnd] = useState(todayForFilter(0));
   const [busyId, setBusyId] = useState("");
   const today = new Date().toISOString().slice(0, 10);
   const monthKey = today.slice(0, 7);
@@ -83,6 +202,7 @@ export function EarningsReport({
       status: PaymentDisplayStatus | string;
       date?: string;
       paidAmount?: number;
+      client?: string;
       type: "student" | "session" | "class" | "package";
       id: string;
     }[] = [];
@@ -98,7 +218,7 @@ export function EarningsReport({
       const date = student.fields.ptPaymentDate;
 
       if (amount > 0) {
-        breakdown.push({ id: student.id, name, amount, status, date, type: "student", paidAmount: status === "Paid" ? amount : 0 });
+        breakdown.push({ id: student.id, name, amount, status, date, client: name, type: "student", paidAmount: status === "Paid" ? amount : 0 });
         if (status === "Paid") {
           totalEarnings += amount;
           paidCount++;
@@ -125,6 +245,7 @@ export function EarningsReport({
         amount,
         status,
         date: purchase.fields.date,
+        client: name,
         type: "package",
         paidAmount: status === "Paid" ? amount : 0,
       });
@@ -157,6 +278,7 @@ export function EarningsReport({
         amount: paymentStatus === "Partial" ? payments.balance : rate,
         status: paymentStatus,
         date,
+        client: clientName,
         type: "session",
         paidAmount: payments.paid,
       });
@@ -194,6 +316,7 @@ export function EarningsReport({
         amount: status === "Partial" ? payments.balance : pay.amount,
         status,
         date: entry.fields.date,
+        client: undefined,
         type: "class",
         paidAmount: payments.paid,
       });
@@ -262,61 +385,180 @@ export function EarningsReport({
   };
 
   const earnings = calculateEarnings();
+  const currentTaxYear = taxYearForDate(today) ?? new Date().getFullYear();
+  const taxYears = [
+    ...new Set([
+      currentTaxYear,
+      ...earnings.breakdown
+        .map(item => item.date ? taxYearForDate(item.date.slice(0, 10)) : undefined)
+        .filter((year): year is number => year !== undefined),
+    ]),
+  ].sort((a, b) => b - a);
+  const calendarYears = [
+    ...new Set([
+      new Date().getFullYear(),
+      ...earnings.breakdown
+        .map(item => item.date?.slice(0, 4))
+        .filter((year): year is string => Boolean(year && /^\d{4}$/.test(year)))
+        .map(Number),
+    ]),
+  ].sort((a, b) => b - a);
+  const dateOptions = [
+    { value: "all", label: "All time" },
+    { value: "month", label: "This month" },
+    { value: "30", label: "Last 30 days" },
+    { value: "90", label: "Last 90 days" },
+    { value: `tax-${currentTaxYear}`, label: `${currentTaxYear}/${String(currentTaxYear + 1).slice(-2)} · current tax year` },
+    { value: `tax-${currentTaxYear - 1}`, label: `${currentTaxYear - 1}/${String(currentTaxYear).slice(-2)} · previous tax year` },
+    ...taxYears.map(year => ({
+      value: `tax-${year}`,
+      label: `${year}/${String(year + 1).slice(-2)} tax year`,
+    })),
+    ...calendarYears.map(year => ({
+      value: `year-${year}`,
+      label: `${year} calendar year`,
+    })),
+    { value: "custom", label: "Custom date range" },
+  ].filter((option, index, options) =>
+    options.findIndex(candidate => candidate.value === option.value) === index
+  );
+  const matchesDateFilter = (date: string | undefined) => {
+    if (dateFilter === "all") return true;
+    const dateKey = date?.slice(0, 10);
+    if (!dateKey || !isValidDateKey(dateKey)) return false;
+    if (dateFilter === "month") return dateKey.startsWith(monthKey);
+    if (dateFilter === "30" || dateFilter === "90") {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - Number(dateFilter));
+      return new Date(`${dateKey}T12:00:00`) >= cutoff;
+    }
+    if (dateFilter === "custom") {
+      return dateKey >= customStart && dateKey <= customEnd;
+    }
+    if (dateFilter.startsWith("tax-")) {
+      const taxYear = Number(dateFilter.replace("tax-", ""));
+      return dateKey >= `${taxYear}-04-06` && dateKey <= `${taxYear + 1}-04-05`;
+    }
+    const calendarYear = dateFilter.replace("year-", "");
+    return dateKey >= `${calendarYear}-01-01` && dateKey <= `${calendarYear}-12-31`;
+  };
   const paymentMethodFor = (item: (typeof earnings.breakdown)[number]) =>
     item.type === "class"
       ? classes.find(entry => entry.id === item.id)?.fields.coachPaymentMethod || "Not recorded"
       : item.type === "session"
         ? bookings.find(entry => entry.id === item.id)?.fields.paymentMethod || "Not recorded"
         : "Not recorded";
+  const matchesSessionType = (item: (typeof earnings.breakdown)[number]) =>
+    sessionType === "all" ||
+    item.type === sessionType ||
+    (sessionType === "package" && item.type === "student");
+  const matchesStatus = (item: (typeof earnings.breakdown)[number]) => {
+    if (filter === "paid") return item.status === "Paid";
+    if (filter === "unpaid") return item.status === "Unpaid";
+    if (filter === "partial") return item.status === "Partial";
+    if (filter === "outstanding") return item.status === "Unpaid" || (item.status === "Partial" && Boolean(item.date && item.date < today));
+    if (filter === "upcoming") return item.status === "Upcoming";
+    if (filter === "cancelled") return item.status === "Cancelled";
+    if (filter === "incomplete") return item.amount === undefined;
+    return item.status !== "Cancelled";
+  };
   const visibleBreakdown = earnings.breakdown.filter((item) => {
-      if (sessionType !== "all" && item.type !== sessionType) return false;
+      if (!matchesSessionType(item)) return false;
+      if (clientFilter !== "all" && item.client !== clientFilter) return false;
       if (paymentMethodFilter && paymentMethodFor(item) !== paymentMethodFilter) return false;
-      if (period !== "all" && item.date) {
-        const cutoff = new Date();
-        cutoff.setDate(cutoff.getDate() - Number(period));
-        if (new Date(`${item.date.slice(0, 10)}T12:00:00`) < cutoff) return false;
-      }
-      if (filter === "outstanding") return item.status === "Unpaid" || (item.status === "Partial" && Boolean(item.date && item.date < today));
-      if (filter === "upcoming") return item.status === "Upcoming";
-      if (filter === "cancelled") return item.status === "Cancelled";
-      if (filter === "month") return item.date?.startsWith(monthKey);
-      return item.status !== "Cancelled";
+      if (!matchesDateFilter(item.date)) return false;
+      return matchesStatus(item);
     });
   const filteredPaid = visibleBreakdown
     .reduce((sum, item) => sum + (item.paidAmount ?? 0), 0);
   const filteredOutstanding = visibleBreakdown
     .filter(item => item.status === "Unpaid" || (item.status === "Partial" && Boolean(item.date && item.date < today)))
     .reduce((sum, item) => sum + (item.amount ?? 0), 0);
-  const upcomingProjected = bookings
-    .filter(row => {
-      const date = row.fields.date ?? "";
-      return sessionType !== "class" &&
-        date >= today &&
-        row.fields.paymentStatus !== "Paid" &&
-        row.fields.status !== "Cancelled";
-    })
-    .reduce((sum, row) => sum + paymentAmounts(
-      parsePaymentAmount(row.fields.rate),
-      row.fields.paymentStatus,
-      row.fields.amountPaid
-    ).balance, 0);
+  const upcomingProjected = visibleBreakdown
+    .filter(item => item.type === "session" && item.status === "Upcoming")
+    .reduce((sum, item) => sum + (item.amount ?? 0), 0);
   const methodRecords = paymentMethodFilter
     ? earnings.breakdown.filter(item =>
-        (sessionType === "all" || item.type === sessionType) &&
+        matchesSessionType(item) &&
+        (clientFilter === "all" || item.client === clientFilter) &&
         item.paidAmount &&
+        matchesDateFilter(item.date) &&
+        matchesStatus(item) &&
         paymentMethodFor(item) === paymentMethodFilter
       )
     : [];
   const paymentMethods = earnings.breakdown.reduce((totals, item) => {
-    if (sessionType !== "all" && item.type !== sessionType) return totals;
+    if (!matchesSessionType(item)) return totals;
+    if (clientFilter !== "all" && item.client !== clientFilter) return totals;
     if (!item.paidAmount) return totals;
+    if (!matchesDateFilter(item.date)) return totals;
+    if (!matchesStatus(item)) return totals;
     const key = paymentMethodFor(item);
     totals.set(key, (totals.get(key) ?? 0) + item.paidAmount);
     return totals;
   }, new Map<string, number>());
+  const clientOptions = [
+    { value: "all", label: "All clients" },
+    ...[...new Set(earnings.breakdown.map(item => item.client).filter((client): client is string => Boolean(client)))]
+      .sort((a, b) => a.localeCompare(b))
+      .map(client => ({ value: client, label: client })),
+  ];
+  const paymentMethodOptions = [
+    { value: "all", label: "All methods" },
+    ...[...new Set(earnings.breakdown.map(item => paymentMethodFor(item)))]
+      .sort((a, b) => a.localeCompare(b))
+      .map(method => ({ value: method, label: method })),
+  ];
+  const typeOptions = [
+    { value: "all", label: "All income" },
+    { value: "session", label: "PT bookings" },
+    { value: "class", label: "Classes" },
+    { value: "package", label: "PT packages" },
+  ];
+  const statusOptions = [
+    { value: "all", label: "Active" },
+    { value: "paid", label: "Paid" },
+    { value: "unpaid", label: "Unpaid" },
+    { value: "partial", label: "Partial" },
+    { value: "outstanding", label: "Outstanding" },
+    { value: "upcoming", label: "Upcoming" },
+    { value: "cancelled", label: "Cancelled" },
+    { value: "incomplete", label: "Rate needed" },
+  ];
+  const activeFilters = [
+    sessionType !== "all" ? { label: typeOptions.find(option => option.value === sessionType)?.label ?? "", clear: () => setSessionType("all") } : undefined,
+    filter !== "all" ? { label: statusOptions.find(option => option.value === filter)?.label ?? "", clear: () => setFilter("all") } : undefined,
+    dateFilter !== "all" ? { label: dateOptions.find(option => option.value === dateFilter)?.label ?? "", clear: () => setDateFilter("all") } : undefined,
+    clientFilter !== "all" ? { label: clientFilter, clear: () => setClientFilter("all") } : undefined,
+    paymentMethodFilter ? { label: paymentMethodFilter, clear: () => setPaymentMethodFilter(undefined) } : undefined,
+  ].filter((item): item is { label: string; clear: () => void } => Boolean(item));
+  const resetFilters = () => {
+    setSessionType("all");
+    setFilter("all");
+    setDateFilter("all");
+    setClientFilter("all");
+    setPaymentMethodFilter(undefined);
+  };
   const filteredUpcoming = visibleBreakdown
     .filter(item => item.status === "Upcoming")
     .reduce((sum, item) => sum + (item.amount ?? 0), 0);
+  const visibleClassMonths = [...visibleBreakdown
+    .filter(item => item.type === "class")
+    .reduce((months, item) => {
+      const month = item.date && isValidDateKey(item.date) ? item.date.slice(0, 7) : "";
+      const summary = months.get(month) ?? { paidCents: 0, upcomingCents: 0, unpaidCents: 0, count: 0 };
+      summary.count++;
+      summary.paidCents += Math.round((item.paidAmount ?? 0) * 100);
+      if (item.status === "Upcoming" || (item.status === "Partial" && item.date && item.date >= today)) {
+        summary.upcomingCents += Math.round((item.amount ?? 0) * 100);
+      } else if (item.status === "Unpaid" || item.status === "Partial") {
+        summary.unpaidCents += Math.round((item.amount ?? 0) * 100);
+      }
+      months.set(month, summary);
+      return months;
+    }, new Map<string, { paidCents: number; upcomingCents: number; unpaidCents: number; count: number }>())
+    .entries()]
+    .sort(([a], [b]) => b.localeCompare(a));
   const exportCsv = async () => {
     const quote = (value: string | number | undefined) =>
       `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -363,30 +605,65 @@ export function EarningsReport({
         <Label>Totals exclude {earnings.missingSessionRates} PT {earnings.missingSessionRates === 1 ? "session" : "sessions"} without a valid rate. Add the rate in the student&apos;s PT booking history or PT bookings.</Label>
       )}
       <Card>
-        <Text style={[styles.breakdownTitle, { color: colors.text }]}>Session type</Text>
-        <View style={styles.filterRow}>
-          {([
-            { value: "all", label: "All" },
-            { value: "session", label: "PT bookings" },
-            { value: "class", label: "Classes" },
-          ] as const).map(option => (
-            <Text
-              key={option.value}
-              accessibilityRole="button"
-              accessibilityState={{ selected: sessionType === option.value }}
-              onPress={() => setSessionType(option.value)}
-              style={[
-                styles.filter,
-                {
-                  color: sessionType === option.value ? "#FFFFFF" : colors.text,
-                  backgroundColor: sessionType === option.value ? colors.primary : colors.secondaryButton,
-                },
-              ]}
-            >
-              {option.label}
-            </Text>
-          ))}
+        <View style={styles.filterHeader}>
+          <Text style={[styles.breakdownTitle, { color: colors.text, marginBottom: 0 }]}>Filters</Text>
+          {activeFilters.length > 0 && (
+            <TouchableOpacity accessibilityRole="button" onPress={resetFilters}>
+              <Text style={[styles.resetFilters, { color: colors.primary }]}>Reset</Text>
+            </TouchableOpacity>
+          )}
         </View>
+        <ScrollView
+          horizontal
+          accessibilityLabel="Earnings filters"
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterBar}
+        >
+          <CompactFilterPicker label="Type" value={sessionType} options={typeOptions} onChange={setSessionType} />
+          <CompactFilterPicker label="Status" value={filter} options={statusOptions} onChange={value => setFilter(value as EarningsStatusFilter)} />
+          <CompactFilterPicker label="Period" value={dateFilter} options={dateOptions} onChange={setDateFilter} />
+          <CompactFilterPicker label="Client" value={clientFilter} options={clientOptions} onChange={setClientFilter} />
+          <CompactFilterPicker
+            label="Method"
+            value={paymentMethodFilter ?? "all"}
+            options={paymentMethodOptions}
+            onChange={value => setPaymentMethodFilter(value === "all" ? undefined : value)}
+          />
+        </ScrollView>
+        {dateFilter === "custom" && (
+          <View style={styles.customDateRange}>
+            <View style={{ flex: 1 }}>
+              <DatePicker label="From" value={customStart} onChange={setCustomStart} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DatePicker label="To" value={customEnd} onChange={setCustomEnd} />
+            </View>
+          </View>
+        )}
+        {dateFilter === "custom" && customStart > customEnd && (
+          <Text style={[styles.filterError, { color: colors.warning }]}>
+            The end date must be on or after the start date.
+          </Text>
+        )}
+        {activeFilters.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.activeFilters}
+          >
+            {activeFilters.map((activeFilter, index) => (
+              <TouchableOpacity
+                key={`${activeFilter.label}-${index}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Clear ${activeFilter.label} filter`}
+                onPress={activeFilter.clear}
+                style={[styles.activeFilter, { backgroundColor: colors.secondaryButton, borderColor: colors.border }]}
+              >
+                <Text style={[styles.activeFilterText, { color: colors.text }]}>{activeFilter.label} ×</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
       </Card>
 
       <Card>
@@ -436,7 +713,7 @@ export function EarningsReport({
           {formatCurrency(upcomingProjected, currencyCode)}
         </Text>
       </Card>
-      {paymentMethods.size > 0 && (
+      {(paymentMethods.size > 0 || paymentMethodFilter) && (
         <Card>
           <Text style={[styles.breakdownTitle, { color: colors.text }]}>
             Paid by method
@@ -507,7 +784,7 @@ export function EarningsReport({
         </Card>
       )}
 
-      {sessionType !== "session" && earnings.classMonths.length > 0 && (
+      {(sessionType === "all" || sessionType === "class") && visibleClassMonths.length > 0 && (
         <Card>
           <Text style={[styles.breakdownTitle, { color: colors.text }]}>
             Class earnings by month
@@ -518,14 +795,14 @@ export function EarningsReport({
           <ScrollView
             accessibilityLabel="Class earnings by month"
             nestedScrollEnabled
-            showsVerticalScrollIndicator={earnings.classMonths.length > 3}
-            scrollEnabled={earnings.classMonths.length > 3}
+            showsVerticalScrollIndicator={visibleClassMonths.length > 3}
+            scrollEnabled={visibleClassMonths.length > 3}
             style={[
               styles.monthlyList,
-              earnings.classMonths.length > 3 && styles.scrollableMonthlyList,
+              visibleClassMonths.length > 3 && styles.scrollableMonthlyList,
             ]}
           >
-            {earnings.classMonths.map(([month, pay]) => (
+            {visibleClassMonths.map(([month, pay]) => (
               <View key={month} style={[styles.monthlyItem, { borderColor: colors.border }]}>
                 <Text style={[styles.breakdownName, { color: colors.text }]}>
                   {month || "Date missing or invalid"} · {pay.count} {pay.count === 1 ? "class" : "classes"}
@@ -547,7 +824,7 @@ export function EarningsReport({
               </View>
             ))}
           </ScrollView>
-          {earnings.classMonths.some(([month]) => !month) && (
+          {visibleClassMonths.some(([month]) => !month) && (
             <Text style={[styles.monthlyNote, { color: colors.warning }]}>
               Edit classes with missing or invalid dates to include them in a month.
             </Text>
@@ -559,64 +836,18 @@ export function EarningsReport({
         <Card>
           <View style={styles.breakdownHeader}>
             <Text style={[styles.breakdownTitle, { color: colors.text }]}>Payment Breakdown</Text>
-            <Text style={{ color: colors.secondaryText }}>{visibleBreakdown.length} shown</Text>
-          </View>
-          <Text
-            accessibilityRole="button"
-            accessibilityHint="Exports the currently filtered payment breakdown."
-            onPress={() => void exportCsv()}
-            style={[
-              styles.exportButton,
-              {
-                color: colors.text,
-                backgroundColor: colors.secondaryButton,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            Export CSV
-          </Text>
-          <View style={styles.filterRow}>
-            {(["all", "outstanding", "upcoming", "cancelled", "month"] as const).map(value => (
-              <Text
-                key={value}
+            <View style={styles.breakdownActions}>
+              <Text style={{ color: colors.secondaryText }}>{visibleBreakdown.length} shown</Text>
+              <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityState={{ selected: filter === value }}
-                onPress={() => setFilter(value)}
-                style={[
-                  styles.filter,
-                  {
-                    color: filter === value ? "#FFFFFF" : colors.text,
-                    backgroundColor: filter === value ? colors.primary : colors.secondaryButton,
-                  },
-                ]}
+                accessibilityLabel="Export filtered payment breakdown"
+                accessibilityHint="Exports the currently filtered payment breakdown."
+                onPress={() => void exportCsv()}
+                style={[styles.exportButton, { backgroundColor: colors.secondaryButton, borderColor: colors.border }]}
               >
-                {value === "all"
-                  ? "Active"
-                  : value === "month"
-                    ? "This month"
-                    : value.charAt(0).toUpperCase() + value.slice(1)}
-              </Text>
-            ))}
-          </View>
-          <View style={styles.filterRow}>
-            {(["all", "30", "90"] as const).map(value => (
-              <Text
-                key={value}
-                accessibilityRole="button"
-                accessibilityState={{ selected: period === value }}
-                onPress={() => setPeriod(value)}
-                style={[
-                  styles.filter,
-                  {
-                    color: period === value ? "#FFFFFF" : colors.text,
-                    backgroundColor: period === value ? colors.primary : colors.secondaryButton,
-                  },
-                ]}
-              >
-                {value === "all" ? "All time" : `Last ${value} days`}
-              </Text>
-            ))}
+                <Text style={[styles.exportButtonText, { color: colors.text }]}>Export CSV</Text>
+              </TouchableOpacity>
+            </View>
           </View>
           <ScrollView
             accessibilityLabel="Payment breakdown"
@@ -759,31 +990,132 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 8,
   },
-  breakdownHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  filterRow: {
+  breakdownHeader: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 10,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 8,
   },
-  exportButton: {
-    alignSelf: "flex-start",
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    marginBottom: 10,
-    overflow: "hidden",
+  breakdownActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  filterHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  resetFilters: {
     fontSize: 12,
     fontWeight: "800",
   },
-  filter: {
-    minHeight: 40,
-    borderRadius: 20,
+  filterBar: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  compactPicker: {
+    minWidth: 105,
+    maxWidth: 180,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    justifyContent: "center",
+  },
+  compactPickerLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  compactPickerValue: {
+    paddingRight: 14,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  compactPickerArrow: {
+    position: "absolute",
+    right: 9,
+    bottom: 8,
+    fontSize: 14,
+  },
+  filterBackdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+  },
+  filterModal: {
+    maxHeight: "70%",
+    paddingTop: 18,
+    paddingHorizontal: 18,
+    paddingBottom: 28,
+    borderTopWidth: 1,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+  },
+  filterModalTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  filterModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  filterCloseButton: {
+    minHeight: 36,
+    paddingHorizontal: 8,
+    justifyContent: "center",
+  },
+  filterCloseText: {
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  filterOptions: {
+    flexGrow: 0,
+  },
+  filterOption: {
+    minHeight: 46,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    overflow: "hidden",
+    justifyContent: "center",
+    borderBottomWidth: 1,
+  },
+  customDateRange: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 10,
+  },
+  filterError: {
+    marginTop: 6,
+    fontSize: 12,
+  },
+  activeFilters: {
+    flexDirection: "row",
+    gap: 6,
+    marginTop: 10,
+  },
+  activeFilter: {
+    minHeight: 30,
+    borderWidth: 1,
+    borderRadius: 15,
+    paddingHorizontal: 10,
+    justifyContent: "center",
+  },
+  activeFilterText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  exportButton: {
+    minHeight: 34,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    justifyContent: "center",
+  },
+  exportButtonText: {
     fontSize: 12,
     fontWeight: "800",
   },

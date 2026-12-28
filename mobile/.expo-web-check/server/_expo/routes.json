@@ -1,0 +1,317 @@
+{
+  "apiRoutes": [],
+  "htmlRoutes": [
+    {
+      "file": "./index.tsx",
+      "page": "/index",
+      "namedRegex": "^/(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/index-fa0e596d1fe14e5f762afecc3201a886.js"
+        ]
+      }
+    },
+    {
+      "file": "./timer.tsx",
+      "page": "/timer",
+      "namedRegex": "^/timer(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/timer-9f2b4f1652b1578994464876d8e691f8.js"
+        ]
+      }
+    },
+    {
+      "file": "./plans.tsx",
+      "page": "/plans",
+      "namedRegex": "^/plans(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/plans-e8ff0c8078d941eb20819f620bb6e450.js"
+        ]
+      }
+    },
+    {
+      "file": "./search.tsx",
+      "page": "/search",
+      "namedRegex": "^/search(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/search-9691e6d13aac217b2f9726f05c58caf9.js"
+        ]
+      }
+    },
+    {
+      "file": "./drills.tsx",
+      "page": "/drills",
+      "namedRegex": "^/drills(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/drills-b9b368206b8f2adc39fd51a6ffd796d0.js"
+        ]
+      }
+    },
+    {
+      "file": "./combos.tsx",
+      "page": "/combos",
+      "namedRegex": "^/combos(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/combos-87fc5657c2a238f34236e66459828a30.js"
+        ]
+      }
+    },
+    {
+      "file": "./padwork.tsx",
+      "page": "/padwork",
+      "namedRegex": "^/padwork(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/padwork-60afa5f72529d41f2da5d95d259842ac.js"
+        ]
+      }
+    },
+    {
+      "file": "./journal.tsx",
+      "page": "/journal",
+      "namedRegex": "^/journal(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/journal-afe61ac4fa9e9d371b66f46d9c66b92f.js"
+        ]
+      }
+    },
+    {
+      "file": "./history.tsx",
+      "page": "/history",
+      "namedRegex": "^/history(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/history-4a68bd6124d186a3f5ad83dc3605b09a.js"
+        ]
+      }
+    },
+    {
+      "file": "./coaches.tsx",
+      "page": "/coaches",
+      "namedRegex": "^/coaches(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/coaches-5dfed7a254d9a600bd45b9c4889f152f.js"
+        ]
+      }
+    },
+    {
+      "file": "./classes.tsx",
+      "page": "/classes",
+      "namedRegex": "^/classes(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/classes-c9a834a328af1949fa72317616c8994a.js"
+        ]
+      }
+    },
+    {
+      "file": "expo-router/build/views/Sitemap.js",
+      "page": "/_sitemap",
+      "namedRegex": "^/_sitemap(?:/)?$",
+      "routeKeys": {},
+      "generated": true,
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js"
+        ]
+      }
+    },
+    {
+      "file": "./training.tsx",
+      "page": "/training",
+      "namedRegex": "^/training(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/training-09856c9d2961fbe213c59957dcccf175.js"
+        ]
+      }
+    },
+    {
+      "file": "./students.tsx",
+      "page": "/students",
+      "namedRegex": "^/students(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/students-5bd8c1596b1137d78f536e1cf5f4e1bb.js"
+        ]
+      }
+    },
+    {
+      "file": "./settings.tsx",
+      "page": "/settings",
+      "namedRegex": "^/settings(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/settings-16291cca3046296b4c11b059b9bee9bf.js"
+        ]
+      }
+    },
+    {
+      "file": "./progress.tsx",
+      "page": "/progress",
+      "namedRegex": "^/progress(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/progress-080087628c8611c30a081818b4d3013f.js"
+        ]
+      }
+    },
+    {
+      "file": "./packages.tsx",
+      "page": "/packages",
+      "namedRegex": "^/packages(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/packages-bbd1c616ce7552b0e425e05a5819b69e.js"
+        ]
+      }
+    },
+    {
+      "file": "./gradings.tsx",
+      "page": "/gradings",
+      "namedRegex": "^/gradings(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/gradings-f69714b7007811dc3ef7199fbdc596a8.js"
+        ]
+      }
+    },
+    {
+      "file": "./bookings.tsx",
+      "page": "/bookings",
+      "namedRegex": "^/bookings(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/bookings-924ddd150b105e5aea97dd5558ad15fa.js"
+        ]
+      }
+    },
+    {
+      "file": "./analytics.tsx",
+      "page": "/analytics",
+      "namedRegex": "^/analytics(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/analytics-35df3229613cb7ce8e73a9b9467dc139.js"
+        ]
+      }
+    },
+    {
+      "file": "./auth/callback.tsx",
+      "page": "/auth/callback",
+      "namedRegex": "^/auth/callback(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/callback-eb4505a5552a01b68dda086ea83c3566.js"
+        ]
+      }
+    },
+    {
+      "file": "./booking-request.tsx",
+      "page": "/booking-request",
+      "namedRegex": "^/booking\\-request(?:/)?$",
+      "routeKeys": {},
+      "assets": {
+        "css": [],
+        "js": [
+          "/_expo/static/js/web/_layout-10c040056f310413d0cc1c8ae958af34.js",
+          "/_expo/static/js/web/booking-request-4b3ce25407690a8b6b6dd003ef885413.js"
+        ]
+      }
+    }
+  ],
+  "notFoundRoutes": [
+    {
+      "file": "expo-router/build/views/Unmatched.js",
+      "page": "/+not-found",
+      "namedRegex": "^(?:/(?<notfound>.+?))?(?:/)?$",
+      "routeKeys": {
+        "notfound": "not-found"
+      },
+      "generated": true
+    }
+  ],
+  "redirects": [],
+  "rewrites": [],
+  "assets": {
+    "css": [],
+    "js": [
+      "/_expo/static/js/web/__expo-metro-runtime-852cfd124ba251ce4afb9a697cab0118.js",
+      "/_expo/static/js/web/__common-ee788672e41e4ae56d6c3df6ad9ef3e7.js",
+      "/_expo/static/js/web/entry-7df57bb7bdcb1b237bc03177fad0133e.js"
+    ],
+    "favicon": "/favicon.ico"
+  },
+  "rendering": {
+    "mode": "ssr",
+    "file": "_expo/server/render.js"
+  }
+}
