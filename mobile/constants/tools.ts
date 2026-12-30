@@ -77,6 +77,12 @@ export const secondaryTools: readonly Tool[] = [
     route: "/history",
   },
   {
+    title: "Training Journal",
+    description: "Keep separate notes for sessions and ideas",
+    icon: "journal-outline",
+    route: "/journal",
+  },
+  {
     title: "PT Packages",
     description: "Purchases, credits and payments",
     icon: "card-outline",
