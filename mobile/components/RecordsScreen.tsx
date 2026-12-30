@@ -1412,7 +1412,12 @@ export default function RecordsScreen({
       footer={
         kind === "students" && (studentView === "earnings" || !studentFormOpen)
           ? undefined
-          : <Button title={busy ? "Saving on this device…" : editing ? "Update" : "Save"} onPress={submit} disabled={busy} accessibilityState={{ busy }} />
+          : <Button
+              title={busy ? "Saving on this device…" : editing ? (kind === "journal" ? "Update note" : "Update") : (kind === "journal" ? "Save note" : "Save")}
+              onPress={submit}
+              disabled={busy}
+              accessibilityState={{ busy }}
+            />
       }
     >
       {kind === "students" && (
@@ -1603,7 +1608,7 @@ export default function RecordsScreen({
             <Label>The template name uses the class name.</Label>
           </FormSection>
         )}
-        {kind !== "classes" && (
+        {kind !== "classes" && kind !== "journal" && (
           <FormSection
             title="Templates"
             collapsedSummary={
@@ -1644,7 +1649,10 @@ export default function RecordsScreen({
             </View>
           </FormSection>
         )}
-        <FormSection title={editing ? "Edit details" : "Basic details"} description="Complete the essentials first.">
+        <FormSection
+          title={kind === "journal" ? (editing ? "Edit note" : "New note") : (editing ? "Edit details" : "Basic details")}
+          description={kind === "journal" ? "Capture one idea, session reflection, or reminder." : "Complete the essentials first."}
+        >
           {specs.filter(field =>
             kind !== "classes" ||
             ["name", "date", "startTime", "endTime", "drills"].includes(field.key)
@@ -1832,10 +1840,12 @@ export default function RecordsScreen({
           </View>
         </FormSection>
         )}
-        <FormSummary>
-          {specs.filter(field => field.required && fields[field.key]?.trim()).length} of{' '}
-          {specs.filter(field => field.required).length} required fields complete
-        </FormSummary>
+        {kind !== "journal" && (
+          <FormSummary>
+            {specs.filter(field => field.required && fields[field.key]?.trim()).length} of{' '}
+            {specs.filter(field => field.required).length} required fields complete
+          </FormSummary>
+        )}
         {hasUnsavedChanges && (
           <Button
             title="Cancel"
@@ -1872,7 +1882,7 @@ export default function RecordsScreen({
       )}
       {kind !== "students" && (
         <Field
-          label="Search records"
+          label={kind === "journal" ? "Search notes" : "Search records"}
           value={search}
           onChange={setSearch}
         />
@@ -1914,6 +1924,8 @@ export default function RecordsScreen({
           <Label>
             {kind === "students"
               ? "No students yet. Choose Add a student to create the first profile."
+              : kind === "journal"
+                ? "No notes yet. Add your first note above."
               : `No ${title.toLowerCase()} records yet. Add the first one above.`}
           </Label>
         </AsyncState>
@@ -2049,7 +2061,29 @@ export default function RecordsScreen({
                 ))}
               </View>
             )}
-            {specs
+            {kind === "journal" ? (
+              <View style={styles.journalNote}>
+                <View style={styles.journalNoteHeader}>
+                  <Text style={[styles.journalNoteTitle, { color: colors.text }]}>
+                    {row.fields.name?.trim() || "Untitled note"}
+                  </Text>
+                  {row.fields.date && (
+                    <Text style={[styles.journalNoteDate, { color: colors.secondaryText }]}>
+                      {row.fields.date}
+                    </Text>
+                  )}
+                </View>
+                <Text style={[styles.journalNoteBody, { color: colors.text }]}>
+                  {row.fields.notes}
+                </Text>
+                {row.fields.student && (
+                  <Text style={[styles.journalNoteMeta, { color: colors.secondaryText }]}>
+                    {row.fields.student}
+                  </Text>
+                )}
+                {row.fields.mediaLinks && <LinkList value={row.fields.mediaLinks} />}
+              </View>
+            ) : specs
               .filter(field =>
                 kind !== "students" ||
                 (studentProfileTab === "overview" &&
@@ -2263,7 +2297,7 @@ export default function RecordsScreen({
             )}
             <View style={s.row}>
               <Button
-                title="Edit"
+                title={kind === "journal" ? "Edit note" : "Edit"}
                 secondary
                 disabled={busy}
                 onPress={() => edit(row)}
@@ -2307,6 +2341,31 @@ export default function RecordsScreen({
 }
 
 const styles = StyleSheet.create({
+  journalNote: {
+    gap: 8,
+  },
+  journalNoteHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  journalNoteTitle: {
+    flex: 1,
+    fontSize: 17,
+    fontWeight: "800",
+  },
+  journalNoteDate: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  journalNoteBody: {
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  journalNoteMeta: {
+    fontSize: 12,
+  },
   profileTabs: {
     flexDirection: "row",
     flexWrap: "wrap",

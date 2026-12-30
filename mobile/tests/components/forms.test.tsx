@@ -204,9 +204,9 @@ describe('Training journal form', () => {
     expect(screen.queryByPlaceholderText(/YYYY/)).toBeNull();
     expect(screen.getByLabelText(/^Date \*: /)).toBeTruthy();
 
-    await fireEvent.changeText(screen.getByLabelText('Title *'), 'Pad session');
-    await fireEvent.changeText(screen.getByLabelText('Training notes and feedback *'), 'Good teeps');
-    await fireEvent.press(screen.getByText('Save'));
+    await fireEvent.changeText(screen.getByLabelText('Title'), 'Pad session');
+    await fireEvent.changeText(screen.getByLabelText('Note *'), 'Good teeps');
+    await fireEvent.press(screen.getByText('Save note'));
 
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save).toHaveBeenCalledWith(
