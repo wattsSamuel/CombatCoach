@@ -44,8 +44,8 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: ${{ inputs.supabase_project_ref || vars.SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
-      SUPABASE_PROJECT_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      SUPABASE_PROJECT_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      OPENAI_API_KEY: ${{ vars.OPENAI_API_KEY || secrets.OPENAI_API_KEY }}
       OPENAI_MODEL: ${{ vars.OPENAI_MODEL || secrets.OPENAI_MODEL }}
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +68,7 @@ jobs:
             fi
           fi
           if [[ -z "$OPENAI_API_KEY" ]]; then
-            echo "::error::Configure the OPENAI_API_KEY GitHub Actions secret."
+            echo "::error::Configure OPENAI_API_KEY as a GitHub Actions secret (recommended) or repository variable."
             exit 1
           fi
 

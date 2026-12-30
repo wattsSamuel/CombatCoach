@@ -26,6 +26,7 @@ it('hides coach management and gradings from the tool grid', async () => {
   await render(<ToolGrid tools={secondaryTools} />);
   expect(screen.queryByLabelText('Open Coaches')).toBeNull();
   expect(screen.queryByLabelText('Open Gradings')).toBeNull();
+  expect(screen.getByLabelText('Open Training Journal')).toBeTruthy();
   expect(screen.getByLabelText('Open PT Packages')).toBeTruthy();
 });
 
